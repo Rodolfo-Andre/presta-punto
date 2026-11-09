@@ -1,0 +1,121 @@
+# Reglas de negocio — PrestaPunto
+
+**Estado:** Aprobado
+**Ubicación en el repo:** `docs/BUSINESS_RULES.md`
+
+## 1. Alcance del MVP
+
+- Un único usuario (el prestamista) con un único rol. Las personas registradas son prestatarios.
+- Un solo tipo de interés: **fijo** (porcentaje único sobre el monto).
+- Modalidades de pago: **pago libre** y **pago único**.
+- Fuera del MVP: interés compuesto, interés moratorio, cronograma de cuotas, varios roles, varias organizaciones.
+
+## 2. Definiciones
+
+| Término | Significado |
+|---|---|
+| Monto | Capital desembolsado |
+| Interés | Valor fijo calculado una sola vez al registrar el préstamo |
+| Total a pagar | Monto + interés |
+| Pagos vigentes | Pagos no anulados |
+| Pagado | Suma de los pagos vigentes |
+| Saldo | Total a pagar − pagado |
+
+### Glosario de identificadores (español → inglés)
+
+| Término | Identificador |
+|---|---|
+| Persona | `people` / `person` |
+| Préstamo | `loans` / `loan` |
+| Pago | `payments` / `payment` |
+| Catálogo | `catalogs` |
+| Monto | `amount` |
+| Tasa de interés | `interest_rate` |
+| Interés | `interest_amount` |
+| Total a pagar | `total_due` |
+| Pagado | `paid_amount` |
+| Saldo | `balance` |
+| Fecha de desembolso | `disbursement_date` |
+| Fecha límite | `due_date` |
+| Modalidad de pago | `payment_modality` (`free_payment`, `single_payment`) |
+| Moneda | `currency` |
+| Activo / Anulado (estado guardado) | `active` / `voided` |
+| Vigente / Vencido / Cancelado / Anulado (estado financiero) | `current` / `overdue` / `paid` / `voided` |
+| Baja lógica | `deleted_at` |
+| Hoy | `today()` |
+
+## 3. Cálculo financiero
+
+| ID | Regla |
+|---|---|
+| RN-01 | `interés = round(monto × tasa / 100, 2)`, redondeo half-up a 2 decimales. Se fija al registrar y no cambia con el tiempo ni con los pagos. |
+| RN-02 | `total a pagar = monto + interés`. |
+| RN-03 | `saldo = total a pagar − pagado`. Los pagos anulados no se cuentan. |
+| RN-04 | Los pagos se aplican primero al interés y luego al capital. En términos acumulados: `interés recuperado = min(pagado, interés)` y `capital recuperado = pagado − interés recuperado`. No se guarda por pago; se deriva, por lo que es correcto aunque se anule un pago intermedio. |
+| RN-05 | Montos con `numeric(14,2)`. La tasa es `numeric(5,2)` con rango 0 a 100. Una tasa de 0 es válida (interés 0). |
+| RN-06 | Cada préstamo tiene una sola moneda. Los totales del dashboard y de los reportes se muestran por moneda, sin sumar monedas distintas. |
+| RN-17 | La fecha "hoy" para calcular vencimientos sale de una única función `today()`, que usa la zona horaria de negocio definida en un solo lugar. La zona horaria de negocio es `America/Lima` (D19). |
+
+**Ejemplo:** monto 1,000.00, tasa 10 → interés 100.00, total 1,100.00.
+Tras pagar 60 → interés recuperado 60, capital recuperado 0, saldo 1,040.
+Tras pagar 140 más (pagado 200) → interés recuperado 100, capital recuperado 100, saldo 900.
+
+## 4. Pagos
+
+| ID | Regla |
+|---|---|
+| RN-07 | El monto de un pago debe ser mayor que 0 y no puede superar el saldo pendiente. |
+| RN-08 | Solo se registran pagos en préstamos activos (no anulados) con saldo mayor que 0. |
+| RN-09 | Los pagos no se editan ni se borran. Se **anulan** con un motivo obligatorio y el registro se conserva. Una anulación no se revierte: se registra un pago nuevo. |
+| RN-10 | Registrar y anular pagos se hace mediante funciones transaccionales en la base de datos (`register_payment`, `void_payment`, `void_loan`), que bloquean el préstamo para evitar pagos simultáneos que superen el saldo. No hay inserciones directas desde el cliente. |
+| RN-11 | La fecha de pago no puede ser anterior a la fecha de desembolso del préstamo. |
+
+## 5. Estados
+
+**Estado guardado del préstamo:** `active` o `voided` (voided = registrado por error).
+
+**Estado financiero** (derivado, nunca guardado):
+
+| Estado | Condición |
+|---|---|
+| Anulado (`voided`) | El préstamo está anulado |
+| Cancelado (`paid`) | Saldo = 0 (pagado en su totalidad) |
+| Vencido (`overdue`) | Saldo > 0 y fecha límite anterior a hoy |
+| Vigente (`current`) | Saldo > 0 y fecha límite igual o posterior a hoy |
+
+Estado guardado del pago: `active` o `voided`.
+
+## 6. Préstamos y personas
+
+| ID | Regla |
+|---|---|
+| RN-12 | Fecha límite obligatoria y no anterior a la fecha de desembolso. |
+| RN-13 | Con al menos un pago vigente, quedan bloqueados monto, tasa, moneda y fecha de desembolso. Descripción, observaciones y fecha límite siguen editables. |
+| RN-14 | Un préstamo solo se puede anular si no tiene pagos vigentes (hay que anular antes sus pagos). Requiere motivo. |
+| RN-15 | Una persona no se puede dar de baja si tiene préstamos activos con saldo mayor que 0. La baja es lógica: el historial se conserva. |
+| RN-16 | El documento de identidad es opcional. Si se registra, es único por usuario y tipo de documento entre las personas no eliminadas. |
+
+## 7. Definiciones de reportes
+
+Todas excluyen préstamos anulados y pagos anulados, y se calculan por moneda.
+
+| Indicador | Cálculo |
+|---|---|
+| Total prestado | Suma de los montos |
+| Total recuperado | Suma de pagos vigentes |
+| Intereses generados | Suma de los intereses |
+| Intereses recuperados | Suma de `min(pagado, interés)` por préstamo |
+| Saldo pendiente | Suma de los saldos |
+| Conteos | Préstamos vigentes, vencidos y cancelados |
+
+Los filtros disponibles son por rango de fechas (de desembolso), persona y estado financiero.
+
+## 8. Seguridad y datos sensibles
+
+- Todas las tablas tienen RLS por usuario propietario.
+- El documento de identidad no se escribe en logs ni se expone en mensajes de error.
+- Las validaciones de estas reglas viven en la base de datos; las del frontend son solo de experiencia de usuario.
+
+## 9. Pendientes
+
+Ninguno. Las monedas quedaron decididas en PA-01 (**solo PEN**) y los tipos de documento en PA-02 (**solo DNI**), ambas en `specs/001-auth-base/spec.md`.

@@ -1,0 +1,119 @@
+@layer theme, base, primeng, components, utilities;
+
+@import 'tailwindcss';
+@import 'tailwindcss-primeui';
+@import 'primeicons/primeicons.css';
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/inter-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/inter-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/inter-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/inter-latin-700-normal.woff2') format('woff2');
+}
+
+@layer base {
+  body {
+    font-family:
+      'Inter',
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      Roboto,
+      Helvetica,
+      Arial,
+      sans-serif;
+    margin: 0;
+    padding: 0;
+    color: var(--p-text-color);
+    background-color: var(--p-surface-50);
+    min-height: 100vh;
+  }
+}
+
+/*
+ * Utilidades semánticas de la aplicación. Todos los colores salen de los
+ * tokens del tema de PrimeNG; los componentes no declaran colores sueltos.
+ */
+@layer components {
+  .app-shell {
+    background-color: var(--p-surface-50);
+    color: var(--p-text-color);
+  }
+
+  .app-page {
+    background-color: var(--p-surface-100);
+  }
+
+  .app-surface {
+    background-color: var(--p-content-background);
+  }
+
+  .app-border {
+    border-color: var(--p-content-border-color);
+  }
+
+  .app-text {
+    color: var(--p-text-color);
+  }
+
+  .app-text-muted {
+    color: var(--p-text-muted-color);
+  }
+
+  .app-hover:hover {
+    background-color: var(--p-content-hover-background);
+    color: var(--p-text-color);
+  }
+
+  .app-menu-active {
+    background-color: var(--p-primary-50);
+    color: var(--p-primary-700);
+  }
+
+  .app-danger {
+    color: var(--p-red-600);
+  }
+
+  .app-backdrop {
+    background-color: color-mix(in srgb, var(--p-surface-900) 50%, transparent);
+  }
+
+  .app-focus:focus-visible {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: 2px;
+  }
+
+  .app-touch {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

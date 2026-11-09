@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.angular/
+.env
+.env.*
+web/src/environments/environment.local.ts
+web/src/environments/environment.ts
+.agents/mcp_config.json
+.opencode/
+supabase/.temp/
+supabase/.branches/
+*.log

@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "context7": {
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp@4.4.4"],
+      "disabled": false,
+      "autoApprove": ["resolve-library-id", "query-docs"]
+    },
+    "primeng": {
+      "command": "npx",
+      "args": ["-y", "@primeng/mcp@22.1.4"],
+      "disabled": false
+    },
+    "angular-cli": {
+      "command": "npx",
+      "args": ["-y", "@angular/cli@22.2.4", "mcp"],
+      "disabled": false
+    },
+    "supabase": {
+      "disabled": false,
+      "serverUrl": "https://mcp.supabase.com/mcp?project_ref=TU_PROJECT_REF&read_only=true&features=database,docs"
+    }
+  }
+}
