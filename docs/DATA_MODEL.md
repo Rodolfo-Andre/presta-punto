@@ -50,9 +50,14 @@ Restricciones: `unique nulls not distinct (type, code, owner_id)` y `unique (id,
 | document_number | text null | Sensible (RN-16) |
 | phone, email, address | text null | Contacto |
 | notes | text null | |
-| is_active | boolean | Estado del registro |
+| is_active | boolean | Reflejo de `deleted_at`: activa ⇔ `deleted_at is null` |
 | deleted_at | timestamptz null | Baja lógica (RN-15) |
+| deleted_reason | text null | Obligatorio si `deleted_at` no es nulo (RN-15) |
 | created_at, updated_at | timestamptz | |
+
+Restricciones: `is_active = (deleted_at is null)`; `deleted_reason` no vacío cuando hay baja; `document_number` de 8 dígitos con `document_type_id` obligatorio; email con formato estándar (máximo 254 caracteres); teléfono de 6 a 20 caracteres con dígitos, `+`, espacios, guiones y paréntesis y al menos 6 dígitos (RN-18). Los textos vacíos se guardan como `null`.
+
+El trigger `trg_people_enforce_rules` (migración 013) recorta espacios, convierte textos vacíos en `null`, fuerza `owner_id = auth.uid()` en el alta, fija `updated_at`, mantiene `is_active` como reflejo de `deleted_at`, impide modificar una persona dada de baja y bloquea la baja con préstamos activos con saldo (RN-15). La baja exige `deleted_reason` y fija `deleted_at` en el servidor.
 
 Único parcial: `(owner_id, document_type_id, document_number)` con `nulls not distinct`, donde `document_number is not null` y `deleted_at` es nulo (RN-16).
 
@@ -155,6 +160,7 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 ## 9. Índices
 
 - `people (owner_id)` y el único parcial de documento.
+- `people (owner_id, last_name, first_name)` donde `deleted_at is null`, para el listado de activas.
 - `loans (owner_id, person_id)`.
 - `loans (owner_id, due_date)` donde `status = 'active'`.
 - `payments (loan_id)` donde `status = 'active'`.

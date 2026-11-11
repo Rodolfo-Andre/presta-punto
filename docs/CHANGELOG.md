@@ -10,6 +10,7 @@ Formato basado en Keep a Changelog.
 - ADR 0001 a 0008.
 - Glosario español-inglés en `docs/BUSINESS_RULES.md`.
 - Spec 001 (`auth-base`) implementada y aprobada: Angular + Supabase Auth, layout, RLS base, migraciones 001 a 012 y pruebas unitarias iniciales.
+- Spec 002 (`people`) implementada y aprobada: migraciones 013 y 014, pantalla de personas con búsqueda, filtros, paginación y diálogos, validadores alineados con la base de datos y pruebas pgTAP/unitarias.
 
 ### Cambiado
 - Nombres de tablas, columnas, funciones, archivos y código a inglés (ADR 0006); `docs/DATA_MODEL.md` reescrito.
@@ -29,3 +30,4 @@ Formato basado en Keep a Changelog.
 
 ### Corregido
 - Documentación alineada con el veredicto del reviewer y con las decisiones PA-01 (solo PEN) y PA-02 (solo DNI): seed de 4 registros en la spec 001, RLS sin borrado físico en `people` y `loans`, y único parcial de documento con `NULLS NOT DISTINCT` (RN-16). Además, CP-11 refleja el error de permisos 42501 para `anon`, `SECURITY.md` restringe los catálogos del sistema a `authenticated` y el orden de capas CSS queda en `theme, base, primeng, components, utilities`.
+- QA de la spec 002: teléfono con al menos 6 dígitos en base de datos y formulario, mutaciones que verifican filas afectadas, foco al primer error, cierre bloqueado durante el guardado, fecha con locale `es-PE`, orden estable de paginación y traducciones de PrimeNG al español.

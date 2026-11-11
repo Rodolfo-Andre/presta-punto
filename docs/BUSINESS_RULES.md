@@ -42,6 +42,7 @@
 | Activo / Anulado (estado guardado) | `active` / `voided` |
 | Vigente / Vencido / Cancelado / Anulado (estado financiero) | `current` / `overdue` / `paid` / `voided` |
 | Baja lógica | `deleted_at` |
+| Motivo de baja | `deleted_reason` |
 | Hoy | `today()` |
 
 ## 3. Cálculo financiero
@@ -92,8 +93,9 @@ Estado guardado del pago: `active` o `voided`.
 | RN-12 | Fecha límite obligatoria y no anterior a la fecha de desembolso. |
 | RN-13 | Con al menos un pago vigente, quedan bloqueados monto, tasa, moneda y fecha de desembolso. Descripción, observaciones y fecha límite siguen editables. |
 | RN-14 | Un préstamo solo se puede anular si no tiene pagos vigentes (hay que anular antes sus pagos). Requiere motivo. |
-| RN-15 | Una persona no se puede dar de baja si tiene préstamos activos con saldo mayor que 0. La baja es lógica: el historial se conserva. |
-| RN-16 | El documento de identidad es opcional. Si se registra, es único por usuario y tipo de documento entre las personas no eliminadas. |
+| RN-15 | Una persona no se puede dar de baja si tiene préstamos activos con saldo mayor que 0. La baja es lógica: el historial se conserva y se exige un motivo. |
+| RN-16 | El documento de identidad es opcional. Si se registra, el tipo es obligatorio, el número debe ser un DNI de 8 dígitos y es único por usuario y tipo de documento entre las personas no eliminadas. |
+| RN-18 | El email y el teléfono, si se registran, deben tener un formato válido; la validación se hace en la base de datos. El email usa un formato estándar de hasta 254 caracteres; el teléfono, de 6 a 20 caracteres con dígitos, `+`, espacios, guiones y paréntesis, y al menos 6 dígitos. |
 
 ## 7. Definiciones de reportes
 

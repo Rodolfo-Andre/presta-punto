@@ -94,7 +94,7 @@ Locale de la aplicación: `es-PE` (separadores, formato de fecha y moneda). Se r
 ### Tablas
 
 - Búsqueda y filtros sobre la tabla, paginación y orden por columna.
-- Clic en la fila abre el detalle; las acciones secundarias van en un menú de fila.
+- El nombre de la fila es un botón que abre el detalle; las acciones secundarias van en un menú de fila. La fila no es clicable para no duplicar destinos de foco.
 - En móvil: scroll horizontal controlado o columnas reducidas a las esenciales (persona, saldo, estado).
 
 ### Formularios

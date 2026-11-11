@@ -1,59 +1,31 @@
-# Web
+# Web — PrestaPunto
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 20.1.3.
+Aplicación Angular 22 con Tailwind CSS y PrimeNG. Consume Supabase como backend.
 
-## Development server
+## Requisitos
 
-To start a local development server, run:
+- Node.js y npm.
+- Proyecto de Supabase de desarrollo con las migraciones de `../supabase/migrations/` aplicadas.
 
-```bash
-ng serve
-```
+## Configuración
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+1. Instala las dependencias:
 
-## Code scaffolding
+   ```bash
+   npm install
+   ```
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+2. Copia `src/environments/environment.example.ts` a `src/environments/environment.ts` y completa la URL y la clave pública del proyecto de Supabase. No se versionan credenciales reales.
 
-```bash
-ng generate component component-name
-```
+## Comandos
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+| Comando | Uso |
+|---|---|
+| `npm start` | Servidor de desarrollo en `http://localhost:4200/` |
+| `npm run build` | Compilación de producción en `dist/web` |
+| `npm test -- --watch=false --browsers=ChromeHeadless` | Pruebas unitarias con Karma |
+| `npm run lint` | Lint de Angular, TypeScript y plantillas |
+| `npm run format:check` | Comprueba el formato con Prettier |
+| `npm run format` | Aplica el formato con Prettier |
 
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+La aplicación usa el locale `es-PE`, la zona horaria de negocio `America/Lima` y la identidad visual de `../docs/UI_GUIDELINES.md`.

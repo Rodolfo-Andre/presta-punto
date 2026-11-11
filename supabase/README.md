@@ -18,10 +18,22 @@
 | 010 | `20261108000010_010_seed_system_catalogs.sql` | Seed de catálogos del sistema |
 | 011 | `20261108000011_011_review_fixes.sql` | Correcciones del reviewer (B-02, B-03, I-01..I-04, M-06, M-07) |
 | 012 | `20261108000012_012_least_privilege.sql` | Privilegios mínimos en tablas y vistas |
+| 013 | `20261109000013_013_people_rules.sql` | Reglas de personas: motivo de baja, `CHECK` de consistencia y formatos, trigger RN-15 e índice de listado |
+| 014 | `20261109000014_014_people_phone_digits.sql` | Refuerza `people_phone_format`: el teléfono exige al menos 6 dígitos (QA-01) |
 
-Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010** y la 012 después de la 011.
+Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012 y la 014 después de la 013.
 
 Si la 011 se detiene porque detecta documentos duplicados (RN-16), hay que resolverlos a mano y volver a ejecutarla; el mensaje no muestra los números de documento por ser datos sensibles.
+
+La 013 añade restricciones con `not valid` y las valida al final. Si el proyecto de desarrollo ya tuviera filas que incumplen `is_active = (deleted_at is null)`, el motivo de baja, el formato del documento, del email o del teléfono, la migración se detiene en el `validate constraint`; hay que corregir esas filas a mano y volver a ejecutarla. No reescribe datos. La 014 reemplaza `people_phone_format` por la misma regla más el mínimo de 6 dígitos y también valida al final.
+
+## Pruebas
+
+| Archivo | Contenido | Cómo ejecutarlo |
+|---|---|---|
+| `tests/people.sql` | pgTAP de personas (spec 002): alta, documento, normalización, RN-15, inmutabilidad, formatos, permisos y RLS | `psql "$SUPABASE_DB_URL" -f supabase/tests/people.sql` |
+
+Cada archivo se ejecuta dentro de `begin; ... rollback;`, así que no deja datos. Requiere `pgtap` instalado en el esquema `extensions`. Se puede ejecutar con `psql` contra el proyecto de **desarrollo** o pegar el archivo completo en el SQL Editor (no usa metacomandos de `psql`).
 
 ## Reglas
 
@@ -36,5 +48,5 @@ Si la 011 se detiene porque detecta documentos duplicados (RN-16), hay que resol
 ## Documentación relacionada
 
 - `docs/DATA_MODEL.md`: tablas, vistas, funciones y RLS.
-- `docs/BUSINESS_RULES.md`: reglas de negocio (RN-01 a RN-17).
+- `docs/BUSINESS_RULES.md`: reglas de negocio (RN-01 a RN-18).
 - `docs/SECURITY.md`: autenticación, autorización y secretos.
