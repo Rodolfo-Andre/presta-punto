@@ -20,20 +20,81 @@
 | 012 | `20261108000012_012_least_privilege.sql` | Privilegios mínimos en tablas y vistas |
 | 013 | `20261109000013_013_people_rules.sql` | Reglas de personas: motivo de baja, `CHECK` de consistencia y formatos, trigger RN-15 e índice de listado |
 | 014 | `20261109000014_014_people_phone_digits.sql` | Refuerza `people_phone_format`: el teléfono exige al menos 6 dígitos (QA-01) |
+| 015 | `20261110000015_015_loans_rules.sql` | Reglas de préstamos: triggers de alta y edición (RN-19, RN-20, RN-21), bloqueos de concurrencia QA-12, vista `v_loans_overview` e índice del listado |
+| 016 | `20261129000016_016_loans_review_fixes.sql` | Correcciones de la revisión: RN-15 solo en el alta y catálogos activos al crear (permite conservar uno desactivado al editar) |
 
-Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012 y la 014 después de la 013.
+Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014 y la 016 después de la 015.
 
 Si la 011 se detiene porque detecta documentos duplicados (RN-16), hay que resolverlos a mano y volver a ejecutarla; el mensaje no muestra los números de documento por ser datos sensibles.
 
 La 013 añade restricciones con `not valid` y las valida al final. Si el proyecto de desarrollo ya tuviera filas que incumplen `is_active = (deleted_at is null)`, el motivo de baja, el formato del documento, del email o del teléfono, la migración se detiene en el `validate constraint`; hay que corregir esas filas a mano y volver a ejecutarla. No reescribe datos. La 014 reemplaza `people_phone_format` por la misma regla más el mínimo de 6 dígitos y también valida al final.
+
+La 015 no reescribe datos: reemplaza las funciones de triggers de préstamos y de personas, crea la vista `v_loans_overview` y el índice del listado. Es idempotente y puede volver a ejecutarse. Para aplicarla, abre el SQL Editor del proyecto de **desarrollo**, pega el contenido completo de `supabase/migrations/20261110000015_015_loans_rules.sql` y ejecútalo; termina con `notify pgrst, 'reload schema';` para refrescar la API. Después de aplicarla, ejecuta las pruebas de préstamos y las de personas (la 015 reemplaza `fn_people_enforce_rules`) antes de dar la migración por buena.
+
+La 016 corrige el trigger de propiedad de préstamos: RN-15 solo se aplica al alta y los catálogos deben estar activos al crear un préstamo; al editar se permite conservar un catálogo desactivado. No reescribe datos, es idempotente y se aplica después de la 015. Vuelve a ejecutar `tests/loans.sql` después de aplicarla.
 
 ## Pruebas
 
 | Archivo | Contenido | Cómo ejecutarlo |
 |---|---|---|
 | `tests/people.sql` | pgTAP de personas (spec 002): alta, documento, normalización, RN-15, inmutabilidad, formatos, permisos y RLS | `psql "$SUPABASE_DB_URL" -f supabase/tests/people.sql` |
+| `tests/loans.sql` | pgTAP de préstamos (spec 003): CP-01 a CP-28, CP-37 a CP-39 y CP-41 a CP-43 (reglas de alta y edición, anulación, estados, vista y permisos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/loans.sql` |
 
-Cada archivo se ejecuta dentro de `begin; ... rollback;`, así que no deja datos. Requiere `pgtap` instalado en el esquema `extensions`. Se puede ejecutar con `psql` contra el proyecto de **desarrollo** o pegar el archivo completo en el SQL Editor (no usa metacomandos de `psql`).
+Cada archivo se ejecuta dentro de `begin; ... rollback;`, así que no deja datos. Requiere `pgtap` instalado en el esquema `extensions`. Se puede ejecutar con `psql` contra el proyecto de **desarrollo** o pegar el archivo completo en el SQL Editor (no usa metacomandos de `psql`). Si alguna aserción falla, `finish(true)` corta la ejecución con el detalle. En PowerShell, usa `psql $env:SUPABASE_DB_URL -f ...`; en bash, `psql "$SUPABASE_DB_URL" -f ...`.
+
+### Concurrencia CP-29 y CP-30 (dos sesiones)
+
+No se simulan con una sola sesión ni con `dblink`: el objetivo es comprobar el bloqueo real. Si el proyecto de desarrollo está vacío, crea antes una persona y un préstamo activo desde la interfaz. Abre dos terminales y conecta ambas al proyecto de **desarrollo**; no escribas la cadena de conexión en el repo:
+
+```powershell
+# En cada terminal, con la cadena en la variable de entorno de la sesión
+psql "$env:SUPABASE_DB_URL"
+```
+
+**CP-29 — alta de préstamo y baja de la persona (QA-12).** Elige una persona **sin préstamos activos con saldo** (si la baja fallara por RN-15 de entrada, la prueba no mediría la carrera) y obtén los ids de PEN y `free_payment`:
+
+```sql
+select p.id
+from public.people p
+where p.deleted_at is null
+  and not exists (
+    select 1
+    from public.loans l
+    where l.person_id = p.id
+      and l.status = 'active'
+      and (l.amount + l.interest_amount) > (
+        select coalesce(sum(pay.amount), 0)
+        from public.payments pay
+        where pay.loan_id = l.id and pay.status = 'active'
+      )
+  )
+order by p.created_at
+limit 1;
+
+select id from public.catalogs where type = 'currency' and code = 'PEN' and owner_id is null;
+select id from public.catalogs where type = 'payment_modality' and code = 'free_payment' and owner_id is null;
+```
+
+- Sesión A (baja): `begin;` y luego `update public.people set deleted_at = now(), deleted_reason = 'Baja concurrente' where id = '<persona>';`. No hagas `commit` todavía.
+- Sesión B (alta): `begin;` y luego `insert into public.loans (owner_id, person_id, amount, currency_id, interest_rate, disbursement_date, due_date, payment_modality_id) values ('<owner>', '<persona>', 100, '<pen>', 10, public.today(), public.today() + 30, '<free_payment>');`.
+
+Según quién llegue primero, la baja falla por RN-15 o el alta falla con «La persona está dada de baja…». Repite el guion en el orden inverso (B antes que A) y termina siempre con `rollback;` en ambas sesiones. Nunca deben quedar las dos operaciones válidas.
+
+**CP-30 — edición de monto concurrente con un pago (RN-13).** Usa un préstamo **activo con saldo**. Toma su id de `public.loans` y su fecha de desembolso para que el pago cumpla RN-11.
+
+- Sesión B (pago): `begin;` y `select public.register_payment('<prestamo>', 10, public.today());`. Mantén la transacción abierta.
+- Sesión A (edición): `begin;` y `update public.loans set amount = amount + 100 where id = '<prestamo>';`. La edición espera al bloqueo del préstamo; cuando B confirma, A recuenta los pagos y debe fallar con RN-13.
+- Repite en el orden inverso: si A edita y confirma antes, B registra el pago sobre el monto nuevo. Cierra con `rollback;` en ambas sesiones.
+
+## Datos de QA para la interfaz
+
+`seed/qa_seed.sql` no es una migración: es un seed **destructivo** para el proyecto de **desarrollo**. Borra los pagos, préstamos y personas del único usuario y crea 2 personas y 13 préstamos que cubren los estados Vigente, Vencido, Cancelado y Anulado, tasa 0, montos con miles y decimales, descripciones vacías y un desempate por `id`.
+
+- Se ejecuta a mano en el SQL Editor, como `postgres`, y termina con un resumen que debe devolver `13 | 6 | 3 | 2 | 2`.
+- Simula la sesión del prestamista con `set local role authenticated` y `request.jwt.claims`, igual que las pruebas de concurrencia.
+- Las fechas son relativas a `public.today()`, así que el dataset no caduca.
+- No se ejecuta en producción ni se incluye en `supabase db push`.
+- La automatización que lo usa está en `docs/QA_AUTOMATION.md`.
 
 ## Reglas
 
@@ -48,5 +109,5 @@ Cada archivo se ejecuta dentro de `begin; ... rollback;`, así que no deja datos
 ## Documentación relacionada
 
 - `docs/DATA_MODEL.md`: tablas, vistas, funciones y RLS.
-- `docs/BUSINESS_RULES.md`: reglas de negocio (RN-01 a RN-18).
+- `docs/BUSINESS_RULES.md`: reglas de negocio (RN-01 a RN-23).
 - `docs/SECURITY.md`: autenticación, autorización y secretos.

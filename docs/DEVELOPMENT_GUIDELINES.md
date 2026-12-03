@@ -56,7 +56,8 @@ Nada se aplica a producción sin aprobación del usuario.
 | Prettier | Formato |
 | Pruebas unitarias de Angular | Con el ejecutor que traiga el CLI de la versión elegida |
 | pgTAP con `psql` | RLS, restricciones y funciones financieras |
-| Playwright | Flujos críticos: registrar préstamo, registrar y anular pago |
+| Playwright MCP | Ejecutar los CP de interfaz y adjuntar evidencias (ver `docs/QA_AUTOMATION.md`) |
+| Playwright Test | Flujos críticos: registrar préstamo, registrar y anular pago (pendiente) |
 | `npm audit` | Revisión de dependencias |
 
 ## Skills y MCP
@@ -73,6 +74,7 @@ Nada se aplica a producción sin aprobación del usuario.
 | primeng | 22.1.4 | `.agents/mcp_config.json` (local, ignorado) |
 | angular-cli | 22.2.4 | `.agents/mcp_config.json` (local, ignorado) |
 | supabase | (remoto) | **Solo configuración global de agy** |
+| playwright | 0.0.85 | `.opencode/opencode.json` (local, ignorado) |
 
 Reglas para los MCP:
 - Las versiones se fijan y se eligen con al menos 14 días de publicadas; se actualizan de forma deliberada.

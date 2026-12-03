@@ -47,3 +47,9 @@ Thumbs.db
 # environment.production.ts se versiona con placeholders (sin secretos).
 /src/environments/environment.ts
 /src/environments/environment.local.ts
+
+# Playwright
+/e2e/.auth/
+/.playwright-artifacts/
+/.playwright-report/
+/test-results/

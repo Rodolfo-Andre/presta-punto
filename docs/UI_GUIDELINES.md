@@ -72,9 +72,9 @@ El color nunca es la única señal: cada estado lleva siempre texto y un icono.
 ## 4. Estructura de pantalla
 
 - **Escritorio:** menú lateral fijo a la izquierda, cabecera con el usuario y el cierre de sesión, contenido con ancho máximo.
-- **Móvil:** menú colapsable (hamburguesa), contenido a una columna.
+- **Móvil:** menú colapsable (hamburguesa), contenido a una columna; la cabecera oculta el correo del usuario para no desbordar la página y conserva el cierre de sesión.
 - **Cabecera de página:** título a la izquierda y acciones principales a la derecha; el botón primario es uno solo por pantalla.
-- **Navegación:** Dashboard, Préstamos, Personas, Reportes y Catálogos. Los pagos se registran desde el detalle de cada préstamo.
+- **Navegación:** Dashboard, Préstamos, Personas, Reportes y Catálogos. En la spec 004, los pagos se registran desde el detalle de cada préstamo.
 
 ## 5. Formato de datos
 
@@ -95,6 +95,8 @@ Locale de la aplicación: `es-PE` (separadores, formato de fecha y moneda). Se r
 
 - Búsqueda y filtros sobre la tabla, paginación y orden por columna.
 - El nombre de la fila es un botón que abre el detalle; las acciones secundarias van en un menú de fila. La fila no es clicable para no duplicar destinos de foco.
+- En listados financieros, una sola columna de estado financiero; montos a la derecha, con moneda y cifras tabulares; el saldo pendiente se destaca.
+- Filtros del listado de préstamos: búsqueda por nombre, apellidos o documento; estado financiero; persona; rango de fechas de desembolso. Orden por defecto: desembolso descendente.
 - En móvil: scroll horizontal controlado o columnas reducidas a las esenciales (persona, saldo, estado).
 
 ### Formularios
@@ -109,13 +111,24 @@ Locale de la aplicación: `es-PE` (separadores, formato de fecha y moneda). Se r
 - Diálogo de confirmación con el motivo como campo obligatorio.
 - Botón en color de peligro, con texto explícito ("Anular pago", no "Aceptar").
 - Se usa siempre "Anular"; "Eliminar" no existe para pagos ni préstamos. Para personas se usa "Dar de baja".
+- Si la regla de negocio impide la acción (por ejemplo, pagos vigentes), se muestra deshabilitada con una explicación breve; no se ofrece un enlace a pantallas que aún no existen.
 
 ### Detalle de préstamo
 
 - Resumen superior con: monto, interés, total a pagar, pagado y **saldo pendiente** (el saldo se destaca).
 - Estado del préstamo visible junto al título.
-- Historial de movimientos debajo, con los pagos anulados marcados pero visibles.
-- Botón "Registrar pago" solo si el préstamo está activo y tiene saldo.
+- Botón primario "Registrar pago" si el préstamo está activo y tiene saldo; si está cancelado se deshabilita con una explicación breve, y si está anulado no se muestra.
+- Historial de movimientos debajo del resumen y de los datos del préstamo (ver "Pagos").
+- Después de registrar o anular un pago se refrescan el préstamo y el historial y se muestra un toast.
+
+### Pagos
+
+- Se registran y anulan desde el detalle del préstamo; no hay una pantalla global de pagos.
+- Formulario de registro con monto, fecha y notas opcionales. El monto no puede superar el saldo; la fecha no puede ser anterior al desembolso. Las fechas futuras se permiten con un aviso informativo no bloqueante.
+- El historial muestra fecha, movimiento, monto, estado y detalle o motivo, del más reciente al más antiguo. Un pago anulado aparece como pago original con estado "Anulado" y como movimiento de anulación con su fecha y motivo.
+- Estados del pago: Vigente (verde/success) y Anulado (gris/secondary), siempre con texto e icono.
+- La anulación exige confirmación y motivo obligatorio. Si el préstamo estaba cancelado, se advierte que volverá a vigente o vencido.
+- "Anular pago" solo se muestra en pagos vigentes; un pago anulado es de solo lectura.
 
 ### Dashboard
 

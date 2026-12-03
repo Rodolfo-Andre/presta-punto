@@ -16,11 +16,13 @@
 - La clave de licencia Community de PrimeNG 22 no contiene datos sensibles, pero no se publica: vive en `environment.ts` (ignorado) y en producción se inyecta desde la configuración del despliegue.
 - `.env` y `.env.*` están en `.gitignore`; no se versiona ningún archivo de entorno.
 - El token personal de Supabase y la contraseña de la base de datos son secretos: solo en variables de sesión o en la configuración global de agy.
+- Credenciales de la QA automatizada: viven en un dotenv fuera del workspace (`%USERPROFILE%\.config\prestapunto\.env.qa`), nunca en el repo, en prompts, en logs ni en capturas. Se versiona `.env.qa.example` sin valores.
 
 ## MCP y herramientas de IA
 - La configuración local de MCP (`.agents/mcp_config.json`) está ignorada y **nunca** contiene tokens ni claves. Se versiona `.agents/mcp_config.example.json` con placeholders.
 - El MCP de Supabase solo en configuración global, de solo lectura y apuntando únicamente al proyecto de desarrollo; nunca a producción.
 - Los paquetes MCP se ejecutan con tus permisos: versiones fijas, con al menos 14 días de publicadas, y actualización deliberada.
+- El MCP de Playwright (`0.0.85`, `--headless`) lee las credenciales de QA con `--secrets`; el agente escribe el nombre de la variable, no el valor. Sus evidencias van a `.playwright-mcp/`, ignorado en git, y pueden contener datos personales: no se comparten ni se conservan más de lo necesario. `browser_run_code_unsafe` se limita a interceptar red en CP-33.
 - El token personal tiene alcance de cuenta; rotarlo ante cualquier sospecha.
 - La skill `web-design-guidelines` descarga sus reglas de internet en cada ejecución; revisar su origen si cambia.
 

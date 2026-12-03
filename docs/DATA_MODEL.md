@@ -57,7 +57,7 @@ Restricciones: `unique nulls not distinct (type, code, owner_id)` y `unique (id,
 
 Restricciones: `is_active = (deleted_at is null)`; `deleted_reason` no vacío cuando hay baja; `document_number` de 8 dígitos con `document_type_id` obligatorio; email con formato estándar (máximo 254 caracteres); teléfono de 6 a 20 caracteres con dígitos, `+`, espacios, guiones y paréntesis y al menos 6 dígitos (RN-18). Los textos vacíos se guardan como `null`.
 
-El trigger `trg_people_enforce_rules` (migración 013) recorta espacios, convierte textos vacíos en `null`, fuerza `owner_id = auth.uid()` en el alta, fija `updated_at`, mantiene `is_active` como reflejo de `deleted_at`, impide modificar una persona dada de baja y bloquea la baja con préstamos activos con saldo (RN-15). La baja exige `deleted_reason` y fija `deleted_at` en el servidor.
+El trigger `trg_people_enforce_rules` (creado en la 013 y reemplazado en la 015) recorta espacios, convierte textos vacíos en `null`, fuerza `owner_id = auth.uid()` en el alta, fija `updated_at`, mantiene `is_active` como reflejo de `deleted_at`, impide modificar una persona dada de baja y bloquea la baja con préstamos activos con saldo (RN-15). La baja exige `deleted_reason`, fija `deleted_at` en el servidor y toma un bloqueo exclusivo de la fila antes de comprobar RN-15 para serializarse con el alta de préstamos (QA-12).
 
 Único parcial: `(owner_id, document_type_id, document_number)` con `nulls not distinct`, donde `document_number is not null` y `deleted_at` es nulo (RN-16).
 
@@ -67,19 +67,21 @@ El trigger `trg_people_enforce_rules` (migración 013) recorta espacios, convier
 |---|---|---|
 | id | uuid PK | |
 | owner_id | uuid | RLS |
-| person_id | uuid | FK a `people` (prestatario) |
+| person_id | uuid | FK a `people` (prestatario); inmutable después del alta (RN-20) |
 | amount | numeric(14,2) | `> 0` |
 | currency_id | uuid | FK compuesta a `catalogs` (tipo `currency`) |
 | interest_rate | numeric(5,2) | `0 a 100` (RN-05) |
 | interest_type | text | `CHECK (interest_type = 'fixed')`; se amplía con una migración cuando haya más tipos |
 | interest_amount | numeric(14,2) | **Columna generada**: `round(amount * interest_rate / 100, 2)` (RN-01) |
-| disbursement_date | date | |
-| due_date | date | `CHECK (due_date >= disbursement_date)` (RN-12) |
-| payment_modality_id | uuid | FK compuesta a `catalogs` (tipo `payment_modality`) |
+| disbursement_date | date | No futura en el alta ni en la edición (RN-19), validada por trigger |
+| due_date | date | `CHECK (due_date >= disbursement_date)` (RN-12); al editarla, no anterior a pagos vigentes (RN-21), validada por trigger |
+| payment_modality_id | uuid | FK compuesta a `catalogs` (tipo `payment_modality`); informativa (RN-23) |
 | description | text null | |
 | status | text | `active` o `voided` |
 | void_reason, voided_at | text, timestamptz null | Obligatorios si `status = 'voided'` |
 | created_at, updated_at | timestamptz | |
+
+Una persona puede tener varios préstamos activos (RN-22); no hay restricción de unicidad por `person_id`. La migración 015 añade los triggers de alta y edición que validan persona activa, desembolso no futuro (RN-19), persona inmutable (RN-20), fecha límite frente a pagos vigentes (RN-21) y los bloqueos de concurrencia de QA-12. La 016 precisa que RN-15 solo se aplica al alta y exige catálogos activos al crear un préstamo, permitiendo conservar uno desactivado al editar.
 
 ### 3.4 `payments`
 
@@ -89,7 +91,7 @@ El trigger `trg_people_enforce_rules` (migración 013) recorta espacios, convier
 | owner_id | uuid | RLS |
 | loan_id | uuid | FK a `loans` |
 | amount | numeric(14,2) | `> 0` (RN-07) |
-| payment_date | date | No anterior al desembolso (RN-11) |
+| payment_date | date | No anterior al desembolso (RN-11); puede ser futura (PA-01 de la spec 004) |
 | notes | text null | |
 | status | text | `active` o `voided` |
 | void_reason, voided_at | text, timestamptz null | Obligatorios si `status = 'voided'` |
@@ -129,15 +131,19 @@ left join lateral (
 
 `today()` es una función única que devuelve la fecha actual en la zona horaria de negocio, `America/Lima` (D19): `(now() at time zone 'America/Lima')::date`. Con `security_invoker`, la vista respeta la RLS del usuario que consulta.
 
+### 5.1 `v_loans_overview`
+
+Vista `security_invoker = true` para el listado de préstamos. Parte de `v_loan_balances` y añade el nombre completo de la persona, su documento (solo para búsqueda, no como columna visible), los códigos y nombres de moneda y modalidad, y `active_payments_count` / `latest_active_payment_date` de los pagos vigentes. No replica cálculos: `total_due`, `paid_amount`, `balance`, `interest_recovered`, `principal_recovered` y `financial_status` siguen saliendo de `v_loan_balances`. Los dos campos de pagos permiten que la interfaz aplique RN-13, RN-14 y RN-21 sin consultar `payments` ni inferir estados.
+
 ## 6. Vista de movimientos
 
-`v_loan_movements` une, por préstamo y ordenados por fecha: el desembolso (desde `loans`), cada pago y cada anulación de pago (desde `payments`) y la anulación del préstamo si existe. No requiere tabla propia.
+`v_loan_movements` une, por préstamo: el desembolso (desde `loans`), cada pago con su fecha original y estado (desde `payments`), cada anulación de pago con su fecha y motivo y la anulación del préstamo si existe. Un pago anulado aparece como dos movimientos: el pago original con estado `voided` y la anulación. Incluye `movement_id` (id del pago o del préstamo), `movement_type`, `movement_date`, `amount`, `notes`, `void_reason`, `payment_status` y `created_at`. No requiere tabla propia y se ordena del más reciente al más antiguo.
 
 ## 7. Funciones (RPC)
 
 | Función | Qué hace |
 |---|---|
-| `register_payment(p_loan_id, p_amount, p_payment_date, p_notes)` | Bloquea la fila del préstamo, valida RN-07, RN-08 y RN-11, inserta el pago |
+| `register_payment(p_loan_id, p_amount, p_payment_date, p_notes)` | Bloquea la fila del préstamo, valida RN-07, RN-08 y RN-11, normaliza notas vacías a `null` e inserta el pago. No limita la fecha superior: se permiten fechas futuras (PA-01 de la spec 004) |
 | `void_payment(p_payment_id, p_reason)` | Marca el pago como anulado con motivo (RN-09) |
 | `void_loan(p_loan_id, p_reason)` | Valida RN-14 y anula el préstamo |
 | `today()` | Fecha actual en la zona horaria de negocio (`America/Lima`) |
@@ -163,7 +169,9 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 - `people (owner_id, last_name, first_name)` donde `deleted_at is null`, para el listado de activas.
 - `loans (owner_id, person_id)`.
 - `loans (owner_id, due_date)` donde `status = 'active'`.
+- `loans (owner_id, disbursement_date desc, id)` para el listado por defecto de la spec 003.
 - `payments (loan_id)` donde `status = 'active'`.
+- `payments (loan_id, payment_date, created_at)` para el historial completo, incluidos los pagos anulados.
 - `catalogs (type, is_active, sort_order)`.
 
 ## 10. Datos iniciales (seed)

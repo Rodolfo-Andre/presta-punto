@@ -7,7 +7,7 @@
 
 - Un único usuario (el prestamista) con un único rol. Las personas registradas son prestatarios.
 - Un solo tipo de interés: **fijo** (porcentaje único sobre el monto).
-- Modalidades de pago: **pago libre** y **pago único**.
+- Modalidades de pago: **pago libre** y **pago único**. En el MVP son informativas: no alteran el vencimiento ni limitan la cantidad de pagos (RN-23).
 - Fuera del MVP: interés compuesto, interés moratorio, cronograma de cuotas, varios roles, varias organizaciones.
 
 ## 2. Definiciones
@@ -71,6 +71,8 @@ Tras pagar 140 más (pagado 200) → interés recuperado 100, capital recuperado
 | RN-10 | Registrar y anular pagos se hace mediante funciones transaccionales en la base de datos (`register_payment`, `void_payment`, `void_loan`), que bloquean el préstamo para evitar pagos simultáneos que superen el saldo. No hay inserciones directas desde el cliente. |
 | RN-11 | La fecha de pago no puede ser anterior a la fecha de desembolso del préstamo. |
 
+**Fecha de pago (PA-01 de la spec 004):** RN-11 fija solo el límite inferior. Se permiten fechas futuras; el pago se contabiliza al registrarse y reduce el saldo. El formulario avisa cuando la fecha es futura. Anular un pago puede reabrir un préstamo cancelado; el saldo y el estado se recalculan en la base de datos (PA-04).
+
 ## 5. Estados
 
 **Estado guardado del préstamo:** `active` o `voided` (voided = registrado por error).
@@ -91,11 +93,16 @@ Estado guardado del pago: `active` o `voided`.
 | ID | Regla |
 |---|---|
 | RN-12 | Fecha límite obligatoria y no anterior a la fecha de desembolso. |
-| RN-13 | Con al menos un pago vigente, quedan bloqueados monto, tasa, moneda y fecha de desembolso. Descripción, observaciones y fecha límite siguen editables. |
+| RN-13 | Con al menos un pago vigente, quedan bloqueados monto, tasa, moneda y fecha de desembolso. Descripción y fecha límite siguen editables. |
 | RN-14 | Un préstamo solo se puede anular si no tiene pagos vigentes (hay que anular antes sus pagos). Requiere motivo. |
-| RN-15 | Una persona no se puede dar de baja si tiene préstamos activos con saldo mayor que 0. La baja es lógica: el historial se conserva y se exige un motivo. |
+| RN-15 | Una persona no se puede dar de baja si tiene préstamos activos con saldo mayor que 0. Tampoco se puede crear un préstamo para una persona dada de baja. La baja es lógica: el historial se conserva y se exige un motivo. |
 | RN-16 | El documento de identidad es opcional. Si se registra, el tipo es obligatorio, el número debe ser un DNI de 8 dígitos y es único por usuario y tipo de documento entre las personas no eliminadas. |
 | RN-18 | El email y el teléfono, si se registran, deben tener un formato válido; la validación se hace en la base de datos. El email usa un formato estándar de hasta 254 caracteres; el teléfono, de 6 a 20 caracteres con dígitos, `+`, espacios, guiones y paréntesis, y al menos 6 dígitos. |
+| RN-19 | La fecha de desembolso no puede ser futura: debe ser igual o anterior a `today()`. Se valida en la base de datos y en el formulario. |
+| RN-20 | La persona de un préstamo es inmutable después del alta. Para corregirla se anula el préstamo y se crea otro. |
+| RN-21 | Al editar la fecha límite, no puede quedar anterior a la fecha de ningún pago vigente del préstamo. Un pago posterior al vencimiento sigue siendo válido (RN-11 solo exige que no sea anterior al desembolso). |
+| RN-22 | Una persona puede tener varios préstamos activos al mismo tiempo. |
+| RN-23 | La modalidad de pago es informativa en el MVP: no altera el vencimiento ni limita la cantidad de pagos. |
 
 ## 7. Definiciones de reportes
 

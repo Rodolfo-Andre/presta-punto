@@ -1,0 +1,130 @@
+import { DatePipe } from '@angular/common';
+import type { LoanFinancialStatus, LoanPerson } from './loan.model';
+
+export interface LoanStatusDisplay {
+  label: string;
+  severity: 'info' | 'danger' | 'success' | 'secondary';
+  icon: string;
+}
+
+/** Etiqueta, color e icono del estado financiero según docs/UI_GUIDELINES.md. */
+export const LOAN_STATUS_DISPLAY: Record<LoanFinancialStatus, LoanStatusDisplay> = {
+  current: { label: 'Vigente', severity: 'info', icon: 'pi pi-clock' },
+  overdue: { label: 'Vencido', severity: 'danger', icon: 'pi pi-exclamation-triangle' },
+  paid: { label: 'Cancelado', severity: 'success', icon: 'pi pi-check-circle' },
+  voided: { label: 'Anulado', severity: 'secondary', icon: 'pi pi-ban' },
+};
+
+const CURRENCY_FORMATTERS = new Map<string, Intl.NumberFormat>();
+const RATE_FORMATTER = new Intl.NumberFormat('es-PE', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+const DATE_PIPE = new DatePipe('es-PE');
+
+/** Formatea un importe con el locale es-PE, dos decimales y la moneda visible. */
+export function formatCurrency(value: number, currencyCode: string | null = 'PEN'): string {
+  const code = currencyCode && /^[A-Z]{3}$/.test(currencyCode) ? currencyCode : 'PEN';
+  let formatter = CURRENCY_FORMATTERS.get(code);
+
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('es-PE', {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    CURRENCY_FORMATTERS.set(code, formatter);
+  }
+
+  return formatter.format(value);
+}
+
+/** Formatea una tasa con hasta dos decimales y el símbolo %. */
+export function formatRate(value: number): string {
+  return `${RATE_FORMATTER.format(value)} %`;
+}
+
+/**
+ * Convierte una fecha `YYYY-MM-DD` en una fecha local a medianoche.
+ * Evita el desplazamiento de un día que produce `new Date('YYYY-MM-DD')` en UTC.
+ */
+export function parseDateOnly(value: string | null | undefined): Date | null {
+  if (!value) {
+    return null;
+  }
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) {
+    return null;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+    ? date
+    : null;
+}
+
+/** Convierte una fecha local en `YYYY-MM-DD` sin pasar por UTC. */
+export function toDateOnly(value: Date | null | undefined): string | null {
+  if (!value || Number.isNaN(value.getTime())) {
+    return null;
+  }
+
+  const year = String(value.getFullYear()).padStart(4, '0');
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+/** Fecha a medianoche en la zona local del navegador. */
+export function startOfDay(value: Date): Date {
+  return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+}
+
+const LIMA_DATE_PARTS = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Lima',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * Fecha de hoy a medianoche según la zona de negocio `America/Lima` (RN-17).
+ * No usa la zona del navegador para que las fechas del formulario coincidan
+ * con `public.today()`.
+ */
+export function startOfToday(): Date {
+  const parts = LIMA_DATE_PARTS.formatToParts(new Date());
+  const value = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find((part) => part.type === type)?.value);
+
+  return new Date(value('year'), value('month') - 1, value('day'));
+}
+
+/** Presenta una fecha `YYYY-MM-DD` con DatePipe y el locale es-PE, sin hora. */
+export function formatDateOnly(value: string | null | undefined): string {
+  const date = parseDateOnly(value);
+  return date ? (DATE_PIPE.transform(date, 'mediumDate') ?? '—') : '—';
+}
+
+/** Presenta la fecha de un timestamp con DatePipe y el locale es-PE, sin hora. */
+export function formatTimestampDate(value: string | null | undefined): string {
+  if (!value) {
+    return '—';
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : (DATE_PIPE.transform(date, 'mediumDate') ?? '—');
+}
+
+/** Etiqueta de una persona para selectores: apellidos, nombre y documento. */
+export function personLabel(person: LoanPerson): string {
+  const document = person.document_number ? ` — ${person.document_number}` : '';
+  return `${person.last_name}, ${person.first_name}${document}`;
+}

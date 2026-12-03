@@ -1,0 +1,170 @@
+-- Seed de datos QA para la automatización de CP-31 a CP-36 (spec 003).
+--
+-- NO es una migración: no se aplica con `supabase db push`.
+-- Se ejecuta a mano en el SQL Editor del proyecto de DESARROLLO, como `postgres`.
+-- Es destructivo: borra los pagos, préstamos y personas del único usuario y los
+-- recrea. Nunca ejecutarlo en producción.
+--
+-- Deja 2 personas activas y 13 préstamos con estados Vigente, Vencido, Cancelado
+-- y Anulado, tasa 0, montos con miles y decimales, descripciones vacías, dos
+-- préstamos con la misma fecha de desembolso (desempate por id) y fechas
+-- relativas a `public.today()` para que el dataset no caduque.
+--
+-- Prefijo «QA» en nombres y descripciones para distinguir los datos de prueba.
+
+begin;
+
+-- 1. Propietario: el único usuario del proyecto de desarrollo.
+select set_config(
+  'qa.owner_id',
+  (select id::text from auth.users order by created_at limit 1),
+  true
+);
+
+do $$
+begin
+  if nullif(current_setting('qa.owner_id', true), '') is null then
+    raise exception 'No hay usuarios en auth.users. Crea la cuenta del prestamista antes de sembrar.';
+  end if;
+end
+$$;
+
+-- 2. Limpieza (solo desarrollo), en orden de claves foráneas.
+delete from public.payments where owner_id = current_setting('qa.owner_id')::uuid;
+delete from public.loans where owner_id = current_setting('qa.owner_id')::uuid;
+delete from public.people where owner_id = current_setting('qa.owner_id')::uuid;
+
+-- 3. Sesión simulada del prestamista para respetar RLS y auth.uid().
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', current_setting('qa.owner_id'), 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+-- 4. Personas.
+insert into public.people (
+  id, first_name, last_name, document_type_id, document_number, phone, notes
+)
+values
+  (
+    '11111111-1111-4111-8111-000000000001',
+    'QA Ana',
+    'Torres',
+    (select id from public.catalogs where type = 'document_type' and code = 'DNI'),
+    '99990001',
+    '987654321',
+    'QA · Persona de pruebas'
+  ),
+  (
+    '11111111-1111-4111-8111-000000000002',
+    'QA Luis',
+    'Ramos',
+    (select id from public.catalogs where type = 'document_type' and code = 'DNI'),
+    '99990002',
+    '912345678',
+    'QA · Persona de pruebas'
+  );
+
+-- 5. Préstamos.
+insert into public.loans (
+  id, person_id, amount, currency_id, interest_rate,
+  disbursement_date, due_date, payment_modality_id, description
+)
+values
+  -- Vigentes
+  ('22222222-2222-4222-8222-000000000001', '11111111-1111-4111-8111-000000000001', 1000.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 10.00,
+   public.today() - 30, public.today() + 30,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Capital de trabajo'),
+  ('22222222-2222-4222-8222-000000000002', '11111111-1111-4111-8111-000000000001', 1500.50,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 0.00,
+   public.today() - 10, public.today() + 20,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   null),
+  ('22222222-2222-4222-8222-000000000003', '11111111-1111-4111-8111-000000000002', 1234.56,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 12.50,
+   public.today() - 5, public.today() + 25,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Compra de equipo'),
+  ('22222222-2222-4222-8222-000000000011', '11111111-1111-4111-8111-000000000001', 300.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 10.00,
+   public.today() - 3, public.today() + 27,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   null),
+  ('22222222-2222-4222-8222-000000000012', '11111111-1111-4111-8111-000000000002', 450.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 10.00,
+   public.today() - 3, public.today() + 28,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   null),
+  ('22222222-2222-4222-8222-000000000013', '11111111-1111-4111-8111-000000000001', 600.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 10.00,
+   public.today() - 1, public.today() + 29,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Reciente'),
+
+  -- Vencidos
+  ('22222222-2222-4222-8222-000000000004', '11111111-1111-4111-8111-000000000002', 10000.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 8.00,
+   public.today() - 60, public.today() - 10,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Saldo vencido'),
+  ('22222222-2222-4222-8222-000000000005', '11111111-1111-4111-8111-000000000001', 2000.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 15.00,
+   public.today() - 90, public.today() - 30,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   null),
+  ('22222222-2222-4222-8222-000000000006', '11111111-1111-4111-8111-000000000002', 500.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 5.00,
+   public.today() - 40, public.today() - 1,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Cuota corta'),
+
+  -- Cancelados (se pagan en la sección 6)
+  ('22222222-2222-4222-8222-000000000007', '11111111-1111-4111-8111-000000000001', 800.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 20.00,
+   public.today() - 100, public.today() - 70,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Pagado'),
+  ('22222222-2222-4222-8222-000000000008', '11111111-1111-4111-8111-000000000002', 900.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 0.00,
+   public.today() - 120, public.today() - 90,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Pagado sin interés'),
+
+  -- Anulados (se anulan en la sección 7)
+  ('22222222-2222-4222-8222-000000000009', '11111111-1111-4111-8111-000000000001', 750.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 10.00,
+   public.today() - 50, public.today() + 10,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Anulado'),
+  ('22222222-2222-4222-8222-000000000010', '11111111-1111-4111-8111-000000000002', 1100.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 10.00,
+   public.today() - 20, public.today() + 40,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Anulado');
+
+-- 6. Pagos que dejan dos préstamos cancelados.
+--    800.00 + 20 % = 960.00; 900.00 + 0 % = 900.00.
+select public.register_payment(
+  '22222222-2222-4222-8222-000000000007', 960.00, public.today() - 5, 'QA · Pago total'
+);
+select public.register_payment(
+  '22222222-2222-4222-8222-000000000008', 900.00, public.today() - 10, 'QA · Pago total'
+);
+
+-- 7. Anulación de dos préstamos sin pagos.
+select public.void_loan('22222222-2222-4222-8222-000000000009', 'QA · Anulación de prueba');
+select public.void_loan('22222222-2222-4222-8222-000000000010', 'QA · Anulación de prueba');
+
+-- 8. Comprobación: totales por estado (debe devolver 6/3/2/2 y 13 en total).
+select
+  count(*) as loans_total,
+  count(*) filter (where financial_status = 'current') as current,
+  count(*) filter (where financial_status = 'overdue') as overdue,
+  count(*) filter (where financial_status = 'paid') as paid,
+  count(*) filter (where financial_status = 'voided') as voided
+from public.v_loans_overview;
+
+commit;

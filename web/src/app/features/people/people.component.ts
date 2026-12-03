@@ -408,6 +408,12 @@ export class PeopleComponent implements OnInit {
   onLazyLoad(event: TableLazyLoadEvent): void {
     const rows = event.rows ?? this.pageSize();
     const first = event.first ?? 0;
+
+    // Sin filas es un reinicio estructural de la tabla, no una acción del usuario.
+    if (rows <= 0) {
+      return;
+    }
+
     const page = Math.floor(first / rows) + 1;
 
     if (page === this.page() && rows === this.pageSize()) {

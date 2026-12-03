@@ -3,6 +3,7 @@ dist/
 .angular/
 .env
 .env.*
+!.env.qa.example
 web/src/environments/environment.local.ts
 web/src/environments/environment.ts
 .agents/mcp_config.json
@@ -10,3 +11,5 @@ web/src/environments/environment.ts
 supabase/.temp/
 supabase/.branches/
 *.log
+.env.qa
+.playwright-mcp/

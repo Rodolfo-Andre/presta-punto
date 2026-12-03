@@ -1,7 +1,10 @@
 import { inject, Injectable } from '@angular/core';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { SupabaseService } from '../../core/supabase/supabase.service';
+import { sanitizeSearch } from '../../core/utils/search';
 import { DocumentType, PeoplePage, Person, PersonFilters, PersonInput } from './person.model';
+
+export { sanitizeSearch };
 
 const PERSON_COLUMNS = [
   'id',
@@ -25,19 +28,6 @@ export class PeopleError extends Error {
     super(message);
     this.name = 'PeopleError';
   }
-}
-
-/**
- * Limpia el texto de búsqueda para que no rompa la sintaxis de PostgREST.
- * Los comodines de `ilike` se eliminan para que el usuario no altere el patrón.
- */
-export function sanitizeSearch(raw: string): string {
-  return raw
-    .trim()
-    .replace(/[,()*%_\\"]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 80);
 }
 
 /** Convierte cadenas vacías en `null` y recorta espacios antes de enviar a la base de datos. */

@@ -24,7 +24,8 @@ import { AuthService } from '../auth/auth.service';
 
       <div class="flex items-center gap-4">
         <span
-          class="text-sm app-text-muted font-medium max-w-[8rem] sm:max-w-none truncate"
+          class="hidden sm:inline-block text-sm app-text-muted font-medium max-w-[10rem] truncate"
+          [title]="authService.currentUserEmail()"
           [attr.aria-label]="'Usuario actual: ' + authService.currentUserEmail()"
         >
           {{ authService.currentUserEmail() }}

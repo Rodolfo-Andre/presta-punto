@@ -1,6 +1,6 @@
 # Contexto del proyecto — PrestaPunto
 
-**Estado actual:** Fase de preparación (análisis, documentación y agentes). Sin código de funcionalidades.
+**Estado actual:** MVP en construcción. Specs 001 a 003 implementadas y aprobadas; spec 004 (pagos) aprobada y en implementación.
 
 ## Objetivo
 Aplicación web para gestionar préstamos de dinero con orden, integridad de la información y trazabilidad de las operaciones.

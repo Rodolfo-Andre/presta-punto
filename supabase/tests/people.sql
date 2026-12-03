@@ -251,7 +251,7 @@ with ins as (
   values (
     (select id from people_test where key = 'carlos'),
     100, (select pen from people_test_ids), 10,
-    current_date, current_date + 30,
+    public.today(), public.today() + 30,
     (select modality from people_test_ids), 'Préstamo con saldo'
   )
   returning id
@@ -267,7 +267,7 @@ with ins as (
   values (
     (select id from people_test where key = 'elena'),
     100, (select pen from people_test_ids), 0,
-    current_date, current_date + 30,
+    public.today(), public.today() + 30,
     (select modality from people_test_ids), 'Préstamo saldado'
   )
   returning id
@@ -279,7 +279,7 @@ values (
   (select u1 from people_test_ids),
   (select id from loans_test where key = 'elena'),
   100,
-  current_date,
+  public.today(),
   'active'
 );
 
@@ -292,7 +292,7 @@ with ins as (
   values (
     (select id from people_test where key = 'fabio'),
     100, (select pen from people_test_ids), 10,
-    current_date, current_date + 30,
+    public.today(), public.today() + 30,
     (select modality from people_test_ids), 'Préstamo anulado'
   )
   returning id
