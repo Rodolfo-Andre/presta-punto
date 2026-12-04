@@ -7,8 +7,9 @@
 --
 -- Deja 2 personas activas y 13 préstamos con estados Vigente, Vencido, Cancelado
 -- y Anulado, tasa 0, montos con miles y decimales, descripciones vacías, dos
--- préstamos con la misma fecha de desembolso (desempate por id) y fechas
--- relativas a `public.today()` para que el dataset no caduque.
+-- préstamos con la misma fecha de desembolso (desempate por id), un pago
+-- anulado con su motivo y fechas relativas a `public.today()` para que el
+-- dataset no caduque.
 --
 -- Prefijo «QA» en nombres y descripciones para distinguir los datos de prueba.
 
@@ -154,11 +155,27 @@ select public.register_payment(
   '22222222-2222-4222-8222-000000000008', 900.00, public.today() - 10, 'QA · Pago total'
 );
 
--- 7. Anulación de dos préstamos sin pagos.
+-- 7. Pago anulado: deja el pago original y su anulación en el historial del préstamo 001.
+select public.register_payment(
+  '22222222-2222-4222-8222-000000000001', 100.00, public.today() - 2, 'QA · Pago anulado'
+);
+select public.void_payment(
+  (
+    select id
+    from public.payments
+    where loan_id = '22222222-2222-4222-8222-000000000001'
+      and notes = 'QA · Pago anulado'
+      and status = 'active'
+    limit 1
+  ),
+  'QA · Pago registrado por error'
+);
+
+-- 8. Anulación de dos préstamos sin pagos.
 select public.void_loan('22222222-2222-4222-8222-000000000009', 'QA · Anulación de prueba');
 select public.void_loan('22222222-2222-4222-8222-000000000010', 'QA · Anulación de prueba');
 
--- 8. Comprobación: totales por estado (debe devolver 6/3/2/2 y 13 en total).
+-- 9. Comprobación: totales por estado (debe devolver 6/3/2/2 y 13 en total).
 select
   count(*) as loans_total,
   count(*) filter (where financial_status = 'current') as current,

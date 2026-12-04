@@ -42,9 +42,13 @@ function report(page: Page) {
 }
 
 async function pickOption(page: Page, inputId: string, name: string | RegExp): Promise<void> {
-  await page.locator(inputId).click();
+  const select = page.locator(inputId);
+  // Espera a que el desplegable anterior termine de cerrarse antes de abrir otro.
+  await expect(select).toHaveAttribute('aria-expanded', 'false');
+  await select.click();
   const option = page.getByRole('option', { name });
   await option.click();
+  await expect(select).toHaveAttribute('aria-expanded', 'false');
 }
 
 async function pickDate(page: Page, inputId: string, offsetDays: number): Promise<void> {
@@ -209,26 +213,17 @@ test.describe('Préstamos (CP-31 a CP-36)', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 
-    let foundEmptyDescription = false;
-    for (let currentPage = 0; currentPage < 2 && !foundEmptyDescription; currentPage++) {
-      if (currentPage > 0) {
-        await page.getByRole('button', { name: 'Página siguiente' }).click();
-        await expect(report(page)).toContainText('Mostrando 11 a 13 de 13');
-      }
-
-      const count = await page.locator('table tbody tr').count();
-      for (let index = 0; index < count && !foundEmptyDescription; index++) {
-        await page.locator('table tbody tr').nth(index).getByRole('button').first().click();
-        await expect(dialog).toBeVisible();
-        const text = await dialog.innerText();
-        const description = text.split('Descripción')[1]?.split('Cerrar')[0]?.trim();
-        foundEmptyDescription = description === '—';
-        await page.keyboard.press('Escape');
-        await expect(dialog).toBeHidden();
-      }
-    }
-
-    expect(foundEmptyDescription).toBe(true);
+    // El préstamo de S/ 1,500.50 no tiene descripción: el detalle debe mostrar «—».
+    const emptyDescriptionRow = page.locator('table tbody tr').filter({ hasText: 'S/ 1,500.50' });
+    await expect(emptyDescriptionRow).toHaveCount(1);
+    await emptyDescriptionRow.getByRole('button').first().click();
+    await expect(dialog).toBeVisible();
+    const description = dialog
+      .locator('dt', { hasText: 'Descripción' })
+      .locator('xpath=following-sibling::dd');
+    await expect(description).toHaveText('—');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
   });
 
   test('CP-35 navega con teclado y no desborda en móvil', async ({ page }) => {

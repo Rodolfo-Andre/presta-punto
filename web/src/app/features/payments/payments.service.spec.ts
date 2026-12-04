@@ -1,0 +1,257 @@
+import { TestBed } from '@angular/core/testing';
+import { PostgrestError } from '@supabase/supabase-js';
+import { SupabaseService } from '../../core/supabase/supabase.service';
+import { PaymentMovement } from './payment.model';
+import {
+  PaymentsError,
+  PaymentsService,
+  normalizePaymentNotes,
+  translatePaymentsError,
+} from './payments.service';
+
+function postgrestError(code: string, message: string): PostgrestError {
+  return new PostgrestError({ code, message, details: '', hint: '' });
+}
+
+const MOVEMENTS: PaymentMovement[] = [
+  {
+    movement_id: 'pago-1',
+    loan_id: 'prestamo-1',
+    movement_type: 'payment',
+    movement_date: '2026-12-01',
+    amount: 50,
+    notes: 'Pago parcial',
+    void_reason: null,
+    payment_status: 'active',
+    created_at: '2026-12-01T10:00:00Z',
+  },
+  {
+    movement_id: 'prestamo-1',
+    loan_id: 'prestamo-1',
+    movement_type: 'disbursement',
+    movement_date: '2026-11-01',
+    amount: 100,
+    notes: null,
+    void_reason: null,
+    payment_status: null,
+    created_at: '2026-11-01T10:00:00Z',
+  },
+];
+
+function thenableQuery(result: { data: unknown; error: PostgrestError | null }) {
+  const query = {
+    select: jasmine.createSpy('select'),
+    eq: jasmine.createSpy('eq'),
+    order: jasmine.createSpy('order'),
+    then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve),
+  };
+
+  query.select.and.returnValue(query);
+  query.eq.and.returnValue(query);
+  query.order.and.returnValue(query);
+
+  return query;
+}
+
+describe('normalizePaymentNotes', () => {
+  it('recorta las notas y convierte el vacío en null', () => {
+    expect(normalizePaymentNotes('  Nota  ')).toBe('Nota');
+    expect(normalizePaymentNotes('   ')).toBeNull();
+    expect(normalizePaymentNotes(null)).toBeNull();
+  });
+});
+
+describe('translatePaymentsError', () => {
+  it('traduce el monto mayor al saldo (RN-07)', () => {
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'El monto del pago no puede superar el saldo pendiente (RN-07)'),
+      ),
+    ).toBe('El monto no puede superar el saldo pendiente.');
+  });
+
+  it('traduce el monto no positivo antes que RN-07', () => {
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'El monto del pago debe ser mayor a 0 (RN-07)'),
+      ),
+    ).toBe('El monto debe ser mayor que 0.');
+  });
+
+  it('traduce el préstamo no disponible (RN-08)', () => {
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'Solo se pueden registrar pagos en préstamos activos (RN-08)'),
+      ),
+    ).toBe('El préstamo no está disponible para recibir pagos.');
+  });
+
+  it('traduce la fecha anterior al desembolso (RN-11)', () => {
+    expect(
+      translatePaymentsError(
+        postgrestError(
+          'P0001',
+          'La fecha de pago no puede ser anterior a la fecha de desembolso (RN-11)',
+        ),
+      ),
+    ).toBe('La fecha de pago no puede ser anterior al desembolso.');
+  });
+
+  it('traduce la fecha de pago obligatoria', () => {
+    expect(translatePaymentsError(postgrestError('P0001', 'La fecha de pago es obligatoria'))).toBe(
+      'La fecha de pago es obligatoria.',
+    );
+  });
+
+  it('traduce el motivo de anulación vacío', () => {
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'El motivo de anulación es obligatorio (RN-09)'),
+      ),
+    ).toBe('El motivo de anulación es obligatorio.');
+  });
+
+  it('traduce la anulación repetida', () => {
+    expect(translatePaymentsError(postgrestError('P0001', 'El pago ya se encuentra anulado'))).toBe(
+      'El pago ya está anulado.',
+    );
+  });
+
+  it('traduce el pago o el préstamo no encontrado', () => {
+    expect(
+      translatePaymentsError(postgrestError('P0001', 'Pago no encontrado o no autorizado')),
+    ).toBe('El pago no existe o no tienes permiso para verlo.');
+    expect(
+      translatePaymentsError(postgrestError('P0001', 'Préstamo no encontrado o no autorizado')),
+    ).toBe('El préstamo no existe o no tienes permiso para verlo.');
+  });
+
+  it('traduce el error de permisos', () => {
+    expect(translatePaymentsError(postgrestError('42501', 'permission denied'))).toBe(
+      'No tienes permiso para realizar esta acción.',
+    );
+  });
+
+  it('usa un mensaje genérico para errores desconocidos', () => {
+    expect(translatePaymentsError(postgrestError('XX000', 'internal error'))).toBe(
+      'No se pudo completar la operación. Inténtalo de nuevo.',
+    );
+  });
+});
+
+describe('PaymentsService', () => {
+  let service: PaymentsService;
+  let rpc: jasmine.Spy;
+  let from: jasmine.Spy;
+
+  beforeEach(() => {
+    rpc = jasmine.createSpy('rpc');
+    from = jasmine.createSpy('from');
+
+    TestBed.configureTestingModule({
+      providers: [
+        PaymentsService,
+        { provide: SupabaseService, useValue: { client: { rpc, from } } },
+      ],
+    });
+
+    service = TestBed.inject(PaymentsService);
+  });
+
+  it('consulta el historial en una sola petición y con el orden de PA-03', async () => {
+    const query = thenableQuery({ data: MOVEMENTS, error: null });
+    from.and.returnValue(query);
+
+    const movements = await service.listMovements('prestamo-1');
+
+    expect(from).toHaveBeenCalledWith('v_loan_movements');
+    expect(query.eq).toHaveBeenCalledWith('loan_id', 'prestamo-1');
+    expect(query.order.calls.allArgs()).toEqual([
+      ['movement_date', { ascending: false }],
+      ['created_at', { ascending: false }],
+      ['movement_type', { ascending: true }],
+    ]);
+    expect(movements).toEqual(MOVEMENTS);
+  });
+
+  it('informa cuando no se puede cargar el historial', async () => {
+    from.and.returnValue(thenableQuery({ data: null, error: postgrestError('XX000', 'boom') }));
+
+    await expectAsync(service.listMovements('prestamo-1')).toBeRejectedWithError(
+      PaymentsError,
+      'No se pudo cargar el historial de movimientos.',
+    );
+  });
+
+  it('registra el pago con la RPC y normaliza las notas', async () => {
+    rpc.and.resolveTo({ data: 'pago-1', error: null });
+
+    await service.register('prestamo-1', {
+      amount: 50,
+      payment_date: '2026-12-01',
+      notes: '  Pago parcial  ',
+    });
+
+    expect(rpc).toHaveBeenCalledWith('register_payment', {
+      p_loan_id: 'prestamo-1',
+      p_amount: 50,
+      p_payment_date: '2026-12-01',
+      p_notes: 'Pago parcial',
+    });
+  });
+
+  it('envía null cuando las notas están vacías', async () => {
+    rpc.and.resolveTo({ data: 'pago-1', error: null });
+
+    await service.register('prestamo-1', {
+      amount: 50,
+      payment_date: '2026-12-01',
+      notes: '   ',
+    });
+
+    expect(rpc).toHaveBeenCalledWith('register_payment', {
+      p_loan_id: 'prestamo-1',
+      p_amount: 50,
+      p_payment_date: '2026-12-01',
+      p_notes: null,
+    });
+  });
+
+  it('traduce el rechazo del registro', async () => {
+    rpc.and.resolveTo({
+      data: null,
+      error: postgrestError(
+        'P0001',
+        'El monto del pago no puede superar el saldo pendiente (RN-07)',
+      ),
+    });
+
+    await expectAsync(
+      service.register('prestamo-1', {
+        amount: 500,
+        payment_date: '2026-12-01',
+        notes: null,
+      }),
+    ).toBeRejectedWithError(PaymentsError, 'El monto no puede superar el saldo pendiente.');
+  });
+
+  it('anula mediante la RPC void_payment con el motivo recortado', async () => {
+    rpc.and.resolveTo({ data: true, error: null });
+
+    await service.void('pago-1', '  Registrado por error  ');
+
+    expect(rpc).toHaveBeenCalledWith('void_payment', {
+      p_payment_id: 'pago-1',
+      p_reason: 'Registrado por error',
+    });
+  });
+
+  it('no llama a la RPC si el motivo está vacío', async () => {
+    await expectAsync(service.void('pago-1', '   ')).toBeRejectedWithError(
+      PaymentsError,
+      'El motivo de anulación es obligatorio.',
+    );
+
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});

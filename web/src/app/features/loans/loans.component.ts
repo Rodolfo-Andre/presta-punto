@@ -419,6 +419,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
         [loan]="loan"
         (edit)="openEdit($event)"
         (voidRequested)="openVoid($event)"
+        (loanUpdated)="onLoanUpdated($event)"
         (closed)="closeDetail()"
       />
     }
@@ -768,6 +769,11 @@ export class LoansComponent implements OnInit {
 
   closeDetail(): void {
     this.detailLoan.set(null);
+  }
+
+  onLoanUpdated(loan: Loan): void {
+    this.detailLoan.set(loan);
+    void this.load();
   }
 
   closeVoid(): void {

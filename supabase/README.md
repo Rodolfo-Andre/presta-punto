@@ -22,8 +22,9 @@
 | 014 | `20261109000014_014_people_phone_digits.sql` | Refuerza `people_phone_format`: el teléfono exige al menos 6 dígitos (QA-01) |
 | 015 | `20261110000015_015_loans_rules.sql` | Reglas de préstamos: triggers de alta y edición (RN-19, RN-20, RN-21), bloqueos de concurrencia QA-12, vista `v_loans_overview` e índice del listado |
 | 016 | `20261129000016_016_loans_review_fixes.sql` | Correcciones de la revisión: RN-15 solo en el alta y catálogos activos al crear (permite conservar uno desactivado al editar) |
+| 017 | `20261202000017_017_payments_rules.sql` | Pagos (spec 004): `movement_id` y `payment_status` en `v_loan_movements`, índice del historial y normalización de notas en `register_payment` |
 
-Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014 y la 016 después de la 015.
+Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015 y la 017 después de la 016.
 
 Si la 011 se detiene porque detecta documentos duplicados (RN-16), hay que resolverlos a mano y volver a ejecutarla; el mensaje no muestra los números de documento por ser datos sensibles.
 
@@ -33,12 +34,15 @@ La 015 no reescribe datos: reemplaza las funciones de triggers de préstamos y d
 
 La 016 corrige el trigger de propiedad de préstamos: RN-15 solo se aplica al alta y los catálogos deben estar activos al crear un préstamo; al editar se permite conservar un catálogo desactivado. No reescribe datos, es idempotente y se aplica después de la 015. Vuelve a ejecutar `tests/loans.sql` después de aplicarla.
 
+La 017 amplía `v_loan_movements` con `movement_id` y `payment_status`, crea `idx_payments_loan_history` y reemplaza `register_payment` para guardar las notas vacías como `null`. No reescribe datos, es idempotente y se aplica después de la 016. Las columnas nuevas van al final de la vista para conservar la compatibilidad de `create or replace view`. Termina con `notify pgrst, 'reload schema';` para refrescar la API. Después de aplicarla, vuelve a ejecutar `tests/loans.sql` y `tests/payments.sql`.
+
 ## Pruebas
 
 | Archivo | Contenido | Cómo ejecutarlo |
 |---|---|---|
 | `tests/people.sql` | pgTAP de personas (spec 002): alta, documento, normalización, RN-15, inmutabilidad, formatos, permisos y RLS | `psql "$SUPABASE_DB_URL" -f supabase/tests/people.sql` |
 | `tests/loans.sql` | pgTAP de préstamos (spec 003): CP-01 a CP-28, CP-37 a CP-39 y CP-41 a CP-43 (reglas de alta y edición, anulación, estados, vista y permisos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/loans.sql` |
+| `tests/payments.sql` | pgTAP de pagos (spec 004): CP-44 a CP-61 y CP-69/CP-70 (registro, anulación, reapertura, historial, notas, permisos y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/payments.sql` |
 
 Cada archivo se ejecuta dentro de `begin; ... rollback;`, así que no deja datos. Requiere `pgtap` instalado en el esquema `extensions`. Se puede ejecutar con `psql` contra el proyecto de **desarrollo** o pegar el archivo completo en el SQL Editor (no usa metacomandos de `psql`). Si alguna aserción falla, `finish(true)` corta la ejecución con el detalle. En PowerShell, usa `psql $env:SUPABASE_DB_URL -f ...`; en bash, `psql "$SUPABASE_DB_URL" -f ...`.
 
@@ -85,6 +89,69 @@ Según quién llegue primero, la baja falla por RN-15 o el alta falla con «La p
 - Sesión B (pago): `begin;` y `select public.register_payment('<prestamo>', 10, public.today());`. Mantén la transacción abierta.
 - Sesión A (edición): `begin;` y `update public.loans set amount = amount + 100 where id = '<prestamo>';`. La edición espera al bloqueo del préstamo; cuando B confirma, A recuenta los pagos y debe fallar con RN-13.
 - Repite en el orden inverso: si A edita y confirma antes, B registra el pago sobre el monto nuevo. Cierra con `rollback;` en ambas sesiones.
+
+**CP-62 — dos pagos concurrentes (RN-07/RN-10).** Prepara un préstamo desechable con saldo para un solo pago. Ejecuta este bloque una vez en el SQL Editor del proyecto de **desarrollo** (como `postgres`), copia el id del préstamo y no lo borres: al final se anula con motivo.
+
+```sql
+begin;
+
+-- Sesión simulada del prestamista, igual que en el seed de QA.
+select set_config(
+  'qa.owner_id',
+  (select id::text from auth.users order by created_at limit 1),
+  true
+);
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', current_setting('qa.owner_id'), 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+-- Crea una persona y un préstamo de 100 con saldo exacto para un pago de 60.
+with p as (
+  insert into public.people (first_name, last_name, document_type_id, document_number)
+  values ('QA', 'Concurrencia', (select id from public.catalogs where type = 'document_type' and code = 'DNI' and owner_id is null), '90909090')
+  returning id, owner_id
+), l as (
+  insert into public.loans (person_id, amount, currency_id, interest_rate, disbursement_date, due_date, payment_modality_id, description)
+  select p.id, 100, (select id from public.catalogs where type = 'currency' and code = 'PEN' and owner_id is null), 0,
+         public.today(), public.today() + 30,
+         (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment' and owner_id is null),
+         'QA · concurrencia de pagos'
+  from p
+  returning id, owner_id
+)
+select id as loan_id, owner_id from l;
+
+reset role;
+commit;
+```
+
+Si el documento `90909090` ya existe, cambia el número por otro de 8 dígitos. Abre dos terminales conectadas al proyecto de **desarrollo** con `psql "$env:SUPABASE_DB_URL"`. En ambas, simula la misma sesión del prestamista con `begin;`, `set_config('request.jwt.claims', ...)` y `set local role authenticated` antes de llamar a la RPC; el bloqueo de `register_payment` es el mismo.
+
+- Sesión A (pago 1): `begin;` y `select public.register_payment('<prestamo>', 60, public.today());`. Mantén la transacción abierta.
+- Sesión B (pago 2): `begin;` y `select public.register_payment('<prestamo>', 60, public.today());`. B espera el bloqueo de la fila del préstamo.
+- En A, `commit;`. B despierta, recalcula el saldo (40) y debe fallar con «El monto del pago no puede superar el saldo pendiente (RN-07)». En B, `rollback;`.
+
+Verifica que solo hay un pago vigente y que el saldo no es negativo:
+
+```sql
+select l.id,
+       (l.amount + l.interest_amount) as total_due,
+       coalesce(sum(p.amount) filter (where p.status = 'active'), 0) as paid,
+       (l.amount + l.interest_amount)
+         - coalesce(sum(p.amount) filter (where p.status = 'active'), 0) as balance,
+       count(p.id) filter (where p.status = 'active') as active_payments
+from public.loans l
+left join public.payments p on p.loan_id = l.id
+where l.id = '<prestamo>'
+group by l.id;
+```
+
+El resultado debe ser `paid = 60`, `balance = 40` y `active_payments = 1`. Repite el guion en el orden inverso (B confirma antes que A) y anula al final el pago y el préstamo con `void_payment` y `void_loan`, indicando un motivo. No borres filas.
+
+**Combinación `void_payment` + `void_loan`.** Si una sesión anula el último pago mientras otra intenta anular el préstamo, `void_loan` puede fallar de forma conservadora con RN-14 o completarse si ya no ve pagos vigentes. En ningún caso debe quedar un préstamo anulado con pagos vigentes; repite el guion con dos sesiones y comprueba el resultado con la consulta anterior.
 
 ## Datos de QA para la interfaz
 

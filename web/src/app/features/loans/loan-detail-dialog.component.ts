@@ -1,6 +1,9 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
+import { MessageModule } from 'primeng/message';
+import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import {
   LOAN_STATUS_DISPLAY,
@@ -10,10 +13,28 @@ import {
   formatTimestampDate,
 } from './loan-format';
 import { Loan } from './loan.model';
+import { LoansService } from './loans.service';
+import {
+  PAYMENT_MOVEMENT_DISPLAY,
+  movementStatusDisplay,
+  movementTrackKey,
+} from '../payments/payment-format';
+import { PaymentFormDialogComponent } from '../payments/payment-form-dialog.component';
+import { PaymentVoidDialogComponent } from '../payments/payment-void-dialog.component';
+import { PaymentMovement } from '../payments/payment.model';
+import { PaymentsError, PaymentsService } from '../payments/payments.service';
 
 @Component({
   selector: 'app-loan-detail-dialog',
-  imports: [ButtonModule, DialogModule, TagModule],
+  imports: [
+    ButtonModule,
+    DialogModule,
+    MessageModule,
+    SkeletonModule,
+    TagModule,
+    PaymentFormDialogComponent,
+    PaymentVoidDialogComponent,
+  ],
   template: `
     <p-dialog
       [visible]="visible()"
@@ -22,6 +43,7 @@ import { Loan } from './loan.model';
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
+      [closeOnEscape]="!paymentFormVisible() && !voidPayment()"
       [style]="{ width: '42rem', maxWidth: 'calc(100vw - 2rem)' }"
       header="Detalle del préstamo"
     >
@@ -112,14 +134,114 @@ import { Loan } from './loan.model';
             </p>
           </div>
         }
+
+        <div class="border-t app-border pt-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="font-medium app-text">Historial de movimientos</h4>
+            <p-button
+              icon="pi pi-refresh"
+              severity="secondary"
+              [text]="true"
+              aria-label="Recargar historial"
+              [loading]="historyLoading()"
+              (onClick)="loadMovements()"
+            />
+          </div>
+
+          @if (historyLoading()) {
+            <div class="space-y-2" aria-hidden="true">
+              @for (row of [1, 2, 3]; track row) {
+                <p-skeleton height="3.25rem" />
+              }
+            </div>
+          } @else if (historyError()) {
+            <div class="flex flex-col gap-2" role="alert" aria-live="assertive">
+              <p-message severity="error" styleClass="w-full">{{ historyError() }}</p-message>
+              <p-button
+                label="Reintentar"
+                icon="pi pi-refresh"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="loadMovements()"
+              />
+            </div>
+          } @else if (movements().length === 0) {
+            <div class="flex flex-col gap-2">
+              <p-message severity="info" styleClass="w-full">
+                No se pudieron cargar los movimientos.
+              </p-message>
+              <p-button
+                label="Reintentar"
+                icon="pi pi-refresh"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="loadMovements()"
+              />
+            </div>
+          } @else {
+            <ul class="divide-y app-border border app-border rounded-md">
+              @for (movement of movements(); track movementTrackKey(movement)) {
+                <li class="p-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                  <div class="min-w-0 space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="inline-flex items-center gap-1.5 text-sm font-medium app-text">
+                        <i [class]="movementDisplay(movement).icon" aria-hidden="true"></i>
+                        {{ movementDisplay(movement).label }}
+                      </span>
+                      @if (movementStatus(movement); as status) {
+                        <p-tag
+                          [severity]="status.severity"
+                          [value]="status.label"
+                          [icon]="status.icon"
+                        />
+                      }
+                    </div>
+                    <p class="text-xs app-text-muted">
+                      {{ formatDateOnly(movement.movement_date) }}
+                    </p>
+                    @if (movement.void_reason) {
+                      <p class="text-xs app-text">
+                        <span class="app-text-muted">Motivo:</span> {{ movement.void_reason }}
+                      </p>
+                    } @else if (movement.notes) {
+                      <p class="text-xs app-text">
+                        <span class="app-text-muted">Detalle:</span> {{ movement.notes }}
+                      </p>
+                    } @else {
+                      <p class="text-xs app-text-muted">—</p>
+                    }
+                  </div>
+                  <div class="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
+                    <p class="text-sm font-medium app-text tabular-nums text-right">
+                      {{ formatCurrency(movement.amount, loan().currency_code) }}
+                    </p>
+                    @if (canVoid(movement)) {
+                      <p-button
+                        label="Anular pago"
+                        icon="pi pi-ban"
+                        severity="danger"
+                        [text]="true"
+                        (onClick)="openVoid(movement)"
+                      />
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+        </div>
       </div>
 
       <ng-template #footer>
         <div class="flex flex-wrap items-center justify-end gap-2">
-          @if (!isVoided() && hasActivePayments()) {
-            <p class="text-xs app-text-muted mr-auto">
-              Tiene pagos vigentes; anula primero los pagos.
-            </p>
+          @if (!isVoided()) {
+            @if (isPaid()) {
+              <p class="text-xs app-text-muted mr-auto">El préstamo ya está cancelado.</p>
+            } @else if (hasActivePayments()) {
+              <p class="text-xs app-text-muted mr-auto">
+                Tiene pagos vigentes; anula primero los pagos.
+              </p>
+            }
           }
           <p-button
             label="Cerrar"
@@ -142,29 +264,140 @@ import { Loan } from './loan.model';
               [disabled]="hasActivePayments()"
               (onClick)="voidRequested.emit(loan())"
             />
+            <p-button
+              label="Registrar pago"
+              icon="pi pi-plus"
+              [disabled]="!canRegisterPayment()"
+              (onClick)="openPaymentForm()"
+            />
           }
         </div>
       </ng-template>
     </p-dialog>
+
+    @if (paymentFormVisible()) {
+      <app-payment-form-dialog
+        [loan]="loan()"
+        (saved)="onPaymentSaved()"
+        (closed)="paymentFormVisible.set(false)"
+      />
+    }
+
+    @if (voidPayment(); as movement) {
+      <app-payment-void-dialog
+        [loan]="loan()"
+        [payment]="movement"
+        (voided)="onPaymentVoided()"
+        (closed)="voidPayment.set(null)"
+      />
+    }
   `,
 })
-export class LoanDetailDialogComponent {
+export class LoanDetailDialogComponent implements OnInit {
+  private readonly paymentsService = inject(PaymentsService);
+  private readonly loansService = inject(LoansService);
+  private readonly messageService = inject(MessageService);
+
   readonly loan = input.required<Loan>();
   readonly edit = output<Loan>();
   readonly voidRequested = output<Loan>();
+  readonly loanUpdated = output<Loan>();
   readonly closed = output<void>();
 
   readonly visible = signal<boolean>(true);
+  readonly movements = signal<PaymentMovement[]>([]);
+  readonly historyLoading = signal<boolean>(true);
+  readonly historyError = signal<string | null>(null);
+  readonly paymentFormVisible = signal<boolean>(false);
+  readonly voidPayment = signal<PaymentMovement | null>(null);
+
   readonly formatCurrency = formatCurrency;
   readonly formatDateOnly = formatDateOnly;
   readonly formatRate = formatRate;
   readonly formatTimestampDate = formatTimestampDate;
+  readonly movementDisplay = (movement: PaymentMovement) =>
+    PAYMENT_MOVEMENT_DISPLAY[movement.movement_type];
+  readonly movementStatus = movementStatusDisplay;
+  readonly movementTrackKey = movementTrackKey;
 
   readonly isVoided = computed<boolean>(() => this.loan().status === 'voided');
   readonly hasActivePayments = computed<boolean>(() => this.loan().active_payments_count > 0);
+  readonly isPaid = computed<boolean>(() => this.loan().financial_status === 'paid');
+  readonly canRegisterPayment = computed<boolean>(
+    () => this.loan().status === 'active' && this.loan().balance > 0,
+  );
   readonly status = computed(() => LOAN_STATUS_DISPLAY[this.loan().financial_status]);
+
+  ngOnInit(): void {
+    void this.loadMovements();
+  }
 
   display(value: string | null): string {
     return value && value.trim().length > 0 ? value : '—';
+  }
+
+  canVoid(movement: PaymentMovement): boolean {
+    return movement.movement_type === 'payment' && movement.payment_status === 'active';
+  }
+
+  async loadMovements(): Promise<void> {
+    this.historyLoading.set(true);
+    this.historyError.set(null);
+
+    try {
+      this.movements.set(await this.paymentsService.listMovements(this.loan().id));
+    } catch (error) {
+      this.movements.set([]);
+      this.historyError.set(
+        error instanceof PaymentsError
+          ? error.message
+          : 'No se pudo cargar el historial de movimientos. Inténtalo de nuevo.',
+      );
+    } finally {
+      this.historyLoading.set(false);
+    }
+  }
+
+  openPaymentForm(): void {
+    if (this.canRegisterPayment()) {
+      this.paymentFormVisible.set(true);
+    }
+  }
+
+  openVoid(movement: PaymentMovement): void {
+    this.voidPayment.set(movement);
+  }
+
+  async onPaymentSaved(): Promise<void> {
+    this.paymentFormVisible.set(false);
+    await this.afterPaymentChange('Pago registrado', 'El pago se registró correctamente.');
+  }
+
+  async onPaymentVoided(): Promise<void> {
+    this.voidPayment.set(null);
+    await this.afterPaymentChange(
+      'Pago anulado',
+      'El pago quedó anulado y se conserva en el historial.',
+    );
+  }
+
+  private async afterPaymentChange(summary: string, detail: string): Promise<void> {
+    const loanId = this.loan().id;
+    const movements = this.loadMovements();
+    let updated: Loan | null = null;
+
+    try {
+      updated = await this.loansService.getById(loanId);
+    } catch {
+      updated = null;
+    }
+
+    await movements;
+
+    if (updated) {
+      this.loanUpdated.emit(updated);
+    }
+
+    this.messageService.add({ severity: 'success', summary, detail });
   }
 }

@@ -1,0 +1,216 @@
+import { expect, test, type Page } from '@playwright/test';
+import {
+  detailDialog,
+  gotoLoans,
+  openFirstDetail,
+  paymentDialog,
+  pickDate,
+  toast,
+  voidPaymentDialog,
+} from './support';
+
+const MOVEMENTS = '**/rest/v1/v_loan_movements**';
+
+function paymentPosts(page: Page): string[] {
+  const posts: string[] = [];
+  page.on('request', (request) => {
+    const url = request.url();
+    if (
+      request.method() === 'POST' &&
+      (url.includes('/rest/v1/rpc/register_payment') || url.includes('/rest/v1/payments'))
+    ) {
+      posts.push(url);
+    }
+  });
+
+  return posts;
+}
+
+test.describe('Pagos (CP-63 a CP-68)', () => {
+  test('CP-63 valida el registro sin enviar peticiones', async ({ page }) => {
+    const posts = paymentPosts(page);
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+
+    await detail.getByRole('button', { name: 'Registrar pago' }).click();
+    const form = paymentDialog(page);
+    await expect(form).toBeVisible();
+
+    await form.getByRole('button', { name: 'Registrar pago' }).click();
+    await expect(form).toContainText('El monto es obligatorio.');
+    expect(posts).toHaveLength(0);
+
+    await page.locator('#payment_amount').fill('0');
+    await page.locator('#payment_amount').blur();
+    await expect(form).toContainText('El monto debe ser mayor que 0.');
+    expect(posts).toHaveLength(0);
+
+    await pickDate(page, '#payment_date', 1);
+    await expect(form).toContainText(
+      'La fecha es posterior a hoy. El saldo se reducirá al registrar el pago.',
+    );
+    expect(posts).toHaveLength(0);
+
+    await form.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(form).toBeHidden();
+    await expect(detail).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-64 registra un pago y refresca el saldo y el historial', async ({ page }) => {
+    const posts = paymentPosts(page);
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+
+    await expect(detail).toContainText('S/ 660.00');
+    await detail.getByRole('button', { name: 'Registrar pago' }).click();
+
+    const form = paymentDialog(page);
+    await expect(form).toBeVisible();
+    await expect(form).toContainText('S/ 660.00');
+
+    await page.locator('#payment_amount').fill('60');
+    await form.getByRole('button', { name: 'Registrar pago' }).click();
+
+    await expect(toast(page, 'Pago registrado')).toBeVisible();
+    await expect(form).toBeHidden();
+    await expect(detail).toContainText('S/ 600.00');
+    await expect(detail).toContainText('Vigente');
+    await expect(detail).toContainText('—');
+    expect(posts.length).toBe(1);
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-65 anula el pago con motivo y restaura el saldo', async ({ page }) => {
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+
+    await expect(detail).toContainText('S/ 600.00');
+    await detail.getByRole('button', { name: 'Anular pago' }).click();
+
+    const form = voidPaymentDialog(page);
+    await expect(form).toBeVisible();
+    await expect(form).toContainText('El pago se conservará en el historial');
+    await form.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(form).toContainText('El motivo es obligatorio.');
+
+    await page.locator('#void_payment_reason').fill('QA · Registrado por error');
+    await form.getByRole('button', { name: 'Anular pago' }).click();
+
+    await expect(toast(page, 'Pago anulado')).toBeVisible();
+    await expect(form).toBeHidden();
+    await expect(detail).toContainText('S/ 660.00');
+    await expect(detail).toContainText('Anulación de pago');
+    await expect(detail).toContainText('QA · Registrado por error');
+    await expect(detail).toContainText('Anulado');
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-66 muestra formatos y estados del pago anulado del dataset', async ({ page }) => {
+    await gotoLoans(page);
+    // El listado no muestra descripciones: se identifica el préstamo por persona y total.
+    const row = page
+      .locator('table tbody tr')
+      .filter({ hasText: 'Torres, QA Ana' })
+      .filter({ hasText: 'S/ 1,100.00' });
+    await expect(row).toHaveCount(1);
+    await row.getByRole('button').first().click();
+
+    const detail = detailDialog(page);
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText('S/ 1,100.00');
+    await expect(detail).toContainText('S/ 100.00');
+    await expect(detail).toContainText('Anulación de pago');
+    await expect(detail).toContainText('QA · Pago anulado');
+    await expect(detail).toContainText('QA · Pago registrado por error');
+    await expect(detail).toContainText(/Fecha de desembolso\s*\d{1,2} [a-z]{3}\. \d{4}/);
+    await expect(detail.getByRole('button', { name: 'Anular pago' })).toHaveCount(0);
+
+    await page.keyboard.press('Escape');
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-67 muestra esqueleto, error y reintento del historial', async ({ page }) => {
+    await page.route(MOVEMENTS, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2500));
+      await route.continue();
+    });
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+
+    await expect(detail.locator('.p-skeleton').first()).toBeVisible();
+    await expect(detail.locator('ul li').first()).toBeVisible({ timeout: 15_000 });
+    await page.unroute(MOVEMENTS);
+    await page.keyboard.press('Escape');
+    await expect(detail).toBeHidden();
+
+    await page.route(MOVEMENTS, (route) => route.abort('failed'));
+    await page.goto('/loans');
+    await expect(page.locator('table tbody tr')).toHaveCount(10);
+    const failedDetail = await openFirstDetail(page);
+    await expect(failedDetail).toContainText('No se pudo cargar el historial de movimientos.');
+
+    await page.unroute(MOVEMENTS);
+    await failedDetail.getByRole('button', { name: 'Reintentar' }).click();
+    await expect(failedDetail.locator('ul li').first()).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(failedDetail).toBeHidden();
+  });
+
+  test('CP-68 navega con teclado y no desborda en móvil', async ({ page }) => {
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+
+    const register = detail.getByRole('button', { name: 'Registrar pago' });
+    await register.focus();
+    await page.keyboard.press('Enter');
+
+    const form = paymentDialog(page);
+    await expect(form).toBeVisible();
+    await expect(form).not.toContainText('El monto es obligatorio.');
+
+    await page.locator('#payment_amount').focus();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('payment_date');
+    // El selector de fecha añade un botón de calendario antes de las notas.
+    for (let step = 0; step < 3; step++) {
+      if ((await page.evaluate(() => document.activeElement?.id)) === 'payment_notes') {
+        break;
+      }
+      await page.keyboard.press('Tab');
+    }
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('payment_notes');
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    const layout = await page.evaluate(() => {
+      const dialog = document.querySelector('.p-dialog') as HTMLElement | null;
+      const rect = dialog?.getBoundingClientRect();
+
+      return {
+        viewport: window.innerWidth,
+        page: document.documentElement.scrollWidth,
+        dialogLeft: rect?.left ?? -1,
+        dialogRight: rect?.right ?? Number.MAX_SAFE_INTEGER,
+      };
+    });
+    expect(layout.page).toBeLessThanOrEqual(layout.viewport);
+    expect(layout.dialogLeft).toBeGreaterThanOrEqual(0);
+    expect(layout.dialogRight).toBeLessThanOrEqual(layout.viewport);
+
+    await page.keyboard.press('Escape');
+    if (await form.isVisible().catch(() => false)) {
+      // El primer Escape puede cerrar el calendario del selector de fecha.
+      await page.keyboard.press('Escape');
+    }
+    await expect(form).toBeHidden();
+    await expect(detail).toBeVisible();
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+  });
+});
