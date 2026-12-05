@@ -139,6 +139,16 @@ Vista `security_invoker = true` para el listado de préstamos. Parte de `v_loan_
 
 `v_loan_movements` une, por préstamo: el desembolso (desde `loans`), cada pago con su fecha original y estado (desde `payments`), cada anulación de pago con su fecha y motivo y la anulación del préstamo si existe. Un pago anulado aparece como dos movimientos: el pago original con estado `voided` y la anulación. Incluye `movement_id` (id del pago o del préstamo), `movement_type`, `movement_date`, `amount`, `notes`, `void_reason`, `payment_status` y `created_at`. No requiere tabla propia y se ordena del más reciente al más antiguo.
 
+## 6. Vistas de reportes
+
+### 6.1 `v_report_loans`
+
+Vista `security_invoker = true` sobre `v_loans_overview` que excluye los préstamos anulados (`financial_status = 'voided'`). Expone solo las columnas del reporte: `id`, `owner_id`, `person_id`, `person_full_name`, `amount`, `interest_amount`, `total_due`, `paid_amount`, `balance`, `interest_recovered`, `disbursement_date`, `due_date`, `financial_status`, `currency_id`, `currency_code` y `currency_name`. No incluye el documento de identidad. No recalcula importes ni estados.
+
+### 6.2 `v_report_currencies`
+
+Vista `security_invoker = true` con las monedas que tienen al menos un préstamo no anulado del usuario (`distinct currency_id, currency_code, currency_name`). Alimenta el selector de moneda del dashboard y de reportes.
+
 ## 7. Funciones (RPC)
 
 | Función | Qué hace |
@@ -146,6 +156,7 @@ Vista `security_invoker = true` para el listado de préstamos. Parte de `v_loan_
 | `register_payment(p_loan_id, p_amount, p_payment_date, p_notes)` | Bloquea la fila del préstamo, valida RN-07, RN-08 y RN-11, normaliza notas vacías a `null` e inserta el pago. No limita la fecha superior: se permiten fechas futuras (PA-01 de la spec 004) |
 | `void_payment(p_payment_id, p_reason)` | Marca el pago como anulado con motivo (RN-09) |
 | `void_loan(p_loan_id, p_reason)` | Valida RN-14 y anula el préstamo |
+| `get_report_summary(p_currency_code, p_from, p_to, p_person_id, p_status)` | Resumen de cartera para una moneda obligatoria y filtros opcionales: total prestado, recuperado, intereses generados y recuperados, saldo pendiente y conteos por estado. `security invoker` |
 | `today()` | Fecha actual en la zona horaria de negocio (`America/Lima`) |
 
 Las funciones de escritura son `security definer`, con `search_path` fijo y comprobación explícita de que el registro pertenece a `auth.uid()`. Se retira a `authenticated` el permiso de `INSERT`, `UPDATE` y `DELETE` directo sobre `payments`.

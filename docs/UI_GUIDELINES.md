@@ -132,10 +132,19 @@ Locale de la aplicación: `es-PE` (separadores, formato de fecha y moneda). Se r
 
 ### Dashboard
 
-- Selector de moneda en la parte superior; todo se calcula para la moneda elegida.
-- Tarjetas de indicadores: total prestado, total recuperado, intereses generados, saldo pendiente.
-- Gráficos sencillos con PrimeNG: préstamos por estado y recuperado frente a pendiente; cada gráfico con su tabla o leyenda accesible.
-- Filtros por fechas, persona y estado.
+- Selector de moneda en la parte superior; todo se calcula para la moneda elegida y nunca se suman monedas distintas.
+- Tarjetas de indicadores: total prestado, total recuperado, intereses generados, intereses recuperados y saldo pendiente. El saldo pendiente se destaca.
+- Gráficos sencillos con PrimeNG (`p-chart` + `chart.js`): préstamos por estado y recuperado frente a pendiente. Cada gráfico lleva leyenda visible y un resumen textual o tabla equivalente; la información no depende solo del color.
+- Filtros compartidos con Reportes: rango de fechas de desembolso, persona y estado financiero. «Limpiar filtros» vuelve a la cartera completa sin cambiar la moneda.
+- Esqueleto, vacío, error y «Reintentar» en tarjetas y gráficos.
+
+### Reportes
+
+- Mismos filtros y selector de moneda que el dashboard.
+- Tabla paginada con persona, monto, interés, total a pagar, pagado, saldo, estado, desembolso y vencimiento; saldo destacado y montos a la derecha con cifras tabulares.
+- Sin exportación en el MVP.
+- En móvil, columnas reducidas a persona, saldo y estado, con scroll horizontal controlado.
+- Esqueleto, vacío, error y «Reintentar».
 
 ### Avisos
 

@@ -33,16 +33,18 @@ export async function pickDate(page: Page, inputId: string, offsetDays: number):
   const target = limaDate(offsetDays);
   const monthName = MONTHS[target.month - 1];
   const datepicker = page.locator('p-datepicker').filter({ has: page.locator(inputId) });
+  const trigger = datepicker.getByRole('button', { name: 'Elegir fecha' });
 
-  await page.locator(inputId).click();
+  // Abre siempre con el botón del calendario: el clic en el input también abre
+  // el panel y volver a pulsar el botón lo cerraría.
+  if ((await trigger.getAttribute('aria-expanded')) !== 'true') {
+    await trigger.click();
+  }
+
   const panel = page
-    .locator('.p-datepicker:visible')
+    .locator('.p-datepicker-panel:visible')
     .filter({ has: page.locator('span[data-date]') })
     .first();
-
-  if (!(await panel.isVisible().catch(() => false))) {
-    await datepicker.getByRole('button', { name: 'Elegir fecha' }).click();
-  }
   await expect(panel).toBeVisible();
 
   for (let attempt = 0; attempt < 36; attempt++) {
@@ -76,6 +78,35 @@ export async function gotoLoans(page: Page): Promise<void> {
   await page.goto('/loans');
   await expect(page.locator('table tbody tr')).toHaveCount(10);
   await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 13');
+}
+
+/** Abre el dashboard y espera a que las tarjetas de cartera estén visibles. */
+export async function gotoDashboard(page: Page): Promise<void> {
+  await page.goto('/dashboard');
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
+  await expect(page.locator('section[aria-label="Indicadores de cartera"]')).toBeVisible();
+}
+
+/** Abre el reporte y espera a que la tabla tenga la primera página del seed QA. */
+export async function gotoReports(page: Page): Promise<void> {
+  await page.goto('/reports');
+  await expect(page.getByRole('heading', { name: 'Reportes', level: 1 })).toBeVisible();
+  await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 11');
+}
+
+/** Elige una opción de un `p-select` por el id del control. */
+export async function pickOption(
+  page: Page,
+  inputId: string,
+  name: string | RegExp,
+): Promise<void> {
+  const select = page.locator(inputId);
+  // Espera a que el desplegable anterior termine de cerrarse antes de abrir otro.
+  await expect(select).toHaveAttribute('aria-expanded', 'false');
+  await select.click();
+  const option = page.getByRole('option', { name });
+  await option.click();
+  await expect(select).toHaveAttribute('aria-expanded', 'false');
 }
 
 export function detailDialog(page: Page): Locator {

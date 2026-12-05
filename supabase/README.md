@@ -23,8 +23,9 @@
 | 015 | `20261110000015_015_loans_rules.sql` | Reglas de préstamos: triggers de alta y edición (RN-19, RN-20, RN-21), bloqueos de concurrencia QA-12, vista `v_loans_overview` e índice del listado |
 | 016 | `20261129000016_016_loans_review_fixes.sql` | Correcciones de la revisión: RN-15 solo en el alta y catálogos activos al crear (permite conservar uno desactivado al editar) |
 | 017 | `20261202000017_017_payments_rules.sql` | Pagos (spec 004): `movement_id` y `payment_status` en `v_loan_movements`, índice del historial y normalización de notas en `register_payment` |
+| 018 | `20261205000018_018_reports.sql` | Reportes (spec 005): `v_report_loans`, `v_report_currencies` y `get_report_summary` con permisos mínimos |
 
-Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015 y la 017 después de la 016.
+Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015, la 017 después de la 016 y la 018 después de la 017.
 
 Si la 011 se detiene porque detecta documentos duplicados (RN-16), hay que resolverlos a mano y volver a ejecutarla; el mensaje no muestra los números de documento por ser datos sensibles.
 
@@ -36,6 +37,8 @@ La 016 corrige el trigger de propiedad de préstamos: RN-15 solo se aplica al al
 
 La 017 amplía `v_loan_movements` con `movement_id` y `payment_status`, crea `idx_payments_loan_history` y reemplaza `register_payment` para guardar las notas vacías como `null`. No reescribe datos, es idempotente y se aplica después de la 016. Las columnas nuevas van al final de la vista para conservar la compatibilidad de `create or replace view`. Termina con `notify pgrst, 'reload schema';` para refrescar la API. Después de aplicarla, vuelve a ejecutar `tests/loans.sql` y `tests/payments.sql`.
 
+La 018 crea `v_report_loans` (préstamos no anulados, sin documento de identidad), `v_report_currencies` (monedas con datos) y la función `get_report_summary` (resumen por moneda obligatoria y filtros opcionales). No reescribe datos, es idempotente y se aplica después de la 017. Termina con `notify pgrst, 'reload schema';`. Después de aplicarla, ejecuta `tests/reports.sql`.
+
 ## Pruebas
 
 | Archivo | Contenido | Cómo ejecutarlo |
@@ -43,6 +46,7 @@ La 017 amplía `v_loan_movements` con `movement_id` y `payment_status`, crea `id
 | `tests/people.sql` | pgTAP de personas (spec 002): alta, documento, normalización, RN-15, inmutabilidad, formatos, permisos y RLS | `psql "$SUPABASE_DB_URL" -f supabase/tests/people.sql` |
 | `tests/loans.sql` | pgTAP de préstamos (spec 003): CP-01 a CP-28, CP-37 a CP-39 y CP-41 a CP-43 (reglas de alta y edición, anulación, estados, vista y permisos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/loans.sql` |
 | `tests/payments.sql` | pgTAP de pagos (spec 004): CP-44 a CP-61 y CP-69/CP-70 (registro, anulación, reapertura, historial, notas, permisos y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/payments.sql` |
+| `tests/reports.sql` | pgTAP de reportes (spec 005): CP-71 a CP-77, CP-80 y CP-84 (resumen, filtros, exclusión de anulados, moneda y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/reports.sql` |
 
 Cada archivo se ejecuta dentro de `begin; ... rollback;`, así que no deja datos. Requiere `pgtap` instalado en el esquema `extensions`. Se puede ejecutar con `psql` contra el proyecto de **desarrollo** o pegar el archivo completo en el SQL Editor (no usa metacomandos de `psql`). Si alguna aserción falla, `finish(true)` corta la ejecución con el detalle. En PowerShell, usa `psql $env:SUPABASE_DB_URL -f ...`; en bash, `psql "$SUPABASE_DB_URL" -f ...`.
 

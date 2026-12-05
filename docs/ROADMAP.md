@@ -9,7 +9,7 @@ Estados: Pendiente, Borrador, Aprobada, En implementación, Hecha.
 | 002-people | Gestión de personas | Hecha |
 | 003-loans | Gestión de préstamos, interés fijo, saldo y estados | Hecha |
 | 004-payments | Registro y anulación de pagos | Hecha |
-| 005-reports-dashboard | Indicadores, filtros y gráficos | Pendiente |
+| 005-reports-dashboard | Indicadores, filtros y gráficos | Hecha |
 
 **Prerrequisitos de 001 (completados):** proyecto de desarrollo en Supabase, pgTAP habilitado y `psql` instalado. Monedas y tipos de documento decididos: solo PEN y solo DNI (PA-01 y PA-02 de la spec 001).
 

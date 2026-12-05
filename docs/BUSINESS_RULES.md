@@ -117,7 +117,7 @@ Todas excluyen préstamos anulados y pagos anulados, y se calculan por moneda.
 | Saldo pendiente | Suma de los saldos |
 | Conteos | Préstamos vigentes, vencidos y cancelados |
 
-Los filtros disponibles son por rango de fechas (de desembolso), persona y estado financiero.
+Los filtros disponibles son por rango de fechas (de desembolso), persona y estado financiero. El resumen siempre se calcula para una sola moneda elegida: nunca se suman monedas distintas (RN-06).
 
 ## 8. Seguridad y datos sensibles
 

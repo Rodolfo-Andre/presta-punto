@@ -23,6 +23,12 @@ Formato basado en Keep a Changelog.
 - Frontend de pagos: modelos, validadores y servicio en `web/src/app/features/payments/`; diálogos «Registrar pago» y «Anular pago»; historial de movimientos con estados, esqueleto, error y «Reintentar» en el detalle del préstamo; refresco del detalle y del listado tras registrar o anular.
 - Suite Playwright Test ampliada con CP-63 a CP-68 en `web/e2e/payments.spec.ts`; 13/13 e2e (CP-31 a CP-36 y CP-63 a CP-68) el 2026-12-03.
 - Spec 004 (`payments`) cerrada el 2026-12-04: pgTAP contra el proyecto de desarrollo (personas 34/34, préstamos 61/61 y pagos 55/55), CP-62 de concurrencia ejecutado con dos sesiones `psql` en ambos órdenes (un pago se confirma y el otro falla con RN-07), QA MCP de CP-63 a CP-66 y CP-68, y `.env.qa.example` con la variable `SUPABASE_DB_URL`.
+- Spec 005 (`reports-dashboard`) aprobada el 2026-12-04: dashboard con cinco tarjetas y dos gráficos, reporte paginado y filtros compartidos por moneda, rango de desembolso, persona y estado.
+- Migración 018 (`20261205000018_018_reports.sql`): vistas `v_report_loans` y `v_report_currencies` y función `get_report_summary` con moneda obligatoria, filtros opcionales, `security_invoker`, permisos mínimos y recarga de esquema. Aplicada y verificada por MCP.
+- `supabase/tests/reports.sql` con CP-71 a CP-77, CP-80 y CP-84 (`plan(53)`).
+- Frontend de reportes en `web/src/app/features/reports/`: modelo, servicio, store de filtros, filtros compartidos, gráficos accesibles con `p-chart`/`chart.js` y pantallas de dashboard y reportes; se retiró el placeholder de dashboard.
+- Suite Playwright Test ampliada con CP-71 a CP-79, CP-81 a CP-83 y CP-85 en `web/e2e/reports.spec.ts`.
+- Spec 005 cerrada el 2026-12-05: pgTAP 34/34, 61/61, 55/55 y 53/53; 168/168 unitarias; 25/25 e2e; QA MCP con capturas en `.playwright-mcp/qa-005/`.
 
 ### Cambiado
 - Nombres de tablas, columnas, funciones, archivos y código a inglés (ADR 0006); `docs/DATA_MODEL.md` reescrito.
@@ -39,6 +45,8 @@ Formato basado en Keep a Changelog.
 - `frontend-design` queda subordinada a la guía de interfaz.
 - `specs/_plantilla` renombrada a `specs/_template`.
 - Zona horaria `America/Lima` y locale `es-PE` definidos (D19, ADR 0008).
+- La ruta `/dashboard` carga el nuevo `DashboardComponent` de `features/reports/`; el placeholder anterior se eliminó.
+- `chart.js` 4.6 se añade como dependencia para los gráficos del dashboard.
 
 ### Corregido
 - Documentación alineada con el veredicto del reviewer y con las decisiones PA-01 (solo PEN) y PA-02 (solo DNI): seed de 4 registros en la spec 001, RLS sin borrado físico en `people` y `loans`, y único parcial de documento con `NULLS NOT DISTINCT` (RN-16). Además, CP-11 refleja el error de permisos 42501 para `anon`, `SECURITY.md` restringe los catálogos del sistema a `authenticated` y el orden de capas CSS queda en `theme, base, primeng, components, utilities`.
