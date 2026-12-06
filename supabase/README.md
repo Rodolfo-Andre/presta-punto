@@ -24,8 +24,9 @@
 | 016 | `20261129000016_016_loans_review_fixes.sql` | Correcciones de la revisión: RN-15 solo en el alta y catálogos activos al crear (permite conservar uno desactivado al editar) |
 | 017 | `20261202000017_017_payments_rules.sql` | Pagos (spec 004): `movement_id` y `payment_status` en `v_loan_movements`, índice del historial y normalización de notas en `register_payment` |
 | 018 | `20261205000018_018_reports.sql` | Reportes (spec 005): `v_report_loans`, `v_report_currencies` y `get_report_summary` con permisos mínimos |
+| 019 | `20261205000019_019_catalogs_rules.sql` | Catálogos (spec 006): `catalog_types`, FK de `catalogs.type`, metadatos del DNI, `get_catalog_usage`, trigger de catálogos y validación de documentos por metadatos |
 
-Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015, la 017 después de la 016 y la 018 después de la 017.
+Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015, la 017 después de la 016, la 018 después de la 017 y la 019 después de la 018.
 
 Si la 011 se detiene porque detecta documentos duplicados (RN-16), hay que resolverlos a mano y volver a ejecutarla; el mensaje no muestra los números de documento por ser datos sensibles.
 
@@ -39,6 +40,8 @@ La 017 amplía `v_loan_movements` con `movement_id` y `payment_status`, crea `id
 
 La 018 crea `v_report_loans` (préstamos no anulados, sin documento de identidad), `v_report_currencies` (monedas con datos) y la función `get_report_summary` (resumen por moneda obligatoria y filtros opcionales). No reescribe datos, es idempotente y se aplica después de la 017. Termina con `notify pgrst, 'reload schema';`. Después de aplicarla, ejecuta `tests/reports.sql`.
 
+La 019 crea `catalog_types`, reemplaza el `CHECK` de `catalogs.type` por una clave foránea, actualiza los metadatos del `DNI`, retira el `CHECK people_document_format` y lo sustituye por un trigger basado en metadatos, y añade `get_catalog_usage` y el trigger de reglas de catálogos. Es idempotente, se aplica después de la 018 y termina con `notify pgrst, 'reload schema';`. Antes de crear el trigger de documentos comprueba que las personas existentes cumplen los metadatos de su tipo; si no, se detiene sin mostrar documentos. Después de aplicarla, ejecuta `tests/catalogs.sql`, `tests/people.sql`, `tests/loans.sql`, `tests/payments.sql` y `tests/reports.sql`.
+
 ## Pruebas
 
 | Archivo | Contenido | Cómo ejecutarlo |
@@ -47,6 +50,7 @@ La 018 crea `v_report_loans` (préstamos no anulados, sin documento de identidad
 | `tests/loans.sql` | pgTAP de préstamos (spec 003): CP-01 a CP-28, CP-37 a CP-39 y CP-41 a CP-43 (reglas de alta y edición, anulación, estados, vista y permisos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/loans.sql` |
 | `tests/payments.sql` | pgTAP de pagos (spec 004): CP-44 a CP-61 y CP-69/CP-70 (registro, anulación, reapertura, historial, notas, permisos y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/payments.sql` |
 | `tests/reports.sql` | pgTAP de reportes (spec 005): CP-71 a CP-77, CP-80 y CP-84 (resumen, filtros, exclusión de anulados, moneda y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/reports.sql` |
+| `tests/catalogs.sql` | pgTAP de catálogos (spec 006): CP-86 a CP-94 y CP-96 a CP-99 (listado, alta por tipo, edición, estado, inmutabilidad, código, sin borrado, RLS, uso, `catalog_types`, metadatos y validación de documentos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/catalogs.sql` |
 
 Cada archivo se ejecuta dentro de `begin; ... rollback;`, así que no deja datos. Requiere `pgtap` instalado en el esquema `extensions`. Se puede ejecutar con `psql` contra el proyecto de **desarrollo** o pegar el archivo completo en el SQL Editor (no usa metacomandos de `psql`). Si alguna aserción falla, `finish(true)` corta la ejecución con el detalle. En PowerShell, usa `psql $env:SUPABASE_DB_URL -f ...`; en bash, `psql "$SUPABASE_DB_URL" -f ...`.
 

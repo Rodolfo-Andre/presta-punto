@@ -1,7 +1,6 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
 import { PersonInput } from './person.model';
 
-export const DNI_PATTERN = /^[0-9]{8}$/;
 export const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 export const PHONE_PATTERN = /^\+?[0-9][0-9 ()-]{5,19}$/;
 export const PHONE_MIN_DIGITS = 6;
@@ -46,6 +45,48 @@ export function phoneValidator(control: AbstractControl | null): ValidationError
 
   const digits = value.replace(/\D/g, '').length;
   return PHONE_PATTERN.test(value) && digits >= PHONE_MIN_DIGITS ? null : { phone: true };
+}
+
+export interface DocumentTypeMetadata {
+  length?: number;
+  numeric?: boolean;
+}
+
+export interface DocumentValidationType {
+  metadata: DocumentTypeMetadata;
+}
+
+/**
+ * Valida el número con la longitud y la numericidad del tipo seleccionado
+ * (RN-16). Sin tipo, el error lo comunica `documentPairValidator`.
+ */
+export function documentNumberValidator(
+  getType: () => DocumentValidationType | null,
+): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const value = stringValue(control);
+    if (value.length === 0) {
+      return null;
+    }
+
+    const type = getType();
+    if (!type) {
+      return null;
+    }
+
+    const length = typeof type.metadata.length === 'number' ? type.metadata.length : 8;
+    const numeric = type.metadata.numeric !== false;
+
+    if (value.length !== length) {
+      return { documentLength: { length } };
+    }
+
+    if (numeric && !/^[0-9]+$/.test(value)) {
+      return { documentNumeric: true };
+    }
+
+    return null;
+  };
 }
 
 /** Si hay número de documento, el tipo es obligatorio (PA-07). */

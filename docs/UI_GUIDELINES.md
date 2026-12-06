@@ -146,6 +146,15 @@ Locale de la aplicación: `es-PE` (separadores, formato de fecha y moneda). Se r
 - En móvil, columnas reducidas a persona, saldo y estado, con scroll horizontal controlado.
 - Esqueleto, vacío, error y «Reintentar».
 
+### Catálogos
+
+- Una sola tabla con todos los catálogos visibles y filtro por tipo («Todos» incluido); búsqueda por nombre o código; orden por columna y paginación.
+- Columnas: Nombre, Código, Tipo, Orden, Estado, Origen, Detalle y Acciones. El origen se muestra como «Sistema» o «Propio»; los del sistema llevan candado con `aria-label` y no tienen acciones.
+- El detalle depende del tipo: símbolo para monedas; «8 dígitos» o «9 alfanumérico» para tipos de documento; `—` para modalidades y tipos sin detalle.
+- Alta y edición en diálogo; el tipo y el código solo se eligen en el alta y después son de solo lectura. Los campos de metadatos cambian según el tipo.
+- La baja es lógica: «Desactivar» y «Activar», nunca «Eliminar». Antes de desactivar se consulta el uso; si el catálogo está en uso, el diálogo muestra cuántos préstamos y personas lo referencian y solo permite cerrar.
+- Esqueleto, vacío, error y «Reintentar»; toasts de éxito y error.
+
 ### Avisos
 
 - Notificaciones breves (toast) para éxito y error; las de error no muestran detalles técnicos.

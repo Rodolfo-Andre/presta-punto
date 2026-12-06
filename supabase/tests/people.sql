@@ -142,9 +142,9 @@ select throws_ok(
 select throws_ok(
   $sql$ insert into public.people (first_name, last_name, document_number)
         values ('Sin', 'Tipo', '11112222') $sql$,
-  '23514',
-  null::text,
-  'CP-05: un documento sin tipo se rechaza por people_document_format'
+  'P0001',
+  'El tipo de documento es obligatorio cuando se registra un número (RN-16)',
+  'CP-05: un documento sin tipo se rechaza por el trigger de metadatos'
 );
 
 -- ==============================================================================
@@ -457,9 +457,9 @@ select throws_ok(
           values ('Documento', 'Inválido', %L, '1234567') $sql$,
     (select dni from people_test_ids)
   ),
-  '23514',
-  null::text,
-  'CP-23: un documento que no tiene 8 dígitos se rechaza'
+  'P0001',
+  'El documento debe tener 8 caracteres para el tipo seleccionado (RN-16)',
+  'CP-23: un documento que no tiene 8 dígitos se rechaza por el trigger de metadatos'
 );
 
 -- ==============================================================================

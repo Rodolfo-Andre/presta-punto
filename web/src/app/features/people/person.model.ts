@@ -40,8 +40,15 @@ export interface PeoplePage {
   total: number;
 }
 
+export interface DocumentTypeMetadata {
+  length?: number;
+  numeric?: boolean;
+  [key: string]: unknown;
+}
+
 export interface DocumentType {
   id: string;
   code: string;
   name: string;
+  metadata: DocumentTypeMetadata;
 }

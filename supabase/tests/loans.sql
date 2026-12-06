@@ -49,10 +49,10 @@ select
   (select id from public.catalogs where type = 'document_type' and code = 'DNI' and owner_id is null);
 
 -- Catálogos propios del usuario 2, para comprobar que no se pueden usar.
-insert into public.catalogs (owner_id, type, code, name, sort_order, is_active, is_system)
+insert into public.catalogs (owner_id, type, code, name, sort_order, is_active, is_system, metadata)
 values
-  ((select u2 from loans_test_ids), 'currency', 'USDX', 'Dólar de prueba', 10, true, false),
-  ((select u2 from loans_test_ids), 'payment_modality', 'mod_otro', 'Modalidad de otro usuario', 10, true, false);
+  ((select u2 from loans_test_ids), 'currency', 'USD', 'Dólar de prueba', 10, true, false, '{"symbol":"US$"}'::jsonb),
+  ((select u2 from loans_test_ids), 'payment_modality', 'mod_otro', 'Modalidad de otro usuario', 10, true, false, '{}'::jsonb);
 
 create temp table loans_test (
   key text primary key,
@@ -422,7 +422,7 @@ select throws_ok(
     $sql$ insert into public.loans (person_id, amount, currency_id, interest_rate, disbursement_date, due_date, payment_modality_id)
           values (%L, 100, %L, 10, public.today(), public.today() + 10, %L) $sql$,
     (select id from loans_test_people where key = 'ana'),
-    (select id from public.catalogs where type = 'currency' and code = 'USDX' and owner_id = (select u2 from loans_test_ids)),
+    (select id from public.catalogs where type = 'currency' and code = 'USD' and owner_id = (select u2 from loans_test_ids)),
     (select free_payment from loans_test_ids)
   ),
   'P0001',
@@ -556,7 +556,7 @@ select throws_ok(
 select throws_ok(
   format(
     $sql$ update public.loans set currency_id = %L where id = %L $sql$,
-    (select id from public.catalogs where type = 'currency' and code = 'USDX' and owner_id = (select u2 from loans_test_ids)),
+    (select id from public.catalogs where type = 'currency' and code = 'USD' and owner_id = (select u2 from loans_test_ids)),
     (select id from loans_test where key = 'rules')
   ),
   'P0001',
@@ -853,21 +853,22 @@ select is(
 -- ==============================================================================
 -- CP-43: catálogo inactivo en el alta
 -- ==============================================================================
-insert into public.catalogs (owner_id, type, code, name, sort_order, is_active, is_system)
+insert into public.catalogs (owner_id, type, code, name, sort_order, is_active, is_system, metadata)
 values (
   (select u1 from loans_test_ids),
   'currency',
-  'USDI',
+  'XSU',
   'Dólar inactivo',
   10,
   false,
-  false
+  false,
+  '{"symbol":"X$"}'::jsonb
 );
 
 select throws_ok(
   format(
     $sql$ insert into public.loans (person_id, amount, currency_id, interest_rate, disbursement_date, due_date, payment_modality_id)
-          values (%L, 100, (select id from public.catalogs where code = 'USDI' and owner_id = %L), 10, public.today(), public.today() + 10, %L) $sql$,
+          values (%L, 100, (select id from public.catalogs where code = 'XSU' and owner_id = %L), 10, public.today(), public.today() + 10, %L) $sql$,
     (select id from loans_test_people where key = 'ana'),
     (select u1 from loans_test_ids),
     (select free_payment from loans_test_ids)

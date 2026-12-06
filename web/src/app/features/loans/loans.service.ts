@@ -135,6 +135,9 @@ export function translateLoansError(error: PostgrestError): string {
   }
 
   if (error.code === 'P0001') {
+    if (error.message.includes('La moneda') || error.message.includes('La modalidad de pago')) {
+      return 'La moneda o la modalidad seleccionada ya no está disponible. Recarga e inténtalo de nuevo.';
+    }
     if (error.message.includes('RN-13')) {
       return 'Con pagos vigentes no se pueden modificar monto, tasa, moneda ni fecha de desembolso.';
     }

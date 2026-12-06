@@ -28,12 +28,22 @@ export function formatCurrency(value: number, currencyCode: string | null = 'PEN
   let formatter = CURRENCY_FORMATTERS.get(code);
 
   if (!formatter) {
-    formatter = new Intl.NumberFormat('es-PE', {
-      style: 'currency',
-      currency: code,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
+    try {
+      formatter = new Intl.NumberFormat('es-PE', {
+        style: 'currency',
+        currency: code,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    } catch {
+      // Código no reconocido por Intl: se muestra el código y el importe.
+      const amount = value.toLocaleString('es-PE', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+      return `${code} ${amount}`;
+    }
+
     CURRENCY_FORMATTERS.set(code, formatter);
   }
 

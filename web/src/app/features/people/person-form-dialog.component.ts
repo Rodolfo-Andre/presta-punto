@@ -20,8 +20,8 @@ import { DocumentType, Person } from './person.model';
 import {
   EMAIL_MAX_LENGTH,
   EMAIL_PATTERN,
-  DNI_PATTERN,
   PersonFormRawValue,
+  documentNumberValidator,
   documentPairValidator,
   optionalMaxLength,
   optionalPattern,
@@ -172,7 +172,8 @@ interface PersonFormControls {
               pInputText
               formControlName="document_number"
               class="w-full"
-              inputmode="numeric"
+              [attr.inputmode]="documentNumeric() ? 'numeric' : 'text'"
+              [attr.maxlength]="documentMaxLength()"
               autocomplete="off"
               [class.ng-invalid]="isInvalid('document_number')"
               [attr.aria-invalid]="isInvalid('document_number')"
@@ -182,7 +183,7 @@ interface PersonFormControls {
             />
             @if (isInvalid('document_number')) {
               <small id="document_number-error" class="app-danger text-xs" aria-live="polite">
-                El DNI debe tener 8 dígitos numéricos.
+                {{ documentError() }}
               </small>
             }
           </div>
@@ -290,6 +291,7 @@ export class PersonFormDialogComponent implements OnInit {
   readonly loadingTypes = signal<boolean>(false);
   readonly typesError = signal<boolean>(false);
   readonly documentTypes = signal<DocumentType[]>([]);
+  readonly selectedDocumentType = signal<DocumentType | null>(null);
   readonly isSaving = signal<boolean>(false);
   readonly formError = signal<string | null>(null);
 
@@ -309,7 +311,7 @@ export class PersonFormDialogComponent implements OnInit {
       document_type_id: new FormControl<string | null>(null),
       document_number: new FormControl('', {
         nonNullable: true,
-        validators: [optionalPattern(DNI_PATTERN, 'documentNumber')],
+        validators: [documentNumberValidator(() => this.selectedDocumentType())],
       }),
       phone: new FormControl('', {
         nonNullable: true,
@@ -328,12 +330,23 @@ export class PersonFormDialogComponent implements OnInit {
     { validators: [documentPairValidator] },
   );
 
+  readonly documentMaxLength = computed<number | null>(
+    () => this.selectedDocumentType()?.metadata.length ?? null,
+  );
+  readonly documentNumeric = computed<boolean>(
+    () => this.selectedDocumentType()?.metadata.numeric !== false,
+  );
+
   constructor() {
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       if (this.formError()) {
         this.formError.set(null);
       }
     });
+
+    this.form.controls.document_type_id.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.syncSelectedDocumentType());
   }
 
   ngOnInit(): void {
@@ -368,11 +381,31 @@ export class PersonFormDialogComponent implements OnInit {
           this.form.controls.document_type_id.setValue(dni.id);
         }
       }
+
+      this.syncSelectedDocumentType();
     } catch {
       this.typesError.set(true);
     } finally {
       this.loadingTypes.set(false);
     }
+  }
+
+  documentError(): string | null {
+    const errors = this.form.controls.document_number.errors;
+    if (!errors) {
+      return null;
+    }
+
+    if (errors['documentLength']) {
+      const length = (errors['documentLength'] as { length: number }).length;
+      return `El documento debe tener ${length} caracteres.`;
+    }
+
+    if (errors['documentNumeric']) {
+      return 'El documento debe contener solo números.';
+    }
+
+    return 'El documento no es válido para el tipo seleccionado.';
   }
 
   isInvalid(field: keyof PersonFormControls): boolean {
@@ -422,6 +455,14 @@ export class PersonFormDialogComponent implements OnInit {
     } finally {
       this.isSaving.set(false);
     }
+  }
+
+  private syncSelectedDocumentType(): void {
+    const id = this.form.controls.document_type_id.value;
+    const type = id ? (this.documentTypes().find((item) => item.id === id) ?? null) : null;
+
+    this.selectedDocumentType.set(type);
+    this.form.controls.document_number.updateValueAndValidity({ emitEvent: false });
   }
 
   private focusFirstInvalid(): void {

@@ -29,6 +29,10 @@ Formato basado en Keep a Changelog.
 - Frontend de reportes en `web/src/app/features/reports/`: modelo, servicio, store de filtros, filtros compartidos, gráficos accesibles con `p-chart`/`chart.js` y pantallas de dashboard y reportes; se retiró el placeholder de dashboard.
 - Suite Playwright Test ampliada con CP-71 a CP-79, CP-81 a CP-83 y CP-85 en `web/e2e/reports.spec.ts`.
 - Spec 005 cerrada el 2026-12-05: pgTAP 34/34, 61/61, 55/55 y 53/53; 168/168 unitarias; 25/25 e2e; QA MCP con capturas en `.playwright-mcp/qa-005/`.
+- Spec 006 (`catalogs`) aprobada el 2026-12-05: migración 019 con `catalog_types`, metadatos por tipo, `get_catalog_usage` y validación de documentos por metadatos; feature de catálogos con tabla, filtros, formulario por tipo y bloqueo por uso; selector de moneda en préstamos y `formatCurrency` con respaldo.
+- `supabase/tests/catalogs.sql` con CP-86 a CP-94 y CP-96 a CP-99 (`plan(43)`); ajuste de las pruebas existentes a códigos ISO 4217 y metadatos de moneda.
+- Suite Playwright Test ampliada con CP-86 a CP-89, CP-91, CP-95, CP-96, CP-99 y CP-100 en `web/e2e/catalogs.spec.ts`.
+- Spec 006 cerrada el 2026-12-06: migración 019 aplicada en desarrollo; pgTAP 43/43 de catálogos y 34/34, 61/61, 55/55 y 53/53 de las suites existentes; 211/211 unitarias; 33/33 e2e; QA MCP con capturas en `.playwright-mcp/qa-006/`.
 
 ### Cambiado
 - Nombres de tablas, columnas, funciones, archivos y código a inglés (ADR 0006); `docs/DATA_MODEL.md` reescrito.

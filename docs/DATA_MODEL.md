@@ -17,29 +17,45 @@
 
 ```
 auth.users 1───* people 1───* loans 1───* payments
+catalog_types 1───* catalogs
 catalogs ──(currency, payment_modality)──> loans
 catalogs ──(document_type)───────────────> people
 ```
 
 ## 3. Tablas
 
-### 3.1 `catalogs` (desplegables informativos)
+### 3.1 `catalog_types` (tipos extensibles)
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| code | text PK | Identificador estable: `currency`, `payment_modality`, `document_type` |
+| name | text | Nombre visible |
+| description | text null | Ayuda breve para la interfaz |
+| sort_order | int | Orden en filtros y formularios |
+| is_active | boolean | Un tipo inactivo no admite altas nuevas |
+| created_at, updated_at | timestamptz | Auditoría |
+
+Se mantiene por migraciones/seed; la interfaz solo la lee. Añadir un tipo es una fila más el desarrollo que consume sus metadatos (ADR 0010). RLS: `select` para `authenticated`, sin escritura para usuarios.
+
+### 3.2 `catalogs` (desplegables informativos)
 
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | uuid PK | |
-| owner_id | uuid null | `null` = catálogo del sistema (solo lectura); con valor = creado por el usuario |
-| type | text | `currency`, `payment_modality`, `document_type` |
-| code | text | Estable (ej. `free_payment`, `single_payment`) |
-| name | text | Texto visible |
+| owner_id | uuid null | `null` = catálogo del sistema (solo lectura); con valor = creado por el usuario. Default `auth.uid()` |
+| type | text | FK a `catalog_types(code)` |
+| code | text | Estable e inmutable después del alta (ej. `free_payment`, `single_payment`) |
+| name | text | Texto visible y editable |
 | sort_order | int | Orden en el desplegable |
-| is_active | boolean | Oculta sin borrar |
+| is_active | boolean | Oculta sin borrar; se puede reactivar |
 | is_system | boolean | Las filas de sistema no se editan |
-| metadata | jsonb | Datos extra (ej. símbolo de moneda) |
+| metadata | jsonb | Campos específicos del tipo (ej. `{"symbol":"S/"}` o `{"length":8,"numeric":true}`) |
 
 Restricciones: `unique nulls not distinct (type, code, owner_id)` y `unique (id, type)` (se usa en las claves foráneas compuestas, sección 4).
 
-### 3.2 `people`
+El trigger `trg_catalogs_enforce_rules` (migración 019) recorta textos, valida el tipo activo y los metadatos, impide cambiar `type`, `code`, `owner_id` o `is_system`, bloquea la edición de catálogos del sistema y bloquea la desactivación cuando hay préstamos o personas que lo referencian (RN-24). Los catálogos no tienen `DELETE` para `authenticated`.
+
+### 3.3 `people`
 
 | Columna | Tipo | Notas |
 |---|---|---|
@@ -55,13 +71,13 @@ Restricciones: `unique nulls not distinct (type, code, owner_id)` y `unique (id,
 | deleted_reason | text null | Obligatorio si `deleted_at` no es nulo (RN-15) |
 | created_at, updated_at | timestamptz | |
 
-Restricciones: `is_active = (deleted_at is null)`; `deleted_reason` no vacío cuando hay baja; `document_number` de 8 dígitos con `document_type_id` obligatorio; email con formato estándar (máximo 254 caracteres); teléfono de 6 a 20 caracteres con dígitos, `+`, espacios, guiones y paréntesis y al menos 6 dígitos (RN-18). Los textos vacíos se guardan como `null`.
+Restricciones: `is_active = (deleted_at is null)`; `deleted_reason` no vacío cuando hay baja; `document_number` con `document_type_id` obligatorio y validado por el trigger `trg_people_validate_document_format` según `metadata.length` y `metadata.numeric` del tipo (`DNI` = 8 dígitos numéricos); email con formato estándar (máximo 254 caracteres); teléfono de 6 a 20 caracteres con dígitos, `+`, espacios, guiones y paréntesis y al menos 6 dígitos (RN-18). Los textos vacíos se guardan como `null`.
 
 El trigger `trg_people_enforce_rules` (creado en la 013 y reemplazado en la 015) recorta espacios, convierte textos vacíos en `null`, fuerza `owner_id = auth.uid()` en el alta, fija `updated_at`, mantiene `is_active` como reflejo de `deleted_at`, impide modificar una persona dada de baja y bloquea la baja con préstamos activos con saldo (RN-15). La baja exige `deleted_reason`, fija `deleted_at` en el servidor y toma un bloqueo exclusivo de la fila antes de comprobar RN-15 para serializarse con el alta de préstamos (QA-12).
 
 Único parcial: `(owner_id, document_type_id, document_number)` con `nulls not distinct`, donde `document_number is not null` y `deleted_at` es nulo (RN-16).
 
-### 3.3 `loans`
+### 3.4 `loans`
 
 | Columna | Tipo | Notas |
 |---|---|---|
@@ -83,7 +99,7 @@ El trigger `trg_people_enforce_rules` (creado en la 013 y reemplazado en la 015)
 
 Una persona puede tener varios préstamos activos (RN-22); no hay restricción de unicidad por `person_id`. La migración 015 añade los triggers de alta y edición que validan persona activa, desembolso no futuro (RN-19), persona inmutable (RN-20), fecha límite frente a pagos vigentes (RN-21) y los bloqueos de concurrencia de QA-12. La 016 precisa que RN-15 solo se aplica al alta y exige catálogos activos al crear un préstamo, permitiendo conservar uno desactivado al editar.
 
-### 3.4 `payments`
+### 3.5 `payments`
 
 | Columna | Tipo | Notas |
 |---|---|---|
@@ -157,6 +173,7 @@ Vista `security_invoker = true` con las monedas que tienen al menos un préstamo
 | `void_payment(p_payment_id, p_reason)` | Marca el pago como anulado con motivo (RN-09) |
 | `void_loan(p_loan_id, p_reason)` | Valida RN-14 y anula el préstamo |
 | `get_report_summary(p_currency_code, p_from, p_to, p_person_id, p_status)` | Resumen de cartera para una moneda obligatoria y filtros opcionales: total prestado, recuperado, intereses generados y recuperados, saldo pendiente y conteos por estado. `security invoker` |
+| `get_catalog_usage(p_catalog_id)` | Devuelve `loans_count`, `people_count` y `total_count` de las referencias visibles al catálogo. `security invoker`, `stable`; alimenta el bloqueo de desactivación (RN-24) |
 | `today()` | Fecha actual en la zona horaria de negocio (`America/Lima`) |
 
 Las funciones de escritura son `security definer`, con `search_path` fijo y comprobación explícita de que el registro pertenece a `auth.uid()`. Se retira a `authenticated` el permiso de `INSERT`, `UPDATE` y `DELETE` directo sobre `payments`.
@@ -168,9 +185,10 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 | people | `owner_id = (select auth.uid())` | Mismo criterio; `INSERT` y `UPDATE`. Sin `DELETE`: la baja es lógica (`deleted_at`, RN-15). |
 | loans | `owner_id = (select auth.uid())` | Mismo criterio; `INSERT` y `UPDATE` acotado por RN-13. La anulación va por `void_loan` (RN-14). Sin `DELETE`. |
 | payments | `owner_id = (select auth.uid())` | Solo mediante las funciones RPC |
-| catalogs | `owner_id is null or owner_id = (select auth.uid())` | Solo filas propias con `is_system = false` |
+| catalogs | `owner_id is null or owner_id = (select auth.uid())` | Solo filas propias con `is_system = false`; sin `DELETE` |
+| catalog_types | `true` para `authenticated` | Sin escritura para usuarios; se mantiene por migración/seed |
 
-`people`, `loans` y `payments` no conceden `DELETE` a `authenticated`: los pagos y préstamos se anulan y las personas se dan de baja de forma lógica (RN-09, RN-14, RN-15). `catalogs` solo permite borrar filas propias con `is_system = false`. Ninguna tabla concede `TRUNCATE`, `REFERENCES` ni `TRIGGER`.
+`people`, `loans`, `payments` y `catalogs` no conceden `DELETE` a `authenticated`: los pagos y préstamos se anulan, las personas se dan de baja de forma lógica (RN-09, RN-14, RN-15) y los catálogos se desactivan (RN-24). Ninguna tabla concede `TRUNCATE`, `REFERENCES` ni `TRIGGER`.
 
 `anon` no tiene privilegios sobre las tablas, vistas ni funciones del esquema `public`: cualquier consulta sin sesión falla con error de permisos (42501). Los catálogos del sistema se leen solo con sesión iniciada (`authenticated`).
 
@@ -187,4 +205,4 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 
 ## 10. Datos iniciales (seed)
 
-Catálogos de sistema: moneda `PEN` (PA-01), modalidades `free_payment` y `single_payment`, y tipo de documento `DNI` (PA-02). Total: 4 registros con `is_system = true` y `owner_id = null`.
+Tipos de catálogo: `currency`, `payment_modality` y `document_type`. Catálogos de sistema: moneda `PEN` (PA-01) con `metadata = {"symbol":"S/"}`, modalidades `free_payment` y `single_payment`, y tipo de documento `DNI` (PA-02) con `metadata = {"length":8,"numeric":true}`. Total: 4 registros con `is_system = true` y `owner_id = null`.

@@ -63,7 +63,7 @@ export function translatePeopleError(error: PostgrestError): string {
       return 'El teléfono no tiene un formato válido.';
     }
     if (error.message.includes('people_document_format')) {
-      return 'El DNI debe tener 8 dígitos numéricos y su tipo es obligatorio.';
+      return 'El documento no tiene un formato válido para el tipo seleccionado.';
     }
     if (error.message.includes('people_deleted_reason_required')) {
       return 'Indica el motivo de la baja.';
@@ -86,6 +86,18 @@ export function translatePeopleError(error: PostgrestError): string {
     }
     if (error.message.includes('estado de la persona')) {
       return 'El estado de la persona no es válido. Recarga e inténtalo de nuevo.';
+    }
+    if (error.message.includes('tipo de documento es obligatorio')) {
+      return 'Selecciona el tipo de documento.';
+    }
+    if (error.message.includes('tipo de documento seleccionado no es válido')) {
+      return 'El tipo de documento seleccionado no es válido.';
+    }
+    if (error.message.includes('documento debe tener')) {
+      return 'El documento no tiene la longitud esperada para el tipo seleccionado.';
+    }
+    if (error.message.includes('documento debe contener solo números')) {
+      return 'El documento debe contener solo números para el tipo seleccionado.';
     }
   }
 
@@ -207,7 +219,7 @@ export class PeopleService {
   async listDocumentTypes(): Promise<DocumentType[]> {
     const { data, error } = await this.supabase.client
       .from('catalogs')
-      .select('id, code, name')
+      .select('id, code, name, metadata')
       .eq('type', 'document_type')
       .eq('is_active', true)
       .order('sort_order', { ascending: true });

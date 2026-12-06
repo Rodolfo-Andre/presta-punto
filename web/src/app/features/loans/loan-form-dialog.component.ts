@@ -183,16 +183,27 @@ interface LoanFormControls {
 
           <div class="flex flex-col gap-1.5">
             <label for="currency_id" class="text-sm font-medium app-text">Moneda</label>
-            <input
-              id="currency_id"
-              type="text"
-              pInputText
-              class="w-full"
-              [value]="currencyLabel()"
-              readonly
-              aria-readonly="true"
+            <p-select
+              inputId="currency_id"
+              formControlName="currency_id"
+              [options]="currencyOptions()"
+              optionLabel="label"
+              optionValue="value"
+              placeholder="Selecciona la moneda"
+              [loading]="loadingOptions()"
+              [fluid]="true"
+              [invalid]="isInvalid('currency_id')"
+              [attr.aria-invalid]="isInvalid('currency_id')"
+              [attr.aria-describedby]="isInvalid('currency_id') ? 'currency_id-error' : null"
             />
-            <small class="app-text-muted text-xs">La moneda del MVP es PEN.</small>
+            @if (isInvalid('currency_id')) {
+              <small id="currency_id-error" class="app-danger text-xs" aria-live="polite">
+                Selecciona la moneda.
+              </small>
+            }
+            <small class="app-text-muted text-xs">
+              La moneda define el formato de los importes del préstamo.
+            </small>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -393,15 +404,12 @@ export class LoanFormDialogComponent implements OnInit {
   readonly personOptions = computed(() =>
     this.people().map((person) => ({ label: personLabel(person), value: person.id })),
   );
-  readonly currencyLabel = computed(() => {
-    const loan = this.loan();
-    if (loan) {
-      return `${loan.currency_code ?? 'PEN'} — ${loan.currency_name ?? 'Sol peruano'}`;
-    }
-
-    const pen = this.currencies().find((currency) => currency.code === 'PEN');
-    return pen ? `${pen.code} — ${pen.name}` : 'PEN — Sol peruano';
-  });
+  readonly currencyOptions = computed(() =>
+    this.currencies().map((currency) => ({
+      label: `${currency.code} — ${currency.name}`,
+      value: currency.id,
+    })),
+  );
 
   form!: FormGroup<LoanFormControls>;
   private latestPaymentDate: Date | null = null;
@@ -464,6 +472,7 @@ export class LoanFormDialogComponent implements OnInit {
       if (loan.active_payments_count > 0) {
         this.form.controls.amount.disable();
         this.form.controls.interest_rate.disable();
+        this.form.controls.currency_id.disable();
         this.form.controls.disbursement_date.disable();
       }
     }
@@ -497,9 +506,12 @@ export class LoanFormDialogComponent implements OnInit {
       this.currencies.set(currenciesResult.value);
 
       if (!this.loan()) {
-        const pen = currenciesResult.value.find((currency) => currency.code === 'PEN');
-        if (pen) {
-          this.form.controls.currency_id.setValue(pen.id);
+        const preferred =
+          currenciesResult.value.find((currency) => currency.code === 'PEN') ??
+          currenciesResult.value[0];
+
+        if (preferred) {
+          this.form.controls.currency_id.setValue(preferred.id);
         } else {
           this.optionsError.set(true);
         }

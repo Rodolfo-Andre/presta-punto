@@ -125,10 +125,10 @@ with ins as (
 )
 insert into reports_test_people select 'beto', id from ins;
 
-insert into public.catalogs (owner_id, type, code, name, sort_order, is_active, is_system)
+insert into public.catalogs (owner_id, type, code, name, sort_order, is_active, is_system, metadata)
 values (
   (select u1 from reports_test_ids),
-  'currency', 'USDX', 'Dólar de prueba', 10, true, false
+  'currency', 'USD', 'Dólar de prueba', 10, true, false, '{"symbol":"US$"}'::jsonb
 );
 
 with ins as (
@@ -243,7 +243,7 @@ with ins as (
   )
   values (
     (select id from reports_test_people where key = 'beto'),
-    100, (select id from public.catalogs where code = 'USDX' and owner_id = (select u1 from reports_test_ids)), 10,
+    100, (select id from public.catalogs where code = 'USD' and owner_id = (select u1 from reports_test_ids)), 10,
     public.today() - 2, public.today() + 30,
     (select free_payment from reports_test_ids), 'Préstamo en otra moneda'
   )
@@ -665,13 +665,13 @@ select is(
 );
 
 select is(
-  (select total_lent::text from public.get_report_summary('USDX')),
+  (select total_lent::text from public.get_report_summary('USD')),
   '100.00',
   'RN-06: el resumen de la otra moneda no se mezcla con PEN'
 );
 
 select is(
-  (select loan_count::text from public.get_report_summary('USDX')),
+  (select loan_count::text from public.get_report_summary('USD')),
   '1',
   'RN-06: la otra moneda tiene un solo préstamo'
 );

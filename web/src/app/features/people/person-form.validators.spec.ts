@@ -1,9 +1,9 @@
 import { FormControl, FormGroup } from '@angular/forms';
 import {
-  DNI_PATTERN,
   EMAIL_MAX_LENGTH,
   EMAIL_PATTERN,
   PHONE_PATTERN,
+  documentNumberValidator,
   documentPairValidator,
   optionalMaxLength,
   optionalPattern,
@@ -22,8 +22,8 @@ describe('requiredTrimmed', () => {
   });
 });
 
-describe('optionalPattern', () => {
-  const dni = optionalPattern(DNI_PATTERN, 'documentNumber');
+describe('documentNumberValidator', () => {
+  const dni = documentNumberValidator(() => ({ metadata: { length: 8, numeric: true } }));
 
   it('acepta un campo vacío porque es opcional', () => {
     expect(dni(new FormControl(''))).toBeNull();
@@ -33,11 +33,27 @@ describe('optionalPattern', () => {
     expect(dni(new FormControl('12345678'))).toBeNull();
   });
 
-  it('rechaza un DNI con menos de 8 dígitos o con letras', () => {
-    expect(dni(new FormControl('1234567'))).toEqual({ documentNumber: true });
-    expect(dni(new FormControl('1234567A'))).toEqual({ documentNumber: true });
+  it('rechaza un DNI con longitud incorrecta', () => {
+    expect(dni(new FormControl('1234567'))).toEqual({ documentLength: { length: 8 } });
   });
 
+  it('rechaza un DNI con letras', () => {
+    expect(dni(new FormControl('1234567A'))).toEqual({ documentNumeric: true });
+  });
+
+  it('usa los metadatos de un tipo propio', () => {
+    const passport = documentNumberValidator(() => ({
+      metadata: { length: 9, numeric: false },
+    }));
+
+    expect(passport(new FormControl('AB1234567'))).toBeNull();
+    expect(passport(new FormControl('AB123456'))).toEqual({
+      documentLength: { length: 9 },
+    });
+  });
+});
+
+describe('optionalPattern', () => {
   it('valida el teléfono con el formato permitido', () => {
     const phone = optionalPattern(PHONE_PATTERN, 'phone');
     expect(phone(new FormControl('+51 999 888 777'))).toBeNull();
