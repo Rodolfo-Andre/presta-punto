@@ -56,6 +56,8 @@ Detalle en `docs/DATA_MODEL.md`. Resumen: tablas `catalogs`, `people`, `loans`, 
 ## Frontend
 - Componentes standalone, estado con signals, RxJS solo cuando aporte. Angular 22 usa `OnPush` por defecto; no se declara `ChangeDetectionStrategy` salvo que haga falta `Eager`.
 - Un servicio de datos por feature que encapsula `supabase-js`.
+- Cada feature agrupa `components`, `models`, `services` y `validators`; añade `utils` (formato y apoyo) y `testing` (datos de prueba) solo cuando tiene archivos. No se crean carpetas vacías ni barriles de exportación.
+- Una feature puede reutilizar modelos y utilidades de otra (pagos y reportes usan `loans/models` y `loans/utils`); no se duplican tipos ni formatos.
 - Tipos generados desde el esquema de Supabase.
 - Tailwind para layout y espaciado; PrimeNG para componentes (tablas, formularios, gráficos).
 - Tema, orden de capas CSS, tokens y patrones visuales: ver `docs/UI_GUIDELINES.md`.
@@ -78,9 +80,15 @@ prestapunto/
 │   └── seed.sql
 └── web/
     └── src/app/
-        ├── core/          # auth, cliente Supabase, interceptores
-        ├── shared/        # componentes, pipes y modelos comunes
-        └── features/      # people, loans, payments, reports
+        ├── core/          # auth, cliente Supabase, layout, tema y utilidades
+        └── features/      # una carpeta por funcionalidad
+            └── <feature>/
+                ├── components/   # pantallas y diálogos
+                ├── models/       # interfaces y tipos
+                ├── services/     # acceso a datos y stores
+                ├── utils/        # formato y apoyo (si aplica)
+                ├── validators/   # validación de formularios (si aplica)
+                └── testing/      # datos de prueba compartidos (si aplica)
 ```
 
 ## Decisiones

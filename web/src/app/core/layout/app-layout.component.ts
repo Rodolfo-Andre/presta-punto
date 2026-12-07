@@ -10,7 +10,7 @@ import { AppTopbarComponent } from './app-topbar.component';
     <div class="min-h-screen flex flex-col app-shell">
       <app-topbar (menuToggle)="toggleMobileSidebar()" />
 
-      <div class="flex flex-1 overflow-hidden">
+      <div class="flex flex-1 overflow-hidden pt-16">
         <app-sidebar [mobileOpen]="isMobileOpen()" (closeMobile)="closeMobileSidebar()" />
 
         <main class="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">

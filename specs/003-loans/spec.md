@@ -192,7 +192,7 @@ Se prevé una migración `20261110000015_015_loans_rules.sql` (numeración a con
 ### Pantalla Préstamos
 
 - Cabecera: título "Préstamos" y botón primario "Registrar préstamo" a la derecha.
-- Barra sobre la tabla: buscador por nombre, apellidos o documento; filtro de estado financiero; filtro de persona; rango de fechas de desembolso; selector de filas por página.
+- Barra sobre la tabla: buscador por nombre, apellidos o documento; filtro de estado financiero; filtro de persona; rango de fechas de desembolso. Las filas por página (10, 20 y 50) se eligen en el paginador de la tabla.
 - Tabla: Persona, Monto, Interés, Total a pagar, Pagado, Saldo pendiente, Vencimiento y Estado financiero.
   - Montos a la derecha, con moneda y cifras tabulares; el saldo pendiente se destaca.
   - Estado con etiqueta, color e icono: Vigente (azul/info), Vencido (rojo/danger), Cancelado (verde/success), Anulado (gris/secondary). Es la única columna de estado.

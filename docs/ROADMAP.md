@@ -11,6 +11,7 @@ Estados: Pendiente, Borrador, Aprobada, En implementación, Hecha.
 | 004-payments | Registro y anulación de pagos | Hecha |
 | 005-reports-dashboard | Indicadores, filtros y gráficos | Hecha |
 | 006-catalogs | Mantenimiento genérico de catálogos (tipos, metadatos y desactivación) | Hecha |
+| 007-design-system | Sistema visual verde, estructura por feature y modo claro/oscuro | Hecha |
 
 **Prerrequisitos de 001 (completados):** proyecto de desarrollo en Supabase, pgTAP habilitado y `psql` instalado. Monedas y tipos de documento decididos: solo PEN y solo DNI (PA-01 y PA-02 de la spec 001).
 

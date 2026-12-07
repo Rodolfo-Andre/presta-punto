@@ -26,18 +26,21 @@ import { map } from 'rxjs';
     }
 
     <aside
-      class="fixed md:static inset-y-0 left-0 z-50 w-64 app-shell border-r app-border flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0"
+      class="fixed md:static inset-y-0 left-0 z-50 w-64 app-shell border-r app-border flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 h-full"
       [class.-translate-x-full]="!mobileOpen()"
       [class.translate-x-0]="mobileOpen()"
       [attr.inert]="isMobile() && !mobileOpen() ? '' : null"
       [attr.aria-hidden]="isMobile() && !mobileOpen() ? 'true' : null"
     >
       <div class="p-4 border-b app-border flex items-center justify-between md:hidden">
-        <span class="font-bold app-text">PrestaPunto</span>
+        <span class="flex items-center gap-2 font-bold app-text">
+          <span class="app-brand-mark" aria-hidden="true">P</span>
+          PrestaPunto
+        </span>
         <button
           #closeButton
           type="button"
-          class="app-touch app-focus p-2 inline-flex items-center justify-center rounded-md app-text-muted app-hover"
+          class="app-touch app-focus p-2 inline-flex items-center justify-center rounded-control app-text-muted app-hover"
           aria-label="Cerrar menú"
           (click)="closeMobile.emit()"
         >
@@ -52,7 +55,7 @@ import { map } from 'rxjs';
           [routerLinkActiveOptions]="{ exact: true }"
           ariaCurrentWhenActive="page"
           (click)="closeMobile.emit()"
-          class="app-focus flex items-center gap-3 px-3 min-h-11 rounded-md app-text-muted app-hover transition-colors text-sm"
+          class="app-nav-link app-focus app-hover"
         >
           <i class="pi pi-chart-pie text-base"></i>
           <span>Dashboard</span>
@@ -63,7 +66,7 @@ import { map } from 'rxjs';
           routerLinkActive="app-menu-active font-semibold"
           ariaCurrentWhenActive="page"
           (click)="closeMobile.emit()"
-          class="app-focus flex items-center gap-3 px-3 min-h-11 rounded-md app-text-muted app-hover transition-colors text-sm"
+          class="app-nav-link app-focus app-hover"
         >
           <i class="pi pi-wallet text-base"></i>
           <span>Préstamos</span>
@@ -74,7 +77,7 @@ import { map } from 'rxjs';
           routerLinkActive="app-menu-active font-semibold"
           ariaCurrentWhenActive="page"
           (click)="closeMobile.emit()"
-          class="app-focus flex items-center gap-3 px-3 min-h-11 rounded-md app-text-muted app-hover transition-colors text-sm"
+          class="app-nav-link app-focus app-hover"
         >
           <i class="pi pi-users text-base"></i>
           <span>Personas</span>
@@ -85,7 +88,7 @@ import { map } from 'rxjs';
           routerLinkActive="app-menu-active font-semibold"
           ariaCurrentWhenActive="page"
           (click)="closeMobile.emit()"
-          class="app-focus flex items-center gap-3 px-3 min-h-11 rounded-md app-text-muted app-hover transition-colors text-sm"
+          class="app-nav-link app-focus app-hover"
         >
           <i class="pi pi-file-excel text-base"></i>
           <span>Reportes</span>
@@ -96,7 +99,7 @@ import { map } from 'rxjs';
           routerLinkActive="app-menu-active font-semibold"
           ariaCurrentWhenActive="page"
           (click)="closeMobile.emit()"
-          class="app-focus flex items-center gap-3 px-3 min-h-11 rounded-md app-text-muted app-hover transition-colors text-sm"
+          class="app-nav-link app-focus app-hover"
         >
           <i class="pi pi-cog text-base"></i>
           <span>Catálogos</span>

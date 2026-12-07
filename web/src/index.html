@@ -5,7 +5,25 @@
     <title>PrestaPunto</title>
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
+    <script>
+      // Aplica el tema antes del primer render para evitar el parpadeo.
+      // La clave debe coincidir con THEME_STORAGE_KEY de ThemeService.
+      (function () {
+        try {
+          var stored = localStorage.getItem('prestapunto-theme');
+          var dark =
+            stored === 'dark' ||
+            (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+          document.documentElement.classList.toggle('app-dark', dark);
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        } catch (error) {
+          // Si el almacenamiento o matchMedia fallan, se queda el modo claro.
+        }
+      })();
+    </script>
   </head>
   <body class="antialiased">
     <app-root></app-root>

@@ -42,19 +42,35 @@ Si hay conflicto, manda esta guía.
 
 ## 3. Tema y tokens
 
+La spec 007 sustituye dos decisiones de la versión anterior: el azul pasa a ser verde de marca y el modo único claro pasa a claro/oscuro. El resto de la guía se mantiene.
+
 | Elemento | Definición |
 | --- | --- |
-| Librería de componentes | PrimeNG con preset **Aura** |
+| Librería de componentes | PrimeNG con preset propio **PrestaPunto**, basado en **Aura** |
 | Utilidades | Tailwind CSS 4 con `tailwindcss-primeui` |
 | Orden de capas CSS | `theme, base, primeng, components, utilities`: `primeng` va antes de `components` y `utilities` para que las utilidades de Tailwind sobrescriban PrimeNG sin `!important` |
-| Color primario | Azul; se define una sola vez en el preset |
-| Modo | Solo claro en el MVP; el modo oscuro queda para después |
-| Tipografía | Inter autoalojada con respaldo a fuentes del sistema |
+| Color primario | Verde PrestaPunto; escala 50–950 declarada una sola vez en el preset. `500` (`#1A8059`) para acentos y `600` (`#14684A`) para botones y enlaces sobre blanco |
+| Modo | Claro y oscuro. El sistema define el modo inicial y la persona puede cambiarlo desde la cabecera; la preferencia se guarda en `localStorage` (spec 007, tarea 3) |
+| Tipografía | Inter autoalojada (400, 500, 600 y 700). Títulos en 600 con tracking `-0.015em`; cuerpo en 400 o 500 |
 | Cifras | Siempre con `font-variant-numeric: tabular-nums` para que las columnas de montos se alineen |
-| Escala de espaciado | Múltiplos de 4 px (escala de Tailwind) |
-| Radio de bordes | El del preset; no mezclar radios distintos |
+| Escala de espaciado | Múltiplos de 4 px. Las pantallas usan clases semánticas (`app-page-stack`, `app-card-pad`, `app-form-grid`, `app-field`) que encapsulan la escala; no se usan valores arbitrarios (`p-[13px]`, `max-w-[400px]`) |
+| Radios | `sm` 4 px, `md` 8 px para controles, `lg` 10 px para tarjetas y `xl` 14 px para diálogos |
+| Sombras | `--app-shadow-card` y `--app-shadow-overlay`; no se inventan sombras por componente |
+| Tokens de aplicación | `--app-canvas`, `--app-surface`, `--app-surface-muted`, `--app-text`, `--app-text-muted`, `--app-border`, `--app-brand`, `--app-brand-soft`, `--app-brand-strong`, `--app-success`, `--app-warning`, `--app-info` y `--app-danger` |
 
-Los colores y la tipografía se declaran en un único lugar (tema de PrimeNG y variables CSS). Está prohibido escribir colores o fuentes sueltos en los componentes.
+Los tokens viven en `web/src/styles.css` y en `web/src/app/core/theme/presta-punto-preset.ts`. Los componentes no declaran colores, fuentes, radios, sombras ni anchos de diálogo sueltos: usan las clases semánticas o los tokens.
+
+### 3.1 Paleta verde
+
+| Tonos | Valores |
+| --- | --- |
+| 50–100 | `#EFFAF4`, `#D7F3E2` |
+| 200–300 | `#B0E5C8`, `#7BD3A6` |
+| 400–500 | `#45BB83`, `#1A8059` |
+| 600–700 | `#14684A`, `#12533D` |
+| 800–950 | `#104333`, `#0D362A`, `#062019` |
+
+El verde de marca no se usa para estados financieros: los estados conservan la semántica de la tabla siguiente.
 
 ### Colores de estado
 
@@ -62,17 +78,29 @@ El color nunca es la única señal: cada estado lleva siempre texto y un icono.
 
 | Estado financiero | Color | Etiqueta |
 | --- | --- | --- |
-| Vigente | Azul (info) | Vigente |
+| Vigente | Azul informativo (info) | Vigente |
 | Vencido | Rojo (danger) | Vencido |
-| Cancelado | Verde (success) | Cancelado |
+| Cancelado | Verde de éxito (success) | Cancelado |
 | Anulado | Gris (secondary) | Anulado |
-| Pago vigente | Verde (success) | Vigente |
+| Pago vigente | Verde de éxito (success) | Vigente |
 | Pago anulado | Gris (secondary) | Anulado |
+
+### 3.2 Modo claro/oscuro
+
+- La clase `.app-dark` en `<html>` activa los valores oscuros de los tokens; sin la clase se usa el modo claro.
+- `ThemeService` (`web/src/app/core/theme/theme.service.ts`) guarda el modo en una señal, aplica la clase y ajusta `color-scheme`; la cabecera muestra un botón con sol o luna cuyo `aria-label` nombra la acción.
+- El modo inicial sigue `localStorage['prestapunto-theme']`; si no existe, sigue `prefers-color-scheme`. La elección manual manda y se conserva.
+- Un script mínimo en `index.html` aplica el tema antes del primer render para evitar parpadeo.
+- En modo oscuro el primario de botones y enlaces es el verde `400`; el texto de contraste es oscuro (`surface-900`). El canvas usa `surface-950`, las tarjetas `surface-900` y los paneles atenuados `surface-800`.
+- Los estados eligen su tono con `light-dark()`: `600` en claro y `400` en oscuro. El texto, los bordes y los estados de interacción salen de tokens de PrimeNG y cambian solos.
+- La paleta de Chart.js se vuelve a leer cuando cambia el tema (`report-chart.ts`); el lienzo no resuelve variables CSS por sí mismo.
+- Las preferencias manuales mandan sobre `prefers-color-scheme`; sin preferencia guardada, la aplicación sigue los cambios del sistema en vivo.
+- Ningún componente define variantes `dark:` con colores propios: los tokens resuelven ambos modos. Contraste AA obligatorio en ambos; se revisa pantalla por pantalla.
 
 ## 4. Estructura de pantalla
 
-- **Escritorio:** menú lateral fijo a la izquierda, cabecera con el usuario y el cierre de sesión, contenido con ancho máximo.
-- **Móvil:** menú colapsable (hamburguesa), contenido a una columna; la cabecera oculta el correo del usuario para no desbordar la página y conserva el cierre de sesión.
+- **Escritorio:** menú lateral fijo a la izquierda, cabecera con el control de tema, el usuario y el cierre de sesión, contenido con ancho máximo.
+- **Móvil:** menú colapsable (hamburguesa), contenido a una columna; la cabecera oculta el correo del usuario para no desbordar la página y conserva el control de tema y el cierre de sesión.
 - **Cabecera de página:** título a la izquierda y acciones principales a la derecha; el botón primario es uno solo por pantalla.
 - **Navegación:** Dashboard, Préstamos, Personas, Reportes y Catálogos. En la spec 004, los pagos se registran desde el detalle de cada préstamo.
 
@@ -91,9 +119,26 @@ Locale de la aplicación: `es-PE` (separadores, formato de fecha y moneda). Se r
 
 ## 6. Patrones de componentes
 
+Los patrones se implementan con clases semánticas compartidas. Si una pantalla necesita una variante, se crea una clase en `web/src/styles.css`; no se copian combinaciones de utilidades.
+
+| Patrón | Clases |
+| --- | --- |
+| Contenedor de pantalla | `app-page-stack` |
+| Cabecera de página | `app-page-header`, `app-page-title`, `app-page-subtitle` |
+| Tarjeta | `app-card`, `app-card-pad`, `app-card-pad-sm`, `app-card-accent` |
+| Tarjeta de indicador | `app-stat-card`, `app-stat-label`, `app-stat-value` |
+| Tarjeta de gráfico | `app-chart-card`, `app-chart-grid` |
+| Tabla | `app-table-card`, `app-table-scroll`, `app-empty-cell` |
+| Formulario | `app-form-stack`, `app-form-grid`, `app-span-2`, `app-field`, `app-label`, `app-help`, `app-error`, `app-actions` |
+| Estados de pantalla | `app-alert` (error), `app-empty` (vacío) |
+| Diálogo | `app-dialog-xs`, `app-dialog-sm`, `app-dialog-md`, `app-dialog-lg` |
+| Navegación | `app-nav-link`, `app-menu-active` |
+| Foco y área táctil | `app-focus`, `app-touch` |
+
 ### Tablas
 
 - Búsqueda y filtros sobre la tabla, paginación y orden por columna.
+- La paginación y el selector de filas por página (10, 20 y 50) viven en el paginador de la tabla; no se duplican como campos de filtro. Los desplegables del paginador se abren fuera de la tarjeta de la tabla para no recortarse ni generar scroll interno.
 - El nombre de la fila es un botón que abre el detalle; las acciones secundarias van en un menú de fila. La fila no es clicable para no duplicar destinos de foco.
 - En listados financieros, una sola columna de estado financiero; montos a la derecha, con moneda y cifras tabulares; el saldo pendiente se destaca.
 - Filtros del listado de préstamos: búsqueda por nombre, apellidos o documento; estado financiero; persona; rango de fechas de desembolso. Orden por defecto: desembolso descendente.
@@ -195,7 +240,7 @@ Toda pantalla que carga datos implementa los cuatro estados.
 
 El agente `reviewer` marca cada punto:
 
-1. Usa solo colores, fuentes y espaciados del tema; no hay valores sueltos.
+1. Usa solo colores, fuentes, radios, sombras y espaciados del tema; no hay valores hexadecimales, `px`/`rem` sueltos ni clases arbitrarias (`[...]`).
 2. Los montos están alineados a la derecha, con moneda y cifras tabulares.
 3. Los estados llevan texto e icono además del color.
 4. La pantalla implementa carga, vacío y error.
@@ -204,4 +249,5 @@ El agente `reviewer` marca cada punto:
 7. Cumple contraste, foco y navegación por teclado.
 8. Se ve y se usa bien en móvil.
 9. Los textos usan los términos definidos.
-10. El resultado de `web-design-guidelines` no tiene hallazgos bloqueantes.
+10. El modo claro y el oscuro mantienen contraste AA, foco visible y ausencia de parpadeo al cargar.
+11. El resultado de `web-design-guidelines` no tiene hallazgos bloqueantes.

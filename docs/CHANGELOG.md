@@ -33,6 +33,9 @@ Formato basado en Keep a Changelog.
 - `supabase/tests/catalogs.sql` con CP-86 a CP-94 y CP-96 a CP-99 (`plan(43)`); ajuste de las pruebas existentes a códigos ISO 4217 y metadatos de moneda.
 - Suite Playwright Test ampliada con CP-86 a CP-89, CP-91, CP-95, CP-96, CP-99 y CP-100 en `web/e2e/catalogs.spec.ts`.
 - Spec 006 cerrada el 2026-12-06: migración 019 aplicada en desarrollo; pgTAP 43/43 de catálogos y 34/34, 61/61, 55/55 y 53/53 de las suites existentes; 211/211 unitarias; 33/33 e2e; QA MCP con capturas en `.playwright-mcp/qa-006/`.
+- Spec 007 (`design-system`) aprobada el 2026-12-06: sistema visual verde con tokens y preset `PrestaPunto`, estructura de features por capas y modo claro/oscuro persistente con detección del sistema.
+- Modo claro/oscuro: control sol/luna en la barra superior, clase `.app-dark`, `prefers-color-scheme` como valor inicial, persistencia en `localStorage['prestapunto-theme']`, script anti-parpadeo y paleta de los gráficos que se recalcula al cambiar el tema.
+- Spec 007 cerrada el 2026-12-06: 213/213 unitarias, `build` y `lint` correctos y revisión visual con Playwright en ambos modos (dashboard, préstamos, personas, reportes, catálogos, diálogo de préstamo con calendario, login y móvil).
 
 ### Cambiado
 - Nombres de tablas, columnas, funciones, archivos y código a inglés (ADR 0006); `docs/DATA_MODEL.md` reescrito.
@@ -51,6 +54,9 @@ Formato basado en Keep a Changelog.
 - Zona horaria `America/Lima` y locale `es-PE` definidos (D19, ADR 0008).
 - La ruta `/dashboard` carga el nuevo `DashboardComponent` de `features/reports/`; el placeholder anterior se eliminó.
 - `chart.js` 4.6 se añade como dependencia para los gráficos del dashboard.
+- El azul primario se sustituye por el verde de marca; tipografía, radios, sombras, espaciado y estados quedan definidos como tokens en `docs/UI_GUIDELINES.md` y `web/src/styles.css`.
+- PrimeNG usa el preset `PrestaPunto` sobre Aura (escala verde 50–950, foco, formularios, tablas, diálogos, tags, mensajes, toasts y menús) con `darkModeSelector: '.app-dark'`.
+- Cada feature reorganiza sus carpetas en `components/`, `models/`, `services/`, `validators/`, `utils/` y `testing/`; refactor puro de 55 archivos con `git mv`, imports actualizados y sin cambios de lógica.
 
 ### Corregido
 - Documentación alineada con el veredicto del reviewer y con las decisiones PA-01 (solo PEN) y PA-02 (solo DNI): seed de 4 registros en la spec 001, RLS sin borrado físico en `people` y `loans`, y único parcial de documento con `NULLS NOT DISTINCT` (RN-16). Además, CP-11 refleja el error de permisos 42501 para `anon`, `SECURITY.md` restringe los catálogos del sistema a `authenticated` y el orden de capas CSS queda en `theme, base, primeng, components, utilities`.
@@ -60,3 +66,6 @@ Formato basado en Keep a Changelog.
 - Listado de préstamos: con 0 préstamos se hace una única petición a `v_loans_overview` y el orden descendente por desembolso se conserva al paginar; la tabla ya no impone su orden por defecto al recrearse. Cobertura de «módulo limpio» en `loans.component.spec.ts` y en personas (98/98 unitarias).
 - QA manual CP-31 a CP-36: la barra superior ya no desborda la página a 375 px porque el correo del usuario se oculta en móvil (D-02), y el diálogo de alta inyecta `DestroyRef` para no lanzar `NG0203` al inicializar (D-03). Cobertura de regresión en `loan-form-dialog.component.spec.ts` (100/100 unitarias); `docs/UI_GUIDELINES.md` documenta la cabecera móvil.
 - Pagos: el calendario del formulario no se abre al enfocar (`showOnFocus=false`), de modo que el foco por teclado no abre un overlay inesperado y `Escape` cierra el diálogo; el detalle del préstamo no cierra por `Escape` mientras hay un diálogo de pago abierto. El helper e2e de desplegables espera a que el anterior termine de cerrarse para evitar clics sobre overlays en animación.
+- Paginación de las tablas: se retiró el campo duplicado de filas por página de la barra de filtros, el paginador ofrece 10/20/50 y sus desplegables se abren en `body` para no generar scroll interno en la tarjeta.
+- Tag `contrast` de Aura: en modo oscuro se pintaba con fondo blanco; el preset lo resuelve como chip neutro oscuro.
+- Barra superior: queda fija al hacer scroll con 4rem reservados en el layout, sin afectar al menú móvil, los diálogos ni el login.
