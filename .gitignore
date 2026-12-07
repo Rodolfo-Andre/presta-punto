@@ -10,6 +10,7 @@ web/src/environments/environment.ts
 .opencode/
 supabase/.temp/
 supabase/.branches/
+.scannerwork/
 *.log
 .env.qa
 .playwright-mcp/

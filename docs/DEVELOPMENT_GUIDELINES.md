@@ -59,6 +59,7 @@ Nada se aplica a producción sin aprobación del usuario.
 | Playwright MCP | Ejecutar los CP de interfaz y adjuntar evidencias (ver `docs/QA_AUTOMATION.md`) |
 | Playwright Test | Flujos críticos: registrar préstamo, registrar y anular pago (pendiente) |
 | `npm audit` | Revisión de dependencias |
+| SonarQube Cloud | Análisis estático y cobertura bajo demanda (ver `docs/QUALITY.md`) |
 
 ## Skills y MCP
 | Skill | La usa | Para |

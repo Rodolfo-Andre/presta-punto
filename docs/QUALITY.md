@@ -1,0 +1,94 @@
+# Calidad — SonarQube Cloud
+
+Análisis estático y cobertura de la aplicación Angular en SonarQube Cloud (instancia EU,
+`https://sonarcloud.io`). Es manual: no hay CI/CD ni análisis automático.
+
+## Alcance
+
+- Se analiza solo `web/src` (aplicación Angular).
+- Se excluye `environment.ts` local, `web/e2e`, `web/dist` y los artefactos de cobertura.
+- La cobertura se calcula con Karma y se publica desde `web/coverage/lcov.info`.
+- El análisis de SonarQube Cloud debe estar en modo **CI-based** (ver [Automatic analysis](#automatic-analysis)).
+
+## Requisitos
+
+| Requisito | Detalle |
+|---|---|
+| Node.js | 22.12 o superior (el proyecto usa 26.x). |
+| Chrome | Instalado; las pruebas usan `ChromeHeadless`. |
+| Token de SonarQube Cloud | Token de organización; requiere el parámetro `organization` en la API. |
+| `sonar.projectKey` y `sonar.organization` | `Rodolfo-Andre_presta-punto` y `rodolfo-andre`, en `sonar-project.properties` (raíz). |
+
+## Token
+
+El token **nunca** se versiona ni se pasa por parámetro. `scripts/sonar.mjs` lo lee de
+`SONAR_TOKEN` y busca el valor, por este orden:
+
+1. `PP_QA_ENV_FILE` (ruta explícita).
+2. `%USERPROFILE%\.config\prestapunto\.env.qa` (mismo archivo que usa Playwright).
+3. `.env` en la raíz del repositorio (ignorado por Git).
+
+```
+SONAR_TOKEN=tu-token-personal
+```
+
+La plantilla está en `.env.qa.example`. No pegues el token en el chat, en issues ni en el código.
+
+## Ejecución
+
+Desde la raíz del repositorio:
+
+```powershell
+node scripts/sonar.mjs
+```
+
+El comando:
+
+1. Ejecuta `npm --prefix web run test:coverage` (pruebas unitarias, sin watch, con cobertura).
+2. Ajusta las rutas del `lcov.info` a la raíz del repositorio.
+3. Ejecuta `npx --yes @sonar/scan@5.1.0` y sube el análisis.
+
+El scanner usa Java auto-provisionado; no hace falta instalar nada global. La primera
+ejecución descarga el scanner y, si hace falta, el JRE.
+
+## Dashboard
+
+- Proyecto: `https://sonarcloud.io/project/overview?id=Rodolfo-Andre_presta-punto`
+- Organización: `rodolfo-andre`.
+- Revisa **Overall Code**, **New Code**, cobertura y quality gate.
+- Para volver a analizar tras corregir: repite `node scripts/sonar.mjs`.
+
+## Automatic analysis
+
+SonarQube Cloud no permite convivir con un análisis basado en CI: si *Automatic Analysis*
+está activo, el scanner falla. Desactívalo en **Administration → Analysis Method** del
+proyecto (o con `POST /api/autoscan/activation?projectKey=<key>&enable=false`).
+
+## Corrección de issues
+
+1. Obtén los issues abiertos con la Web API v1 (token en la cabecera, nunca en la URL).
+   Para consultas manuales, define `SONAR_TOKEN` en la sesión de PowerShell a partir del
+   archivo de entorno (no lo pegues en la conversación):
+
+```powershell
+$token = $env:SONAR_TOKEN
+Invoke-RestMethod -Headers @{ Authorization = "Bearer $token" } `
+  -Uri 'https://sonarcloud.io/api/issues/search?organization=rodolfo-andre&componentKeys=Rodolfo-Andre_presta-punto&resolved=false&issueStatuses=OPEN,CONFIRMED&ps=500&additionalFields=rules&s=FILE_LINE'
+```
+
+2. Agrupa por archivo y prioriza por impacto (`BLOCKER`/`HIGH` primero). Los parámetros
+   `types` y `severities` están obsoletos; usa `impactSeverities` e `impactSoftwareQualities`.
+3. Corrige con cambios mínimos, sin refactors grandes ni cambios de lógica de negocio.
+4. Verifica antes de cerrar: `npm --prefix web run build`, `npm --prefix web run lint` y
+   `npm --prefix web run test:coverage`.
+5. No marques falsos positivos ni issues riesgosos: repórtalos para decidir juntos.
+6. Vuelve a ejecutar el análisis para confirmar que los issues desaparecen.
+
+## Decisiones y notas
+
+- El proyecto usa la instancia EU; no se define `sonar.region`.
+- `web/package-lock.json` se versiona para que `npm ci` sea reproducible. Al versionarlo,
+  Sonar cerró el issue `text:S8564` (dependencias impredecibles sin lockfile).
+- El informe de cobertura se genera solo con las pruebas unitarias; los flujos E2E de
+  Playwright no se incluyen.
+- La rama de referencia es `main`.
