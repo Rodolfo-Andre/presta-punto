@@ -1,6 +1,9 @@
 import { inject, Injectable } from '@angular/core';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { SupabaseService } from '../../../core/supabase/supabase.service';
+import { pageRange } from '../../../core/utils/pagination';
+import { matchErrorMessage } from '../../../core/utils/postgrest-error';
+import type { ErrorMessageRule } from '../../../core/utils/postgrest-error';
 import {
   EMPTY_REPORT_SUMMARY,
   ReportCurrency,
@@ -38,22 +41,22 @@ export class ReportsError extends Error {
 
 /** Rango de filas de PostgREST para una página de 1 en adelante. */
 export function reportRange(page: number, pageSize: number): { from: number; to: number } {
-  const safePage = Math.max(1, Math.trunc(page));
-  const safeSize = Math.max(1, Math.trunc(pageSize));
-  const from = (safePage - 1) * safeSize;
-
-  return { from, to: from + safeSize - 1 };
+  return pageRange(page, pageSize);
 }
+
+const REPORT_BUSINESS_RULES: readonly ErrorMessageRule[] = [
+  ['moneda', 'Selecciona una moneda para ver el resumen.'],
+  ['Estado financiero', 'El estado seleccionado no es válido.'],
+];
 
 /** Traduce los errores de la RPC y de las vistas a mensajes claros. */
 export function translateReportsError(error: PostgrestError): string {
   if (error.code === 'P0001') {
-    if (error.message.includes('moneda')) {
-      return 'Selecciona una moneda para ver el resumen.';
-    }
-    if (error.message.includes('Estado financiero')) {
-      return 'El estado seleccionado no es válido.';
-    }
+    return matchErrorMessage(
+      error.message,
+      REPORT_BUSINESS_RULES,
+      'No se pudieron cargar los reportes. Inténtalo de nuevo.',
+    );
   }
 
   if (error.code === '42501') {

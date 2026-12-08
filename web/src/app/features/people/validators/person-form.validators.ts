@@ -1,18 +1,14 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { requiredTrimmed, stringValue } from '../../../core/forms/validators';
+import { trimToNull } from '../../../core/utils/text';
 import { PersonInput } from '../models/person.model';
+
+export { requiredTrimmed };
 
 export const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 export const PHONE_PATTERN = /^\+?[0-9][0-9 ()-]{5,19}$/;
 export const PHONE_MIN_DIGITS = 6;
 export const EMAIL_MAX_LENGTH = 254;
-
-function stringValue(control: AbstractControl | null): string {
-  return typeof control?.value === 'string' ? control.value.trim() : '';
-}
-
-/** Obligatorio, ignorando los espacios al inicio y al final. */
-export const requiredTrimmed: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
-  stringValue(control).length > 0 ? null : { required: true };
 
 /** Valida el formato solo cuando hay un valor; los campos opcionales vacíos son válidos. */
 export function optionalPattern(pattern: RegExp, errorKey: string): ValidatorFn {
@@ -60,9 +56,7 @@ export interface DocumentValidationType {
  * Valida el número con la longitud y la numericidad del tipo seleccionado
  * (RN-16). Sin tipo, el error lo comunica `documentPairValidator`.
  */
-export function documentNumberValidator(
-  getType: () => DocumentValidationType | null,
-): ValidatorFn {
+export function documentNumberValidator(getType: () => DocumentValidationType | null): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
     const value = stringValue(control);
     if (value.length === 0) {
@@ -114,19 +108,14 @@ export interface PersonFormRawValue {
 
 /** Convierte el formulario al contrato de la base de datos. */
 export function toPersonInput(value: PersonFormRawValue): PersonInput {
-  const clean = (raw: string): string | null => {
-    const trimmed = raw.trim();
-    return trimmed.length > 0 ? trimmed : null;
-  };
-
   return {
     first_name: value.first_name.trim(),
     last_name: value.last_name.trim(),
     document_type_id: value.document_type_id,
-    document_number: clean(value.document_number),
-    phone: clean(value.phone),
-    email: clean(value.email),
-    address: clean(value.address),
-    notes: clean(value.notes),
+    document_number: trimToNull(value.document_number),
+    phone: trimToNull(value.phone),
+    email: trimToNull(value.email),
+    address: trimToNull(value.address),
+    notes: trimToNull(value.notes),
   };
 }

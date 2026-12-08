@@ -1,7 +1,11 @@
 import { inject, Injectable } from '@angular/core';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { SupabaseService } from '../../../core/supabase/supabase.service';
+import { pageRange } from '../../../core/utils/pagination';
+import { matchErrorMessage, PERMISSION_ERROR_MESSAGE } from '../../../core/utils/postgrest-error';
+import type { ErrorMessageRule } from '../../../core/utils/postgrest-error';
 import { sanitizeSearch } from '../../../core/utils/search';
+import { trimToNull } from '../../../core/utils/text';
 import {
   CatalogOption,
   Loan,
@@ -71,24 +75,14 @@ export function buildLoanSearch(raw: string): string | null {
 
 /** Rango de filas de PostgREST para una página de 1 en adelante. */
 export function loanRange(page: number, pageSize: number): { from: number; to: number } {
-  const safePage = Math.max(1, Math.trunc(page));
-  const safeSize = Math.max(1, Math.trunc(pageSize));
-  const from = (safePage - 1) * safeSize;
-
-  return { from, to: from + safeSize - 1 };
-}
-
-/** Recorta la descripción y convierte el vacío en `null`. */
-function normalizeDescription(value: string | null | undefined): string | null {
-  const description = value?.trim() ?? '';
-  return description.length > 0 ? description : null;
+  return pageRange(page, pageSize);
 }
 
 /** Normaliza el alta completa del préstamo. */
 export function normalizeLoanInput(input: LoanInput): LoanInput {
   return {
     ...input,
-    description: normalizeDescription(input.description),
+    description: trimToNull(input.description),
   };
 }
 
@@ -104,26 +98,48 @@ export function normalizeLoanUpdate(input: LoanInput): Omit<LoanInput, 'person_i
     disbursement_date: input.disbursement_date,
     due_date: input.due_date,
     payment_modality_id: input.payment_modality_id,
-    description: normalizeDescription(input.description),
+    description: trimToNull(input.description),
   };
 }
+
+const LOAN_CHECK_RULES: readonly ErrorMessageRule[] = [
+  ['loans_amount_check', 'El monto debe ser mayor que 0.'],
+  ['loans_interest_rate_check', 'La tasa debe estar entre 0 y 100.'],
+  ['loans_due_date_check', 'La fecha límite no puede ser anterior a la fecha de desembolso.'],
+  ['loans_void_check', 'El estado de anulación del préstamo no es válido.'],
+];
+
+const LOAN_BUSINESS_RULES: readonly ErrorMessageRule[] = [
+  [
+    'La moneda',
+    'La moneda o la modalidad seleccionada ya no está disponible. Recarga e inténtalo de nuevo.',
+  ],
+  [
+    'La modalidad de pago',
+    'La moneda o la modalidad seleccionada ya no está disponible. Recarga e inténtalo de nuevo.',
+  ],
+  [
+    'RN-13',
+    'Con pagos vigentes no se pueden modificar monto, tasa, moneda ni fecha de desembolso.',
+  ],
+  ['motivo de anulación', 'El motivo de anulación es obligatorio.'],
+  ['RN-14', 'No se puede anular: el préstamo tiene pagos vigentes.'],
+  ['RN-19', 'La fecha de desembolso no puede ser futura.'],
+  ['RN-20', 'La persona de un préstamo no se puede cambiar.'],
+  ['RN-21', 'La fecha límite no puede ser anterior a la fecha de un pago vigente.'],
+  ['dada de baja', 'La persona está dada de baja y no puede recibir préstamos.'],
+  ['anulado', 'El préstamo está anulado y no se puede modificar.'],
+  ['no encontrado', 'El préstamo no existe o no tienes permiso para verlo.'],
+];
 
 /** Traduce errores técnicos a mensajes claros, sin detalles internos ni documentos. */
 export function translateLoansError(error: PostgrestError): string {
   if (error.code === '23514') {
-    if (error.message.includes('loans_amount_check')) {
-      return 'El monto debe ser mayor que 0.';
-    }
-    if (error.message.includes('loans_interest_rate_check')) {
-      return 'La tasa debe estar entre 0 y 100.';
-    }
-    if (error.message.includes('loans_due_date_check')) {
-      return 'La fecha límite no puede ser anterior a la fecha de desembolso.';
-    }
-    if (error.message.includes('loans_void_check')) {
-      return 'El estado de anulación del préstamo no es válido.';
-    }
-    return 'Los datos del préstamo no son válidos. Revisa los campos.';
+    return matchErrorMessage(
+      error.message,
+      LOAN_CHECK_RULES,
+      'Los datos del préstamo no son válidos. Revisa los campos.',
+    );
   }
 
   if (error.code === '23503') {
@@ -135,40 +151,15 @@ export function translateLoansError(error: PostgrestError): string {
   }
 
   if (error.code === 'P0001') {
-    if (error.message.includes('La moneda') || error.message.includes('La modalidad de pago')) {
-      return 'La moneda o la modalidad seleccionada ya no está disponible. Recarga e inténtalo de nuevo.';
-    }
-    if (error.message.includes('RN-13')) {
-      return 'Con pagos vigentes no se pueden modificar monto, tasa, moneda ni fecha de desembolso.';
-    }
-    if (error.message.includes('motivo de anulación')) {
-      return 'El motivo de anulación es obligatorio.';
-    }
-    if (error.message.includes('RN-14')) {
-      return 'No se puede anular: el préstamo tiene pagos vigentes.';
-    }
-    if (error.message.includes('RN-19')) {
-      return 'La fecha de desembolso no puede ser futura.';
-    }
-    if (error.message.includes('RN-20')) {
-      return 'La persona de un préstamo no se puede cambiar.';
-    }
-    if (error.message.includes('RN-21')) {
-      return 'La fecha límite no puede ser anterior a la fecha de un pago vigente.';
-    }
-    if (error.message.includes('dada de baja')) {
-      return 'La persona está dada de baja y no puede recibir préstamos.';
-    }
-    if (error.message.includes('anulado')) {
-      return 'El préstamo está anulado y no se puede modificar.';
-    }
-    if (error.message.includes('no encontrado')) {
-      return 'El préstamo no existe o no tienes permiso para verlo.';
-    }
+    return matchErrorMessage(
+      error.message,
+      LOAN_BUSINESS_RULES,
+      'No se pudo guardar el préstamo. Inténtalo de nuevo.',
+    );
   }
 
   if (error.code === '42501') {
-    return 'No tienes permiso para realizar esta acción.';
+    return PERMISSION_ERROR_MESSAGE;
   }
 
   return 'No se pudo guardar el préstamo. Inténtalo de nuevo.';

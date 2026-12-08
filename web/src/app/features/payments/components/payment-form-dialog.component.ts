@@ -16,6 +16,7 @@ import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
+import { canCloseDialog, isControlInvalid } from '../../../shared/forms/dialog-state';
 import { formatCurrency, parseDateOnly, startOfToday } from '../../loans/utils/loan-format';
 import { requiredDate, requiredNumber } from '../../loans/validators/loan-form.validators';
 import { Loan } from '../../loans/models/loan.model';
@@ -231,15 +232,13 @@ export class PaymentFormDialogComponent implements OnInit {
   }
 
   isInvalid(field: keyof PaymentFormControls): boolean {
-    const control = this.form.controls[field];
-    return control.invalid && (control.dirty || control.touched);
+    return isControlInvalid(this.form.controls[field]);
   }
 
   onVisibleChange(value: boolean): void {
-    if (!value && this.isSaving()) {
-      return;
+    if (canCloseDialog(value, this.isSaving())) {
+      this.visible.set(value);
     }
-    this.visible.set(value);
   }
 
   async onSubmit(): Promise<void> {

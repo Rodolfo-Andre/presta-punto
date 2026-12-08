@@ -1,8 +1,18 @@
 import { inject, Injectable } from '@angular/core';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { SupabaseService } from '../../../core/supabase/supabase.service';
+import { pageRange } from '../../../core/utils/pagination';
+import { matchErrorMessage, PERMISSION_ERROR_MESSAGE } from '../../../core/utils/postgrest-error';
+import type { ErrorMessageRule } from '../../../core/utils/postgrest-error';
 import { sanitizeSearch } from '../../../core/utils/search';
-import { DocumentType, PeoplePage, Person, PersonFilters, PersonInput } from '../models/person.model';
+import { trimToNull } from '../../../core/utils/text';
+import {
+  DocumentType,
+  PeoplePage,
+  Person,
+  PersonFilters,
+  PersonInput,
+} from '../models/person.model';
 
 export { sanitizeSearch };
 
@@ -32,22 +42,48 @@ export class PeopleError extends Error {
 
 /** Convierte cadenas vacías en `null` y recorta espacios antes de enviar a la base de datos. */
 export function normalizePersonInput(input: PersonInput): PersonInput {
-  const clean = (value: string | null): string | null => {
-    const trimmed = value?.trim() ?? '';
-    return trimmed.length > 0 ? trimmed : null;
-  };
-
   return {
     first_name: input.first_name.trim(),
     last_name: input.last_name.trim(),
     document_type_id: input.document_type_id,
-    document_number: clean(input.document_number),
-    phone: clean(input.phone),
-    email: clean(input.email),
-    address: clean(input.address),
-    notes: clean(input.notes),
+    document_number: trimToNull(input.document_number),
+    phone: trimToNull(input.phone),
+    email: trimToNull(input.email),
+    address: trimToNull(input.address),
+    notes: trimToNull(input.notes),
   };
 }
+
+const PERSON_CHECK_RULES: readonly ErrorMessageRule[] = [
+  ['people_email_format', 'El correo electrónico no tiene un formato válido.'],
+  ['people_phone_format', 'El teléfono no tiene un formato válido.'],
+  ['people_document_format', 'El documento no tiene un formato válido para el tipo seleccionado.'],
+  ['people_deleted_reason_required', 'Indica el motivo de la baja.'],
+  [
+    'people_active_consistency',
+    'El estado de la persona no es válido. Recarga e inténtalo de nuevo.',
+  ],
+];
+
+const PERSON_BUSINESS_RULES: readonly ErrorMessageRule[] = [
+  [
+    'saldo pendiente',
+    'No se puede dar de baja: la persona tiene préstamos activos con saldo pendiente.',
+  ],
+  ['motivo de la baja', 'Indica el motivo de la baja.'],
+  ['dada de baja', 'La persona está dada de baja y no se puede modificar.'],
+  ['estado de la persona', 'El estado de la persona no es válido. Recarga e inténtalo de nuevo.'],
+  ['tipo de documento es obligatorio', 'Selecciona el tipo de documento.'],
+  [
+    'tipo de documento seleccionado no es válido',
+    'El tipo de documento seleccionado no es válido.',
+  ],
+  ['documento debe tener', 'El documento no tiene la longitud esperada para el tipo seleccionado.'],
+  [
+    'documento debe contener solo números',
+    'El documento debe contener solo números para el tipo seleccionado.',
+  ],
+];
 
 /** Traduce errores técnicos a mensajes claros, sin exponer el documento ni detalles internos. */
 export function translatePeopleError(error: PostgrestError): string {
@@ -56,53 +92,23 @@ export function translatePeopleError(error: PostgrestError): string {
   }
 
   if (error.code === '23514') {
-    if (error.message.includes('people_email_format')) {
-      return 'El correo electrónico no tiene un formato válido.';
-    }
-    if (error.message.includes('people_phone_format')) {
-      return 'El teléfono no tiene un formato válido.';
-    }
-    if (error.message.includes('people_document_format')) {
-      return 'El documento no tiene un formato válido para el tipo seleccionado.';
-    }
-    if (error.message.includes('people_deleted_reason_required')) {
-      return 'Indica el motivo de la baja.';
-    }
-    if (error.message.includes('people_active_consistency')) {
-      return 'El estado de la persona no es válido. Recarga e inténtalo de nuevo.';
-    }
-    return 'Los datos de la persona no son válidos. Revisa los campos.';
+    return matchErrorMessage(
+      error.message,
+      PERSON_CHECK_RULES,
+      'Los datos de la persona no son válidos. Revisa los campos.',
+    );
   }
 
   if (error.code === 'P0001') {
-    if (error.message.includes('saldo pendiente')) {
-      return 'No se puede dar de baja: la persona tiene préstamos activos con saldo pendiente.';
-    }
-    if (error.message.includes('motivo de la baja')) {
-      return 'Indica el motivo de la baja.';
-    }
-    if (error.message.includes('dada de baja')) {
-      return 'La persona está dada de baja y no se puede modificar.';
-    }
-    if (error.message.includes('estado de la persona')) {
-      return 'El estado de la persona no es válido. Recarga e inténtalo de nuevo.';
-    }
-    if (error.message.includes('tipo de documento es obligatorio')) {
-      return 'Selecciona el tipo de documento.';
-    }
-    if (error.message.includes('tipo de documento seleccionado no es válido')) {
-      return 'El tipo de documento seleccionado no es válido.';
-    }
-    if (error.message.includes('documento debe tener')) {
-      return 'El documento no tiene la longitud esperada para el tipo seleccionado.';
-    }
-    if (error.message.includes('documento debe contener solo números')) {
-      return 'El documento debe contener solo números para el tipo seleccionado.';
-    }
+    return matchErrorMessage(
+      error.message,
+      PERSON_BUSINESS_RULES,
+      'No se pudo guardar la persona. Inténtalo de nuevo.',
+    );
   }
 
   if (error.code === '42501') {
-    return 'No tienes permiso para realizar esta acción.';
+    return PERMISSION_ERROR_MESSAGE;
   }
 
   return 'No se pudo guardar la persona. Inténtalo de nuevo.';
@@ -135,8 +141,7 @@ export class PeopleService {
       );
     }
 
-    const from = (filters.page - 1) * filters.pageSize;
-    const to = from + filters.pageSize - 1;
+    const { from, to } = pageRange(filters.page, filters.pageSize);
 
     const { data, error, count } = await query
       .order('last_name', { ascending: true })

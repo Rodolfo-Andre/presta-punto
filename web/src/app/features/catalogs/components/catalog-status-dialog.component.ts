@@ -3,6 +3,7 @@ import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
+import { canCloseDialog } from '../../../shared/forms/dialog-state';
 import { Catalog, CatalogUsage } from '../models/catalog.model';
 import { CatalogsError, CatalogsService } from '../services/catalogs.service';
 
@@ -130,9 +131,7 @@ export class CatalogStatusDialogComponent implements OnInit {
   readonly title = computed(() =>
     this.isDeactivating() ? 'Desactivar catálogo' : 'Activar catálogo',
   );
-  readonly blocked = computed(
-    () => this.isDeactivating() && (this.usage()?.total_count ?? 0) > 0,
-  );
+  readonly blocked = computed(() => this.isDeactivating() && (this.usage()?.total_count ?? 0) > 0);
 
   ngOnInit(): void {
     if (this.isDeactivating()) {
@@ -162,10 +161,9 @@ export class CatalogStatusDialogComponent implements OnInit {
   }
 
   onVisibleChange(value: boolean): void {
-    if (!value && this.isSaving()) {
-      return;
+    if (canCloseDialog(value, this.isSaving())) {
+      this.visible.set(value);
     }
-    this.visible.set(value);
   }
 
   async confirm(): Promise<void> {

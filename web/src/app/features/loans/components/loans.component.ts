@@ -24,6 +24,7 @@ import { Table, TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { ToastModule } from 'primeng/toast';
 import type { TableLazyLoadEvent } from 'primeng/types/table';
+import { emptyPageFallback } from '../../../core/utils/pagination';
 import {
   LOAN_STATUS_DISPLAY,
   LoanStatusDisplay,
@@ -93,11 +94,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
       </header>
 
       @if (error()) {
-        <div
-          class="app-card app-alert"
-          role="alert"
-          aria-live="assertive"
-        >
+        <div class="app-card app-alert" role="alert" aria-live="assertive">
           <i class="pi pi-exclamation-circle text-2xl app-danger" aria-hidden="true"></i>
           <p class="app-text">{{ error() }}</p>
           <p-button label="Reintentar" icon="pi pi-refresh" (onClick)="load()" />
@@ -118,13 +115,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
             </div>
 
             <div class="app-field sm:w-44">
-              <label
-                id="loans-status-label"
-                for="loans-status"
-                class="app-label"
-              >
-                Estado
-              </label>
+              <label id="loans-status-label" for="loans-status" class="app-label"> Estado </label>
               <p-select
                 inputId="loans-status"
                 [formControl]="statusControl"
@@ -137,13 +128,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
             </div>
 
             <div class="app-field sm:w-64">
-              <label
-                id="loans-person-label"
-                for="loans-person"
-                class="app-label"
-              >
-                Persona
-              </label>
+              <label id="loans-person-label" for="loans-person" class="app-label"> Persona </label>
               <p-select
                 inputId="loans-person"
                 [formControl]="personControl"
@@ -166,9 +151,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
 
           <div class="app-filter-bar">
             <div class="app-field sm:w-48">
-              <label for="loans-from" class="app-label">
-                Desembolso desde
-              </label>
+              <label for="loans-from" class="app-label"> Desembolso desde </label>
               <p-datepicker
                 inputId="loans-from"
                 [formControl]="fromControl"
@@ -209,11 +192,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
         </div>
 
         @if (loading() && rows().length === 0) {
-          <div
-            class="app-card app-card-pad space-y-4"
-            aria-busy="true"
-            aria-live="polite"
-          >
+          <div class="app-card app-card-pad space-y-4" aria-busy="true" aria-live="polite">
             <span class="sr-only">Cargando préstamos…</span>
             @for (row of skeletonRows; track $index) {
               <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
@@ -618,13 +597,16 @@ export class LoansComponent implements OnInit {
       this.rows.set(result.rows);
       this.total.set(result.total);
 
-      if (result.rows.length === 0 && result.total > 0) {
-        const lastPage = Math.max(1, Math.ceil(result.total / this.pageSize()));
-        if (lastPage < this.page()) {
-          this.page.set(lastPage);
-          void this.load();
-          return;
-        }
+      const target = emptyPageFallback(
+        result.rows.length,
+        result.total,
+        this.page(),
+        this.pageSize(),
+      );
+      if (target !== null) {
+        this.page.set(target);
+        void this.load();
+        return;
       }
     } catch (error) {
       if (sequence !== this.loadSequence) {

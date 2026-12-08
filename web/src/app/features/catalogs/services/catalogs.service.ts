@@ -1,6 +1,8 @@
 import { inject, Injectable } from '@angular/core';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { SupabaseService } from '../../../core/supabase/supabase.service';
+import { matchErrorMessage, PERMISSION_ERROR_MESSAGE } from '../../../core/utils/postgrest-error';
+import type { ErrorMessageRule } from '../../../core/utils/postgrest-error';
 import {
   Catalog,
   CatalogInput,
@@ -30,6 +32,22 @@ export class CatalogsError extends Error {
   }
 }
 
+const CATALOG_BUSINESS_RULES: readonly ErrorMessageRule[] = [
+  ['Ya existe', 'Ya existe un catálogo con ese código para el tipo seleccionado.'],
+  ['símbolo', 'El símbolo de la moneda es obligatorio.'],
+  ['ISO 4217', 'El código de la moneda debe ser ISO 4217 de 3 letras.'],
+  ['longitud', 'La longitud del tipo de documento debe estar entre 1 y 30.'],
+  ['numeric', 'Indica si el documento es solo numérico.'],
+  ['metadatos', 'Los metadatos del catálogo no son válidos.'],
+  ['en uso', 'No se puede desactivar: el catálogo está en uso.'],
+  ['solo lectura', 'Los catálogos del sistema son de solo lectura.'],
+  ['no se pueden modificar', 'El tipo y el código no se pueden modificar después del alta.'],
+  ['inactivo', 'El tipo de catálogo está inactivo.'],
+  ['no existe', 'El tipo de catálogo no es válido.'],
+  ['obligatorio', 'Completa los campos obligatorios.'],
+  ['código', 'El código no tiene un formato válido.'],
+];
+
 /** Traduce errores técnicos a mensajes claros, sin detalles internos. */
 export function translateCatalogsError(error: PostgrestError): string {
   if (error.code === '23505') {
@@ -45,53 +63,15 @@ export function translateCatalogsError(error: PostgrestError): string {
   }
 
   if (error.code === '42501') {
-    return 'No tienes permiso para realizar esta acción.';
+    return PERMISSION_ERROR_MESSAGE;
   }
 
   if (error.code === 'P0001') {
-    const message = error.message;
-
-    if (message.includes('Ya existe')) {
-      return 'Ya existe un catálogo con ese código para el tipo seleccionado.';
-    }
-    if (message.includes('símbolo')) {
-      return 'El símbolo de la moneda es obligatorio.';
-    }
-    if (message.includes('ISO 4217')) {
-      return 'El código de la moneda debe ser ISO 4217 de 3 letras.';
-    }
-    if (message.includes('longitud')) {
-      return 'La longitud del tipo de documento debe estar entre 1 y 30.';
-    }
-    if (message.includes('numeric')) {
-      return 'Indica si el documento es solo numérico.';
-    }
-    if (message.includes('metadatos')) {
-      return 'Los metadatos del catálogo no son válidos.';
-    }
-    if (message.includes('en uso')) {
-      return 'No se puede desactivar: el catálogo está en uso.';
-    }
-    if (message.includes('solo lectura')) {
-      return 'Los catálogos del sistema son de solo lectura.';
-    }
-    if (message.includes('no se pueden modificar')) {
-      return 'El tipo y el código no se pueden modificar después del alta.';
-    }
-    if (message.includes('inactivo')) {
-      return 'El tipo de catálogo está inactivo.';
-    }
-    if (message.includes('no existe')) {
-      return 'El tipo de catálogo no es válido.';
-    }
-    if (message.includes('obligatorio')) {
-      return 'Completa los campos obligatorios.';
-    }
-    if (message.includes('código')) {
-      return 'El código no tiene un formato válido.';
-    }
-
-    return 'No se pudo guardar el catálogo. Revisa los datos.';
+    return matchErrorMessage(
+      error.message,
+      CATALOG_BUSINESS_RULES,
+      'No se pudo guardar el catálogo. Revisa los datos.',
+    );
   }
 
   return 'No se pudo guardar el catálogo. Inténtalo de nuevo.';

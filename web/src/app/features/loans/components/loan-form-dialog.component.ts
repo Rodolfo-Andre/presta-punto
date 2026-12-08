@@ -20,6 +20,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
+import { canCloseDialog, isControlInvalid } from '../../../shared/forms/dialog-state';
 import { parseDateOnly, personLabel, startOfToday } from '../utils/loan-format';
 import { CatalogOption, Loan, LoanPerson } from '../models/loan.model';
 import {
@@ -207,9 +208,7 @@ interface LoanFormControls {
           </div>
 
           <div class="app-field">
-            <label for="interest_rate" class="app-label">
-              Tasa de interés
-            </label>
+            <label for="interest_rate" class="app-label"> Tasa de interés </label>
             <p-inputnumber
               inputId="interest_rate"
               formControlName="interest_rate"
@@ -241,9 +240,7 @@ interface LoanFormControls {
           </div>
 
           <div class="app-field">
-            <label for="payment_modality_id" class="app-label">
-              Modalidad de pago
-            </label>
+            <label for="payment_modality_id" class="app-label"> Modalidad de pago </label>
             <p-select
               inputId="payment_modality_id"
               formControlName="payment_modality_id"
@@ -270,9 +267,7 @@ interface LoanFormControls {
           </div>
 
           <div class="app-field">
-            <label for="disbursement_date" class="app-label">
-              Fecha de desembolso
-            </label>
+            <label for="disbursement_date" class="app-label"> Fecha de desembolso </label>
             <p-datepicker
               inputId="disbursement_date"
               formControlName="disbursement_date"
@@ -301,9 +296,7 @@ interface LoanFormControls {
           </div>
 
           <div class="app-field">
-            <label for="due_date" class="app-label">
-              Fecha de vencimiento
-            </label>
+            <label for="due_date" class="app-label"> Fecha de vencimiento </label>
             <p-datepicker
               inputId="due_date"
               formControlName="due_date"
@@ -530,8 +523,7 @@ export class LoanFormDialogComponent implements OnInit {
   }
 
   isInvalid(field: keyof LoanFormControls): boolean {
-    const control = this.form.controls[field];
-    return control.invalid && (control.dirty || control.touched);
+    return isControlInvalid(this.form.controls[field]);
   }
 
   showDisbursementInFuture(): boolean {
@@ -565,10 +557,9 @@ export class LoanFormDialogComponent implements OnInit {
   }
 
   onVisibleChange(value: boolean): void {
-    if (!value && this.isSaving()) {
-      return;
+    if (canCloseDialog(value, this.isSaving())) {
+      this.visible.set(value);
     }
-    this.visible.set(value);
   }
 
   async onSubmit(): Promise<void> {

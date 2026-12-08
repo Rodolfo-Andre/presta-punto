@@ -1,6 +1,9 @@
 import { inject, Injectable } from '@angular/core';
 import type { PostgrestError } from '@supabase/supabase-js';
 import { SupabaseService } from '../../../core/supabase/supabase.service';
+import { matchErrorMessage, PERMISSION_ERROR_MESSAGE } from '../../../core/utils/postgrest-error';
+import type { ErrorMessageRule } from '../../../core/utils/postgrest-error';
+import { trimToNull } from '../../../core/utils/text';
 import { PaymentInput, PaymentMovement } from '../models/payment.model';
 
 const MOVEMENT_COLUMNS = [
@@ -24,9 +27,21 @@ export class PaymentsError extends Error {
 
 /** Recorta las notas y convierte el vacío en `null` (RF-17). */
 export function normalizePaymentNotes(value: string | null | undefined): string | null {
-  const notes = value?.trim() ?? '';
-  return notes.length > 0 ? notes : null;
+  return trimToNull(value);
 }
+
+const PAYMENT_BUSINESS_RULES: readonly ErrorMessageRule[] = [
+  ['motivo de anulación', 'El motivo de anulación es obligatorio.'],
+  ['ya se encuentra anulado', 'El pago ya está anulado.'],
+  ['ya anulado', 'El pago ya está anulado.'],
+  ['superar el saldo pendiente', 'El monto no puede superar el saldo pendiente.'],
+  ['mayor a 0', 'El monto debe ser mayor que 0.'],
+  ['RN-08', 'El préstamo no está disponible para recibir pagos.'],
+  ['RN-11', 'La fecha de pago no puede ser anterior al desembolso.'],
+  ['fecha de pago es obligatoria', 'La fecha de pago es obligatoria.'],
+  ['Pago no encontrado', 'El pago no existe o no tienes permiso para verlo.'],
+  ['Préstamo no encontrado', 'El préstamo no existe o no tienes permiso para verlo.'],
+];
 
 /** Traduce errores técnicos a mensajes claros, sin detalles internos ni datos sensibles. */
 export function translatePaymentsError(error: PostgrestError): string {
@@ -39,39 +54,15 @@ export function translatePaymentsError(error: PostgrestError): string {
   }
 
   if (error.code === '42501') {
-    return 'No tienes permiso para realizar esta acción.';
+    return PERMISSION_ERROR_MESSAGE;
   }
 
   if (error.code === 'P0001') {
-    const message = error.message;
-
-    if (message.includes('motivo de anulación')) {
-      return 'El motivo de anulación es obligatorio.';
-    }
-    if (message.includes('ya se encuentra anulado') || message.includes('ya anulado')) {
-      return 'El pago ya está anulado.';
-    }
-    if (message.includes('superar el saldo pendiente')) {
-      return 'El monto no puede superar el saldo pendiente.';
-    }
-    if (message.includes('mayor a 0')) {
-      return 'El monto debe ser mayor que 0.';
-    }
-    if (message.includes('RN-08')) {
-      return 'El préstamo no está disponible para recibir pagos.';
-    }
-    if (message.includes('RN-11')) {
-      return 'La fecha de pago no puede ser anterior al desembolso.';
-    }
-    if (message.includes('fecha de pago es obligatoria')) {
-      return 'La fecha de pago es obligatoria.';
-    }
-    if (message.includes('Pago no encontrado')) {
-      return 'El pago no existe o no tienes permiso para verlo.';
-    }
-    if (message.includes('Préstamo no encontrado')) {
-      return 'El préstamo no existe o no tienes permiso para verlo.';
-    }
+    return matchErrorMessage(
+      error.message,
+      PAYMENT_BUSINESS_RULES,
+      'No se pudo completar la operación. Inténtalo de nuevo.',
+    );
   }
 
   return 'No se pudo completar la operación. Inténtalo de nuevo.';

@@ -1,44 +1,21 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+import {
+  dateValue,
+  hasMaxTwoDecimals,
+  numberValue,
+  requiredDate,
+  requiredNumber,
+  requiredTrimmed,
+} from '../../../core/forms/validators';
 import { startOfDay, toDateOnly } from '../utils/loan-format';
 import { LoanInput } from '../models/loan.model';
+
+export { requiredDate, requiredNumber, requiredTrimmed };
 
 /** Límites de la columna `numeric(14,2)` y de la tasa `numeric(5,2)` (PA-12). */
 export const MAX_LOAN_AMOUNT = 999_999_999_999.99;
 export const MAX_INTEREST_RATE = 100;
 export const MAX_DECIMALS = 2;
-
-function numberValue(control: AbstractControl | null): number | null {
-  const value = control?.value;
-  if (value === null || value === undefined || value === '') {
-    return null;
-  }
-
-  const numeric = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(numeric) ? numeric : null;
-}
-
-function hasMaxTwoDecimals(value: number): boolean {
-  return Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
-}
-
-function dateValue(control: AbstractControl | null): Date | null {
-  const value = control?.value;
-  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
-    return null;
-  }
-
-  return startOfDay(value);
-}
-
-/** Obligatorio para textos, ignorando los espacios al inicio y al final. */
-export const requiredTrimmed: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
-  const value = typeof control.value === 'string' ? control.value.trim() : '';
-  return value.length > 0 ? null : { required: true };
-};
-
-/** Obligatorio para los controles numéricos de PrimeNG, que usan `null` al vaciarse. */
-export const requiredNumber: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
-  numberValue(control) === null ? { required: true } : null;
 
 /** Monto mayor que 0, hasta 2 decimales y dentro de `numeric(14,2)`. */
 export const amountValidator: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
@@ -74,10 +51,6 @@ export const interestRateValidator: ValidatorFn = (
   }
   return null;
 };
-
-/** Fecha obligatoria y válida. */
-export const requiredDate: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
-  dateValue(control) === null ? { required: true } : null;
 
 export interface LoanDatesOptions {
   today: Date;

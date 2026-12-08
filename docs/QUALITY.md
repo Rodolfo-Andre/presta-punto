@@ -84,6 +84,31 @@ Invoke-RestMethod -Headers @{ Authorization = "Bearer $token" } `
 5. No marques falsos positivos ni issues riesgosos: repórtalos para decidir juntos.
 6. Vuelve a ejecutar el análisis para confirmar que los issues desaparecen.
 
+## Duplicaciones
+
+El análisis informa la duplicación bajo **Overall Code → Duplications**. Para revisar
+los bloques concretos hace falta un token **personal** (`SONAR_API_TOKEN`), porque el de
+organización no tiene permiso de lectura de código:
+
+```powershell
+$token = $env:SONAR_API_TOKEN
+Invoke-RestMethod -Headers @{ Authorization = "Bearer $token" } `
+  -Uri 'https://sonarcloud.io/api/measures/component?component=Rodolfo-Andre_presta-punto&metricKeys=duplicated_lines_density,duplicated_lines,duplicated_blocks'
+```
+
+`api/duplications/show` devuelve los bloques de un componente; la clave va codificada en
+la URL (`web/...`):
+
+```powershell
+$key = [uri]::EscapeDataString('Rodolfo-Andre_presta-punto:web/src/app/features/reports/components/reports.component.ts')
+Invoke-RestMethod -Headers @{ Authorization = "Bearer $token" } `
+  -Uri "https://sonarcloud.io/api/duplications/show?key=$key"
+```
+
+La API repite bloques solapados del mismo archivo: agrupa por combinación de archivo y
+rango antes de refactorizar. Los cambios de refactor deben pasar `build`, `lint` y
+`test:coverage` antes de volver a analizar.
+
 ## Decisiones y notas
 
 - El proyecto usa la instancia EU; no se define `sonar.region`.
@@ -92,3 +117,5 @@ Invoke-RestMethod -Headers @{ Authorization = "Bearer $token" } `
 - El informe de cobertura se genera solo con las pruebas unitarias; los flujos E2E de
   Playwright no se incluyen.
 - La rama de referencia es `main`.
+- Tras el refactor de duplicación (utilidades compartidas en `web/src/app/core` y
+  `web/src/app/shared`), el proyecto quedó con 0 líneas duplicadas y 0 issues abiertos.

@@ -1,4 +1,5 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { requiredTrimmed, stringValue } from '../../../core/forms/validators';
 import {
   Catalog,
   CatalogFormRawValue,
@@ -7,16 +8,10 @@ import {
   CatalogUpdateInput,
 } from '../models/catalog.model';
 
+export { requiredTrimmed };
+
 export const CATALOG_CODE_PATTERN = /^[A-Za-z0-9_]{2,40}$/;
 export const CURRENCY_CODE_PATTERN = /^[A-Za-z]{3}$/;
-
-function stringValue(control: AbstractControl | null): string {
-  return typeof control?.value === 'string' ? control.value.trim() : '';
-}
-
-/** Obligatorio, ignorando los espacios al inicio y al final. */
-export const requiredTrimmed: ValidatorFn = (control: AbstractControl): ValidationErrors | null =>
-  stringValue(control).length > 0 ? null : { required: true };
 
 /** Valida el código con el formato del tipo seleccionado. */
 export function catalogCodeValidator(getType: () => string): ValidatorFn {

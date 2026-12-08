@@ -13,6 +13,7 @@ import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { ToastModule } from 'primeng/toast';
 import type { TableLazyLoadEvent } from 'primeng/types/table';
+import { resolveLazyPage } from '../../../core/utils/pagination';
 import { PeopleError, PeopleService } from '../services/people.service';
 import { Person, PersonFilters, PersonStatusFilter } from '../models/person.model';
 import { PersonDeactivateDialogComponent } from './person-deactivate-dialog.component';
@@ -53,11 +54,7 @@ interface SelectOption<T> {
       </header>
 
       @if (error()) {
-        <div
-          class="app-card app-alert"
-          role="alert"
-          aria-live="assertive"
-        >
+        <div class="app-card app-alert" role="alert" aria-live="assertive">
           <i class="pi pi-exclamation-circle text-2xl app-danger" aria-hidden="true"></i>
           <p class="app-text">{{ error() }}</p>
           <p-button label="Reintentar" icon="pi pi-refresh" (onClick)="load()" />
@@ -77,13 +74,7 @@ interface SelectOption<T> {
           </div>
 
           <div class="app-field sm:w-48">
-            <label
-              id="people-status-label"
-              for="people-status"
-              class="app-label"
-            >
-              Estado
-            </label>
+            <label id="people-status-label" for="people-status" class="app-label"> Estado </label>
             <p-select
               inputId="people-status"
               [formControl]="statusControl"
@@ -94,15 +85,10 @@ interface SelectOption<T> {
               [fluid]="true"
             />
           </div>
-
         </div>
 
         @if (loading() && rows().length === 0) {
-          <div
-            class="app-card app-card-pad space-y-4"
-            aria-busy="true"
-            aria-live="polite"
-          >
+          <div class="app-card app-card-pad space-y-4" aria-busy="true" aria-live="polite">
             <span class="sr-only">Cargando personas…</span>
             @for (row of skeletonRows; track $index) {
               <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -374,22 +360,14 @@ export class PeopleComponent implements OnInit {
   }
 
   onLazyLoad(event: TableLazyLoadEvent): void {
-    const rows = event.rows ?? this.pageSize();
-    const first = event.first ?? 0;
-
     // Sin filas es un reinicio estructural de la tabla, no una acción del usuario.
-    if (rows <= 0) {
+    const next = resolveLazyPage(event, this.page(), this.pageSize());
+    if (!next) {
       return;
     }
 
-    const page = Math.floor(first / rows) + 1;
-
-    if (page === this.page() && rows === this.pageSize()) {
-      return;
-    }
-
-    this.page.set(page);
-    this.pageSize.set(rows);
+    this.page.set(next.page);
+    this.pageSize.set(next.pageSize);
     void this.load();
   }
 

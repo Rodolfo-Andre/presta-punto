@@ -1,6 +1,8 @@
 import { DatePipe } from '@angular/common';
 import type { LoanFinancialStatus, LoanPerson } from '../models/loan.model';
 
+export { startOfDay } from '../../../core/utils/date';
+
 export interface LoanStatusDisplay {
   label: string;
   severity: 'info' | 'danger' | 'success' | 'secondary';
@@ -90,11 +92,6 @@ export function toDateOnly(value: Date | null | undefined): string | null {
   const day = String(value.getDate()).padStart(2, '0');
 
   return `${year}-${month}-${day}`;
-}
-
-/** Fecha a medianoche en la zona local del navegador. */
-export function startOfDay(value: Date): Date {
-  return new Date(value.getFullYear(), value.getMonth(), value.getDate());
 }
 
 const LIMA_DATE_PARTS = new Intl.DateTimeFormat('en-CA', {

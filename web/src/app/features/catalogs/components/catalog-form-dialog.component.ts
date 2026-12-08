@@ -8,6 +8,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
+import { canCloseDialog, isControlInvalid } from '../../../shared/forms/dialog-state';
 import { Catalog, CatalogFormRawValue, CatalogType } from '../models/catalog.model';
 import {
   catalogCodeValidator,
@@ -105,7 +106,9 @@ interface CatalogFormControls {
                 spellcheck="false"
                 [class.ng-invalid]="isInvalid('code')"
                 [attr.aria-invalid]="isInvalid('code')"
-                [attr.aria-describedby]="isInvalid('code') ? 'catalog_code-error' : 'catalog_code-help'"
+                [attr.aria-describedby]="
+                  isInvalid('code') ? 'catalog_code-error' : 'catalog_code-help'
+                "
               />
               @if (isInvalid('code')) {
                 <small id="catalog_code-error" class="app-error" aria-live="polite">
@@ -170,11 +173,7 @@ interface CatalogFormControls {
           </div>
 
           <div class="flex items-center gap-2 md:pt-7">
-            <p-checkbox
-              inputId="catalog_active"
-              formControlName="is_active"
-              [binary]="true"
-            />
+            <p-checkbox inputId="catalog_active" formControlName="is_active" [binary]="true" />
             <label for="catalog_active" class="app-label">Activo</label>
           </div>
 
@@ -190,7 +189,9 @@ interface CatalogFormControls {
                 placeholder="S/"
                 [class.ng-invalid]="isInvalid('symbol')"
                 [attr.aria-invalid]="isInvalid('symbol')"
-                [attr.aria-describedby]="isInvalid('symbol') ? 'catalog_symbol-error' : 'catalog_symbol-help'"
+                [attr.aria-describedby]="
+                  isInvalid('symbol') ? 'catalog_symbol-error' : 'catalog_symbol-help'
+                "
               />
               @if (isInvalid('symbol')) {
                 <small id="catalog_symbol-error" class="app-error" aria-live="polite">
@@ -229,9 +230,7 @@ interface CatalogFormControls {
                 formControlName="document_numeric"
                 [binary]="true"
               />
-              <label for="catalog_numeric" class="app-label">
-                Solo números
-              </label>
+              <label for="catalog_numeric" class="app-label"> Solo números </label>
             </div>
           }
 
@@ -355,15 +354,13 @@ export class CatalogFormDialogComponent implements OnInit {
   }
 
   isInvalid(field: keyof CatalogFormControls): boolean {
-    const control = this.form.controls[field];
-    return control.invalid && (control.dirty || control.touched);
+    return isControlInvalid(this.form.controls[field]);
   }
 
   onVisibleChange(value: boolean): void {
-    if (!value && this.isSaving()) {
-      return;
+    if (canCloseDialog(value, this.isSaving())) {
+      this.visible.set(value);
     }
-    this.visible.set(value);
   }
 
   async onSubmit(): Promise<void> {

@@ -16,6 +16,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
+import { canCloseDialog, isControlInvalid } from '../../../shared/forms/dialog-state';
 import { DocumentType, Person } from '../models/person.model';
 import {
   EMAIL_MAX_LENGTH,
@@ -132,11 +133,7 @@ interface PersonFormControls {
           </div>
 
           <div class="app-field">
-            <label
-              id="document_type_id-label"
-              for="document_type_id"
-              class="app-label"
-            >
+            <label id="document_type_id-label" for="document_type_id" class="app-label">
               Tipo de documento
             </label>
             <p-select
@@ -163,9 +160,7 @@ interface PersonFormControls {
           </div>
 
           <div class="app-field">
-            <label for="document_number" class="app-label">
-              Número de documento
-            </label>
+            <label for="document_number" class="app-label"> Número de documento </label>
             <input
               id="document_number"
               type="text"
@@ -409,8 +404,7 @@ export class PersonFormDialogComponent implements OnInit {
   }
 
   isInvalid(field: keyof PersonFormControls): boolean {
-    const control = this.form.controls[field];
-    return control.invalid && (control.dirty || control.touched);
+    return isControlInvalid(this.form.controls[field]);
   }
 
   hasDocumentTypeError(): boolean {
@@ -419,10 +413,9 @@ export class PersonFormDialogComponent implements OnInit {
   }
 
   onVisibleChange(value: boolean): void {
-    if (!value && this.isSaving()) {
-      return;
+    if (canCloseDialog(value, this.isSaving())) {
+      this.visible.set(value);
     }
-    this.visible.set(value);
   }
 
   async onSubmit(): Promise<void> {

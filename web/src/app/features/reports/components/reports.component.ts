@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { SkeletonModule } from 'primeng/skeleton';
@@ -11,10 +11,11 @@ import {
   formatCurrency,
   formatDateOnly,
 } from '../../loans/utils/loan-format';
+import { emptyPageFallback, resolveLazyPage } from '../../../core/utils/pagination';
 import { ReportFiltersComponent } from './report-filters.component';
-import { ReportFiltersStore } from '../services/report-filters.store';
-import { ReportCurrency, ReportFilters, ReportLoan, ReportPerson } from '../models/report.model';
-import { ReportsError, ReportsService } from '../services/reports.service';
+import { ReportPageBase } from './report-page.base';
+import { ReportFilters, ReportLoan } from '../models/report.model';
+import { ReportsError } from '../services/reports.service';
 
 @Component({
   selector: 'app-reports',
@@ -31,9 +32,7 @@ import { ReportsError, ReportsService } from '../services/reports.service';
       <header class="app-page-header">
         <div>
           <h1 class="app-page-title">Reportes</h1>
-          <p class="app-page-subtitle">
-            Detalle de los préstamos que alimentan los indicadores.
-          </p>
+          <p class="app-page-subtitle">Detalle de los préstamos que alimentan los indicadores.</p>
         </div>
       </header>
 
@@ -48,19 +47,13 @@ import { ReportsError, ReportsService } from '../services/reports.service';
       />
 
       @if (filtersError()) {
-        <section
-          class="app-card app-alert"
-          role="alert"
-        >
+        <section class="app-card app-alert" role="alert">
           <i class="pi pi-exclamation-circle text-2xl app-danger" aria-hidden="true"></i>
           <p class="app-text">No se pudieron cargar las monedas del reporte.</p>
           <p-button label="Reintentar" icon="pi pi-refresh" (onClick)="init()" />
         </section>
       } @else if (error()) {
-        <section
-          class="app-card app-alert"
-          role="alert"
-        >
+        <section class="app-card app-alert" role="alert">
           <i class="pi pi-exclamation-circle text-2xl app-danger" aria-hidden="true"></i>
           <p class="app-text">{{ error() }}</p>
           <p-button label="Reintentar" icon="pi pi-refresh" (onClick)="load()" />
@@ -73,9 +66,7 @@ import { ReportsError, ReportsService } from '../services/reports.service';
           }
         </div>
       } @else if (rows().length === 0) {
-        <section
-          class="app-card app-empty"
-        >
+        <section class="app-card app-empty">
           <i class="pi pi-table text-3xl app-text-muted" aria-hidden="true"></i>
           <p class="app-text">
             {{
@@ -172,27 +163,11 @@ import { ReportsError, ReportsService } from '../services/reports.service';
     </div>
   `,
 })
-export class ReportsComponent implements OnInit {
-  private readonly reportsService = inject(ReportsService);
-  private readonly store = inject(ReportFiltersStore);
-
-  private loadSequence = 0;
-
-  readonly filters = this.store.filters;
-  readonly isFiltering = this.store.hasFilters;
-
-  readonly currencies = signal<ReportCurrency[]>([]);
-  readonly people = signal<ReportPerson[]>([]);
+export class ReportsComponent extends ReportPageBase {
   readonly rows = signal<ReportLoan[]>([]);
   readonly total = signal<number>(0);
   readonly page = signal<number>(1);
   readonly pageSize = signal<number>(10);
-
-  readonly loading = signal<boolean>(true);
-  readonly loadingFilters = signal<boolean>(true);
-  readonly error = signal<string | null>(null);
-  readonly filtersError = signal<boolean>(false);
-  readonly peopleError = signal<boolean>(false);
 
   readonly first = computed<number>(() => (this.page() - 1) * this.pageSize());
   readonly skeletonRows = [0, 1, 2, 3, 4];
@@ -200,46 +175,7 @@ export class ReportsComponent implements OnInit {
   readonly formatCurrency = formatCurrency;
   readonly formatDateOnly = formatDateOnly;
 
-  ngOnInit(): void {
-    void this.init();
-  }
-
-  async init(): Promise<void> {
-    this.loadingFilters.set(true);
-    this.filtersError.set(false);
-
-    try {
-      const currencies = await this.reportsService.listCurrencies();
-      this.currencies.set(currencies);
-
-      const current = this.store.filters().currencyCode;
-      if (!currencies.some((currency) => currency.currency_code === current)) {
-        this.store.setCurrency(currencies[0]?.currency_code ?? '');
-      }
-    } catch {
-      this.currencies.set([]);
-      this.filtersError.set(true);
-      this.loadingFilters.set(false);
-      return;
-    }
-
-    this.loadingFilters.set(false);
-    void this.loadPeople();
-    void this.load();
-  }
-
-  async loadPeople(): Promise<void> {
-    this.peopleError.set(false);
-
-    try {
-      this.people.set(await this.reportsService.listPeople());
-    } catch {
-      this.people.set([]);
-      this.peopleError.set(true);
-    }
-  }
-
-  async load(): Promise<void> {
+  override async load(): Promise<void> {
     const filters = this.store.filters();
     if (!filters.currencyCode) {
       this.rows.set([]);
@@ -249,29 +185,30 @@ export class ReportsComponent implements OnInit {
       return;
     }
 
-    const sequence = ++this.loadSequence;
-    this.loading.set(true);
-    this.error.set(null);
+    const sequence = this.beginLoad();
 
     try {
       const result = await this.reportsService.list(filters, this.page(), this.pageSize());
-      if (sequence !== this.loadSequence) {
+      if (this.isStale(sequence)) {
         return;
       }
 
       this.rows.set(result.rows);
       this.total.set(result.total);
 
-      if (result.rows.length === 0 && result.total > 0) {
-        const lastPage = Math.max(1, Math.ceil(result.total / this.pageSize()));
-        if (lastPage < this.page()) {
-          this.page.set(lastPage);
-          void this.load();
-          return;
-        }
+      const target = emptyPageFallback(
+        result.rows.length,
+        result.total,
+        this.page(),
+        this.pageSize(),
+      );
+      if (target !== null) {
+        this.page.set(target);
+        void this.load();
+        return;
       }
     } catch (error) {
-      if (sequence !== this.loadSequence) {
+      if (this.isStale(sequence)) {
         return;
       }
       this.rows.set([]);
@@ -282,39 +219,30 @@ export class ReportsComponent implements OnInit {
           : 'No se pudo cargar el reporte. Revisa tu conexión e inténtalo de nuevo.',
       );
     } finally {
-      if (sequence === this.loadSequence) {
-        this.loading.set(false);
-      }
+      this.finishLoad(sequence);
     }
   }
 
-  onFiltersChange(filters: ReportFilters): void {
+  override onFiltersChange(filters: ReportFilters): void {
     this.store.set(filters);
     this.page.set(1);
     void this.load();
   }
 
-  clearFilters(): void {
+  override clearFilters(): void {
     this.store.clear();
     this.page.set(1);
     void this.load();
   }
 
   onLazyLoad(event: TableLazyLoadEvent): void {
-    const rows = event.rows ?? this.pageSize();
-    const first = event.first ?? 0;
-
-    if (rows <= 0) {
+    const next = resolveLazyPage(event, this.page(), this.pageSize());
+    if (!next) {
       return;
     }
 
-    const page = Math.floor(first / rows) + 1;
-    if (page === this.page() && rows === this.pageSize()) {
-      return;
-    }
-
-    this.page.set(page);
-    this.pageSize.set(rows);
+    this.page.set(next.page);
+    this.pageSize.set(next.pageSize);
     void this.load();
   }
 

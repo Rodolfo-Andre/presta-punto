@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ChartModule } from 'primeng/chart';
@@ -13,16 +13,10 @@ import {
   readChartPalette,
 } from '../utils/report-chart';
 import { ReportFiltersComponent } from './report-filters.component';
-import { ReportFiltersStore } from '../services/report-filters.store';
+import { ReportPageBase } from './report-page.base';
 import { ThemeService } from '../../../core/theme/theme.service';
-import {
-  EMPTY_REPORT_SUMMARY,
-  ReportCurrency,
-  ReportFilters,
-  ReportPerson,
-  ReportSummary,
-} from '../models/report.model';
-import { ReportsError, ReportsService } from '../services/reports.service';
+import { EMPTY_REPORT_SUMMARY, ReportSummary } from '../models/report.model';
+import { ReportsError } from '../services/reports.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -207,9 +201,7 @@ import { ReportsError, ReportsService } from '../services/reports.service';
     </div>
   `,
 })
-export class DashboardComponent implements OnInit {
-  private readonly reportsService = inject(ReportsService);
-  private readonly store = inject(ReportFiltersStore);
+export class DashboardComponent extends ReportPageBase {
   private readonly themeService = inject(ThemeService);
 
   private readonly palette = computed(() => {
@@ -217,21 +209,9 @@ export class DashboardComponent implements OnInit {
     this.themeService.theme();
     return readChartPalette();
   });
-  private loadSequence = 0;
 
-  readonly filters = this.store.filters;
-  readonly isFiltering = this.store.hasFilters;
   readonly currencyCode = computed<string>(() => this.store.filters().currencyCode);
-
-  readonly currencies = signal<ReportCurrency[]>([]);
-  readonly people = signal<ReportPerson[]>([]);
   readonly summary = signal<ReportSummary | null>(null);
-
-  readonly loading = signal<boolean>(true);
-  readonly loadingFilters = signal<boolean>(true);
-  readonly error = signal<string | null>(null);
-  readonly filtersError = signal<boolean>(false);
-  readonly peopleError = signal<boolean>(false);
 
   readonly data = computed<ReportSummary>(() => this.summary() ?? EMPTY_REPORT_SUMMARY);
   readonly hasData = computed<boolean>(() => this.data().loan_count > 0);
@@ -244,46 +224,7 @@ export class DashboardComponent implements OnInit {
   readonly skeletonCards = [0, 1, 2, 3, 4];
   readonly formatCurrency = formatCurrency;
 
-  ngOnInit(): void {
-    void this.init();
-  }
-
-  async init(): Promise<void> {
-    this.loadingFilters.set(true);
-    this.filtersError.set(false);
-
-    try {
-      const currencies = await this.reportsService.listCurrencies();
-      this.currencies.set(currencies);
-
-      const current = this.store.filters().currencyCode;
-      if (!currencies.some((currency) => currency.currency_code === current)) {
-        this.store.setCurrency(currencies[0]?.currency_code ?? '');
-      }
-    } catch {
-      this.currencies.set([]);
-      this.filtersError.set(true);
-      this.loadingFilters.set(false);
-      return;
-    }
-
-    this.loadingFilters.set(false);
-    void this.loadPeople();
-    void this.load();
-  }
-
-  async loadPeople(): Promise<void> {
-    this.peopleError.set(false);
-
-    try {
-      this.people.set(await this.reportsService.listPeople());
-    } catch {
-      this.people.set([]);
-      this.peopleError.set(true);
-    }
-  }
-
-  async load(): Promise<void> {
+  override async load(): Promise<void> {
     const filters = this.store.filters();
     if (!filters.currencyCode) {
       this.summary.set({ ...EMPTY_REPORT_SUMMARY });
@@ -292,18 +233,16 @@ export class DashboardComponent implements OnInit {
       return;
     }
 
-    const sequence = ++this.loadSequence;
-    this.loading.set(true);
-    this.error.set(null);
+    const sequence = this.beginLoad();
 
     try {
       const summary = await this.reportsService.summary(filters);
-      if (sequence !== this.loadSequence) {
+      if (this.isStale(sequence)) {
         return;
       }
       this.summary.set(summary);
     } catch (error) {
-      if (sequence !== this.loadSequence) {
+      if (this.isStale(sequence)) {
         return;
       }
       this.summary.set({ ...EMPTY_REPORT_SUMMARY });
@@ -313,19 +252,7 @@ export class DashboardComponent implements OnInit {
           : 'No se pudo cargar el resumen. Revisa tu conexión e inténtalo de nuevo.',
       );
     } finally {
-      if (sequence === this.loadSequence) {
-        this.loading.set(false);
-      }
+      this.finishLoad(sequence);
     }
-  }
-
-  onFiltersChange(filters: ReportFilters): void {
-    this.store.set(filters);
-    void this.load();
-  }
-
-  clearFilters(): void {
-    this.store.clear();
-    void this.load();
   }
 }

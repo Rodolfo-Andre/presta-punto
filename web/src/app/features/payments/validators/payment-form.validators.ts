@@ -1,32 +1,10 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { dateValue, hasMaxTwoDecimals, numberValue } from '../../../core/forms/validators';
 import { startOfDay, toDateOnly } from '../../loans/utils/loan-format';
 import { PaymentInput } from '../models/payment.model';
 
 /** Límite de la columna `numeric(14,2)`. */
 export const MAX_PAYMENT_AMOUNT = 999_999_999_999.99;
-
-function numberValue(control: AbstractControl | null): number | null {
-  const value = control?.value;
-  if (value === null || value === undefined || value === '') {
-    return null;
-  }
-
-  const numeric = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(numeric) ? numeric : null;
-}
-
-function hasMaxTwoDecimals(value: number): boolean {
-  return Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
-}
-
-function dateValue(control: AbstractControl | null): Date | null {
-  const value = control?.value;
-  if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
-    return null;
-  }
-
-  return startOfDay(value);
-}
 
 /** Monto mayor que 0, hasta el saldo pendiente y con un máximo de 2 decimales. */
 export function paymentAmountValidator(maxBalance: number): ValidatorFn {
