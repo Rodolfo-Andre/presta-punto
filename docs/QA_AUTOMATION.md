@@ -59,6 +59,8 @@ Contenido: 2 personas activas (`QA Ana Torres`, `QA Luis Ramos`) y 13 préstamos
 
 La suite e2e asume exactamente 13 préstamos. Si una QA manual o CP-62 crea préstamos o pagos extra, re-ejecuta el seed antes de correr Playwright Test; de lo contrario el paginador muestra «de 14» o más y los CP fallan por datos, no por código.
 
+Para dejar el proyecto sin datos de negocio, ejecuta `supabase/seed/cleanup_keep_system_catalogs.sql`: borra pagos, préstamos, personas y catálogos propios, y conserva las cuentas y los catálogos del sistema. El detalle está en `supabase/README.md`.
+
 | Estado | Casos | Qué cubre |
 |---|---|---|
 | Vigente | 6 | Filtro, paginación, tasa 0, descripción vacía, montos con miles y decimales |

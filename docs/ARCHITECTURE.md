@@ -82,7 +82,7 @@ prestapunto/
 ├── supabase/
 │   ├── migrations/        # 001 a 019
 │   ├── tests/             # pgTAP
-│   ├── seed/qa_seed.sql   # dataset de QA
+│   ├── seed/              # dataset de QA y limpieza de datos de negocio
 │   └── README.md
 └── web/
     ├── e2e/               # Playwright Test

@@ -23,7 +23,7 @@ PrestaPunto/
 ├── supabase/
 │   ├── migrations/               # Migraciones 001 a 019 (fuente de verdad del esquema)
 │   ├── tests/                    # pgTAP: people, loans, payments, reports, catalogs
-│   ├── seed/qa_seed.sql          # Dataset destructivo para QA
+│   ├── seed/                     # Dataset destructivo de QA y limpieza de datos
 │   └── README.md
 ├── scripts/sonar.mjs             # Análisis manual de SonarQube Cloud
 ├── sonar-project.properties

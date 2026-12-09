@@ -171,6 +171,15 @@ El resultado debe ser `paid = 60`, `balance = 40` y `active_payments = 1`. Repit
 - No se ejecuta en producción ni se incluye en `supabase db push`.
 - La automatización que lo usa está en `docs/QA_AUTOMATION.md`.
 
+## Limpieza de datos
+
+`seed/cleanup_keep_system_catalogs.sql` no es una migración: borra todos los pagos, préstamos, personas y catálogos propios del proyecto de **desarrollo**, y conserva las cuentas de `auth.users`, `catalog_types` y los catálogos con `is_system = true`.
+
+- Se ejecuta a mano en el SQL Editor, como `postgres`, y termina con un resumen que debe devolver `0 | 0 | 0 | 0 | N` (N = catálogos del sistema).
+- Todo va dentro de una transacción: si queda alguna fila de negocio o algún catálogo propio, se revierte y lanza un error.
+- No borra usuarios de autenticación ni `catalog_types`; así se conserva el acceso y los tipos que usa la interfaz.
+- No se ejecuta en producción.
+
 ## Reglas
 
 - No se edita una migración ya aplicada: cualquier corrección va en una migración nueva.
