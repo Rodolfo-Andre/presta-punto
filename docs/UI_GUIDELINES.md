@@ -97,6 +97,24 @@ El color nunca es la única señal: cada estado lleva siempre texto y un icono.
 - Las preferencias manuales mandan sobre `prefers-color-scheme`; sin preferencia guardada, la aplicación sigue los cambios del sistema en vivo.
 - Ningún componente define variantes `dark:` con colores propios: los tokens resuelven ambos modos. Contraste AA obligatorio en ambos; se revisa pantalla por pantalla.
 
+### 3.3 Marca e icono
+
+- El logotipo es la letra **P** en blanco sobre un cuadrado verde redondeado. En la interfaz se usa la clase `app-brand-mark`; no se agrega otro símbolo ni otro color.
+- El icono del sitio repite esa marca: cuadrado verde `600` (`#14684A`) con radio de 25 % (equivalente a `8 px` sobre `32 px`) y la P blanca centrada.
+- Archivos en `web/public/`:
+
+| Archivo | Uso |
+| --- | --- |
+| `favicon.svg` | Pestaña del navegador (vectorial) |
+| `favicon.ico` | Pestaña en 16, 32 y 48 px |
+| `apple-touch-icon.png` | Acceso desde iOS, 180 px sin transparencia |
+| `icon-192.png`, `icon-512.png` | Manifiesto, propósito `any` |
+| `icon-maskable-512.png` | Manifiesto, propósito `maskable` |
+| `site.webmanifest` | Nombre, idioma, colores e iconos |
+| `robots.txt` | Bloquea la indexación: la aplicación es privada |
+
+- `web/src/index.html` declara los iconos, el manifiesto, `theme-color` (`#14684a` en claro y `#0d362a` en oscuro), `robots` con `noindex, nofollow` y las etiquetas Open Graph básicas (`og:title`, `og:description`, `og:locale`).
+
 ## 4. Estructura de pantalla
 
 - **Escritorio:** menú lateral fijo a la izquierda, cabecera con el control de tema, el usuario y el cierre de sesión, contenido con ancho máximo.

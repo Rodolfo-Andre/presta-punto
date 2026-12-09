@@ -40,6 +40,8 @@ Formato basado en Keep a Changelog.
 - Refactor de duplicación (2026-12-08): utilidades compartidas en `web/src/app/core/` (fechas, texto, paginación, errores PostgREST y validadores) y `web/src/app/shared/` (diálogo de motivo y estado de diálogo), más `ReportPageBase` para dashboard y reportes. La duplicación bajó de 5,2 % a 0,0 % y quedaron 0 issues.
 - 19 Dependency risks cerrados con actualizaciones compatibles: `cross-spawn`, `engine.io`, `socket.io-adapter`, `ws`, `css-what`, `domutils`, `vite`, `parse5-html-rewriting-stream` y `minimatch` 10.x. Quedan 11 riesgos de desarrollo sin fix asequible, documentados en `docs/QUALITY.md`.
 - Script `supabase/seed/cleanup_keep_system_catalogs.sql`: limpia pagos, préstamos, personas y catálogos propios del proyecto de desarrollo, conserva las cuentas y los catálogos del sistema y revierte si queda algún dato de negocio.
+- Icono del sitio acorde a la marca: `web/public/favicon.svg` (cuadrado verde con la P), `favicon.ico` de 16, 32 y 48 px, `apple-touch-icon.png` y los iconos del manifiesto; `site.webmanifest` y `robots.txt`.
+- Metadatos de la aplicación en `web/src/index.html`: descripción, `noindex, nofollow`, `theme-color` para claro y oscuro y los enlaces a los iconos y al manifiesto.
 
 ### Cambiado
 - Nombres de tablas, columnas, funciones, archivos y código a inglés (ADR 0006); `docs/DATA_MODEL.md` reescrito.

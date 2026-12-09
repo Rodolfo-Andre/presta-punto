@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="PrestaPunto">
+  <rect width="512" height="512" rx="128" fill="#14684A" />
+  <path
+    fill="#FFFFFF"
+    fill-rule="evenodd"
+    d="M190 128H246A76 76 0 0 1 246 280V384H190Z M246 168A36 36 0 0 1 246 240Z"
+  />
+</svg>
