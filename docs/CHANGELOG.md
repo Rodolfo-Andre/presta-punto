@@ -53,6 +53,7 @@ Formato basado en Keep a Changelog.
 - Eliminado `.env.example`: el frontend usa `environment.ts` y las credenciales del CLI viven en variables de sesión o en la configuración global.
 - MCP con versiones fijas; el MCP de Supabase pasa a configuración global.
 - `frontend-design` queda subordinada a la guía de interfaz.
+- Acceso rediseñado (2026-12-09): composición en dos columnas con panel de marca y beneficios, marca compacta en móvil, titular «Inicia sesión» y nota «Acceso protegido». Se mantienen paleta, tipografía, radios y sombras del tema.
 - `specs/_plantilla` renombrada a `specs/_template`.
 - Zona horaria `America/Lima` y locale `es-PE` definidos (D19, ADR 0008).
 - La ruta `/dashboard` carga el nuevo `DashboardComponent` de `features/reports/`; el placeholder anterior se eliminó.

@@ -200,6 +200,16 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 - La baja es lógica: «Desactivar» y «Activar», nunca «Eliminar». Antes de desactivar se consulta el uso; si el catálogo está en uso, el diálogo muestra cuántos préstamos y personas lo referencian y solo permite cerrar.
 - Esqueleto, vacío, error y «Reintentar»; toasts de éxito y error.
 
+### Acceso (login)
+
+- **Escritorio:** dos columnas. Panel de marca a la izquierda con el logotipo, un titular breve y tres beneficios; formulario a la derecha dentro de una tarjeta. El panel usa verde `800` en modo claro y verde `900` en oscuro, con texto `50` y texto atenuado `200`/`300`.
+- **Móvil:** una columna con la marca compacta sobre la tarjeta; el panel de marca se oculta.
+- El titular de la tarjeta es «Inicia sesión»; el nombre del producto vive en la marca, no se repite como título.
+- Sin enlaces a funciones que no existen (por ejemplo, recuperar contraseña). El único destino es iniciar sesión.
+- Campos con etiqueta arriba; error debajo del campo; error de credenciales debajo del formulario; botón primario a ancho completo.
+- Nota de confianza con icono de candado al pie de la tarjeta («Acceso protegido»).
+- Sin animaciones de entrada ni adornos; la jerarquía se resuelve con composición y tipografía.
+
 ### Avisos
 
 - Notificaciones breves (toast) para éxito y error; las de error no muestran detalles técnicos.
