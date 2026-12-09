@@ -109,6 +109,35 @@ La API repite bloques solapados del mismo archivo: agrupa por combinación de ar
 rango antes de refactorizar. Los cambios de refactor deben pasar `build`, `lint` y
 `test:coverage` antes de volver a analizar.
 
+## Dependency risks
+
+Los riesgos de dependencias (SCA) se consultan con el token **personal** en la API v2,
+no en la Web API v1:
+
+```powershell
+$token = $env:SONAR_API_TOKEN
+Invoke-RestMethod -Headers @{ Authorization = "Bearer $token" } `
+  -Uri 'https://api.sonarcloud.io/sca/issues-releases?projectKey=Rodolfo-Andre_presta-punto&branch=main&pageSize=200'
+```
+
+Cada elemento trae `severity`, `cvssScore`, `fixLevel`, el paquete (`release.packageName`),
+su cadena de dependencias y las versiones corregidas (`versionOptions`). El detalle
+(`/sca/issues-releases/{id}`) añade CVE, EPSS, `knownExploited` y descripción.
+
+Estado tras la revisión: **19 de 30 riesgos cerrados** con actualizaciones compatibles
+(`npm update` y un bump de tooling de ESLint) y **11 abiertos**, todos de desarrollo y
+sin versión corregida asequible:
+
+| Grupo | Riesgos | Motivo de no resolver |
+|---|---|---|
+| `uri-js`, `picomatch` (4.0.7 y 2.3.2), `braces` | 8 | Sin versión corregida publicada. |
+| `minimatch@3`, `glob@7` | 2 | Solo se corrigen con majors que rompen Karma; requiere migrar a Vitest. |
+| `msgpackr@1` | 1 | Fix en `2.x`, fuera del rango de `lmdb`; exigiría un `override` mayor. |
+
+No se usa `npm audit fix --force`: introduce majors fuera de rango y no distingue el
+alcance de desarrollo. Cualquier actualización debe pasar `build`, `lint` y
+`test:coverage` y volver a analizar.
+
 ## Decisiones y notas
 
 - El proyecto usa la instancia EU; no se define `sonar.region`.
@@ -119,3 +148,5 @@ rango antes de refactorizar. Los cambios de refactor deben pasar `build`, `lint`
 - La rama de referencia es `main`.
 - Tras el refactor de duplicación (utilidades compartidas en `web/src/app/core` y
   `web/src/app/shared`), el proyecto quedó con 0 líneas duplicadas y 0 issues abiertos.
+- Los 19 Dependency risks resueltos eran transitivos de desarrollo (`eslint`, `karma`,
+  `@angular/build`); no afectaban al bundle de producción.
