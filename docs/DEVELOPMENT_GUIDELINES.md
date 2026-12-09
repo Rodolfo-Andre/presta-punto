@@ -57,9 +57,14 @@ Nada se aplica a producción sin aprobación del usuario.
 | Pruebas unitarias de Angular | Con el ejecutor que traiga el CLI de la versión elegida |
 | pgTAP con `psql` | RLS, restricciones y funciones financieras |
 | Playwright MCP | Ejecutar los CP de interfaz y adjuntar evidencias (ver `docs/QA_AUTOMATION.md`) |
-| Playwright Test | Flujos críticos: registrar préstamo, registrar y anular pago (pendiente) |
-| `npm audit` | Revisión de dependencias |
-| SonarQube Cloud | Análisis estático y cobertura bajo demanda (ver `docs/QUALITY.md`) |
+| Playwright Test | Regresión e2e: préstamos, pagos, reportes y catálogos (`web/e2e/`) |
+| `npm audit` | Revisión puntual de dependencias; los riesgos SCA se gestionan en SonarQube Cloud |
+| SonarQube Cloud | Análisis estático, cobertura, duplicación y dependency risks bajo demanda (ver `docs/QUALITY.md`) |
+
+Actualizar dependencias sin cambiar de major: `npm update <paquete>` dentro del rango de
+`package.json` y verificar `build`, `lint` y `test:coverage`. No usar
+`npm audit fix --force`: introduce majors fuera de rango y no distingue el alcance de
+desarrollo. Los riesgos que no se pueden cerrar se documentan en `docs/QUALITY.md`.
 
 ## Skills y MCP
 | Skill | La usa | Para |
@@ -94,4 +99,6 @@ Pago igual al saldo, pago mayor al saldo, tasa 0, anulación de pago, préstamo 
 5. Sin errores conocidos ni secretos en el repo.
 
 ## Comandos de la aplicación
-Se completan al crear el proyecto Angular (instalar, ejecutar, probar, compilar).
+Desde `web/`: `npm start`, `npm run build`, `npm run lint`, `npm run format:check`,
+`npm run test:coverage` y `npm run test:e2e`. El detalle y los requisitos están en
+`web/README.md`; las pruebas de base de datos y la concurrencia, en `supabase/README.md`.

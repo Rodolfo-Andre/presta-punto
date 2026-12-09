@@ -1,13 +1,13 @@
 # Automatización de QA — PrestaPunto
 
-Cómo se ejecutan y evidencian los casos CP de las specs 003 y 004 con Playwright. La decisión está en el ADR 0009.
+Cómo se ejecutan y evidencian los casos CP de las specs 003 a 006 con Playwright. La decisión está en el ADR 0009.
 
 ## 1. Alcance
 
 | Capa | Herramienta | Para | Estado |
 |---|---|---|---|
 | Agéntica | Playwright MCP `0.0.85` | Ejecutar los CP, explorar y adjuntar evidencias | Hecha para CP-31 a CP-36 (2026-12-02) y CP-63 a CP-66/CP-68 (2026-12-04) |
-| Regresión | Playwright Test | Repetir los flujos con aserciones y reporte | Hecha (CP-31 a CP-36 y CP-63 a CP-68; 13/13 el 2026-12-04) |
+| Regresión | Playwright Test | Repetir los flujos con aserciones y reporte | Hecha (CP-31 a CP-36, CP-63 a CP-68, CP-71 a CP-85 y CP-86 a CP-100) |
 
 No sustituye a pgTAP ni a las pruebas unitarias: las complementa en la capa de interfaz.
 
@@ -135,7 +135,7 @@ Antes de cargar el dataset, cada pantalla debe hacer **una sola** petición a su
 |---|---|---|
 | Préstamos | `v_loans_overview` | 1 petición con `order=disbursement_date.desc`; sin repeticiones en 6 s |
 | Personas | `people` | 1 petición; sin repeticiones |
-| Dashboard y reportes | — | Sin peticiones de datos hasta que exista su spec |
+| Dashboard y reportes | `get_report_summary` | 1 petición por moneda; sin repeticiones |
 
 Está automatizado en `loans.component.spec.ts`: con 0 préstamos se llama una sola vez a `list()`, y el orden solo cambia ante un evento de cabecera real. La comprobación de red se hace con `browser_network_requests` o con `page.route` y un contador.
 
@@ -152,7 +152,7 @@ Está automatizado en `loans.component.spec.ts`: con 0 préstamos se llama una s
 | Paralelismo | `workers: 1` para no interferir con el dataset compartido |
 | Artefactos | `.playwright-artifacts/` y `.playwright-report/`, ignorados en git |
 
-Cobertura actual: CP-31 a CP-36 en `e2e/loans.spec.ts` y CP-63 a CP-68 en `e2e/payments.spec.ts`. CP-33 intercepta la red con `page.route`; CP-35 comprueba foco, teclado y 375×812; CP-36 verifica que la validación no envía `POST /rest/v1/loans`. CP-63 hace lo mismo con `register_payment` y `payments`; CP-64 registra un pago de 60.00 y CP-65 lo anula para devolver el dataset a su estado inicial; CP-67 intercepta `v_loan_movements` para ver el esqueleto y el error.
+Cobertura actual: CP-31 a CP-36 en `e2e/loans.spec.ts`; CP-63 a CP-68 en `e2e/payments.spec.ts`; CP-71 a CP-79, CP-81 a CP-83 y CP-85 en `e2e/reports.spec.ts`; CP-86 a CP-89, CP-91, CP-95, CP-96, CP-99 y CP-100 en `e2e/catalogs.spec.ts`. CP-33 intercepta la red con `page.route`; CP-35 comprueba foco, teclado y 375×812; CP-36 verifica que la validación no envía `POST /rest/v1/loans`. CP-63 hace lo mismo con `register_payment` y `payments`; CP-64 registra un pago de 60.00 y CP-65 lo anula para devolver el dataset a su estado inicial; CP-67 intercepta `v_loan_movements` para ver el esqueleto y el error.
 
 Reglas: no escribe datos, no usa `data-testid`, espera por estado visible y no por tiempos fijos (salvo la estabilización del calendario) y falla con captura, video y traza.
 

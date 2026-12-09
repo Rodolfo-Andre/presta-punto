@@ -21,6 +21,7 @@ Estados: Pendiente, Borrador, Aprobada, En implementación, Hecha.
 |---|---|
 | Automatización de QA de interfaz con Playwright (ADR 0009, `docs/QA_AUTOMATION.md`) | Hecha |
 | Análisis estático manual con SonarQube Cloud y refactor de duplicación (`docs/QUALITY.md`) | Hecha |
+| Riesgos de dependencias: 19 de 30 cerrados con actualizaciones compatibles; 11 de desarrollo pendientes de fix (`docs/QUALITY.md`) | Hecha |
 
 ## Después del MVP
 Interés compuesto, interés moratorio, cronograma de cuotas, exportación de reportes.

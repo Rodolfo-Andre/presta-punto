@@ -9,6 +9,9 @@ Metodología: Spec-Driven Development (SDD). Las especificaciones son la fuente 
 - `docs/BUSINESS_RULES.md`: reglas de negocio, cálculos y glosario español-inglés.
 - `docs/DATA_MODEL.md`: tablas, vistas, funciones y RLS.
 - `docs/UI_GUIDELINES.md`: identidad visual y patrones de interfaz.
+- `docs/ARCHITECTURE.md`: stack, versiones y estructura del repositorio.
+- `docs/QUALITY.md`: SonarQube Cloud, cobertura, duplicación y dependency risks.
+- `docs/QA_AUTOMATION.md`: casos CP, Playwright MCP y regresión e2e.
 - `specs/NNN-name/`: `spec.md` (qué y por qué), `plan.md` (cómo), `tasks.md` (tareas y estado).
 - `docs/ROADMAP.md`: prioridades y estado general.
 

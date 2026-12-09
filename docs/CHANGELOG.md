@@ -7,7 +7,7 @@ Formato basado en Keep a Changelog.
 - Documentación base: contexto, arquitectura, reglas de negocio, modelo de datos, guía de desarrollo, seguridad y roadmap.
 - `docs/UI_GUIDELINES.md` y su integración en `AGENTS.md`, agentes, plantilla de spec y guías.
 - Configuración de agentes para `agy`, skills y MCP (`.agents/`).
-- ADR 0001 a 0008.
+- ADR 0001 a 0010 (incluye 0009 de automatización de QA con Playwright y 0010 de tipos de catálogo y metadatos).
 - Glosario español-inglés en `docs/BUSINESS_RULES.md`.
 - Spec 001 (`auth-base`) implementada y aprobada: Angular + Supabase Auth, layout, RLS base, migraciones 001 a 012 y pruebas unitarias iniciales.
 - Spec 002 (`people`) implementada y aprobada: migraciones 013 y 014, pantalla de personas con búsqueda, filtros, paginación y diálogos, validadores alineados con la base de datos y pruebas pgTAP/unitarias.
@@ -36,12 +36,15 @@ Formato basado en Keep a Changelog.
 - Spec 007 (`design-system`) aprobada el 2026-12-06: sistema visual verde con tokens y preset `PrestaPunto`, estructura de features por capas y modo claro/oscuro persistente con detección del sistema.
 - Modo claro/oscuro: control sol/luna en la barra superior, clase `.app-dark`, `prefers-color-scheme` como valor inicial, persistencia en `localStorage['prestapunto-theme']`, script anti-parpadeo y paleta de los gráficos que se recalcula al cambiar el tema.
 - Spec 007 cerrada el 2026-12-06: 213/213 unitarias, `build` y `lint` correctos y revisión visual con Playwright en ambos modos (dashboard, préstamos, personas, reportes, catálogos, diálogo de préstamo con calendario, login y móvil).
+- Análisis manual con SonarQube Cloud (`docs/QUALITY.md`) y `scripts/sonar.mjs`: quality gate, cobertura desde `lcov.info`, issues, duplicación y dependency risks.
+- Refactor de duplicación (2026-12-08): utilidades compartidas en `web/src/app/core/` (fechas, texto, paginación, errores PostgREST y validadores) y `web/src/app/shared/` (diálogo de motivo y estado de diálogo), más `ReportPageBase` para dashboard y reportes. La duplicación bajó de 5,2 % a 0,0 % y quedaron 0 issues.
+- 19 Dependency risks cerrados con actualizaciones compatibles: `cross-spawn`, `engine.io`, `socket.io-adapter`, `ws`, `css-what`, `domutils`, `vite`, `parse5-html-rewriting-stream` y `minimatch` 10.x. Quedan 11 riesgos de desarrollo sin fix asequible, documentados en `docs/QUALITY.md`.
 
 ### Cambiado
 - Nombres de tablas, columnas, funciones, archivos y código a inglés (ADR 0006); `docs/DATA_MODEL.md` reescrito.
 - Flujo de base de datos sin Docker, con Supabase en la nube (ADR 0007).
 - Versiones del stack verificadas en npm el 8 de noviembre de 2026 (ver `docs/ARCHITECTURE.md`).
-- Stack actualizado a Angular 22.2.5 / CLI 22.2.6, PrimeNG 22.1.4, CDK 22.2.6, TypeScript 6.0.3, zone.js 0.15.1, angular-eslint 22.6.0 y typescript-eslint 8.72.1.
+- Stack actualizado a Angular 22.2.5 / CLI y build 22.3.0, PrimeNG 22.1.4, CDK 22.2.6, TypeScript 6.0.3, zone.js 0.15.1, angular-eslint 22.8.0 y typescript-eslint 8.75.0.
 - Migración de Angular 20 a 22 en dos pasos (20 → 21 → 22); componentes sin `ChangeDetectionStrategy` explícita porque Angular 22 usa `OnPush` por defecto.
 - `p-message` adaptado a la proyección de contenido de PrimeNG 22 (el input `text` ya no existe).
 - Presupuesto de bundle inicial ajustado de 1 MB a 1.2 MB por el tamaño base de Angular 22 y PrimeNG 22.
@@ -69,3 +72,4 @@ Formato basado en Keep a Changelog.
 - Paginación de las tablas: se retiró el campo duplicado de filas por página de la barra de filtros, el paginador ofrece 10/20/50 y sus desplegables se abren en `body` para no generar scroll interno en la tarjeta.
 - Tag `contrast` de Aura: en modo oscuro se pintaba con fondo blanco; el preset lo resuelve como chip neutro oscuro.
 - Barra superior: queda fija al hacer scroll con 4rem reservados en el layout, sin afectar al menú móvil, los diálogos ni el login.
+- SonarQube Cloud: 0 líneas duplicadas, 0 issues abiertos, `new_coverage` 90,0 % y quality gate OK; 310 pruebas unitarias en verde tras el refactor.

@@ -17,6 +17,7 @@
 - `.env` y `.env.*` están en `.gitignore`; no se versiona ningún archivo de entorno.
 - El token personal de Supabase y la contraseña de la base de datos son secretos: solo en variables de sesión o en la configuración global de agy.
 - Credenciales de la QA automatizada: viven en un dotenv fuera del workspace (`%USERPROFILE%\.config\prestapunto\.env.qa`), nunca en el repo, en prompts, en logs ni en capturas. Se versiona `.env.qa.example` sin valores.
+- Tokens de SonarQube Cloud (`SONAR_TOKEN` de organización y `SONAR_API_TOKEN` personal) viven en ese mismo dotenv externo; su valor nunca se escribe en el repo, en la conversación ni en la salida de los comandos.
 
 ## MCP y herramientas de IA
 - La configuración local de MCP (`.agents/mcp_config.json`) está ignorada y **nunca** contiene tokens ni claves. Se versiona `.agents/mcp_config.example.json` con placeholders.
@@ -36,5 +37,7 @@
 - Registro de pagos con bloqueo de fila para evitar pagos simultáneos que excedan el saldo.
 
 ## Dependencias y operación
-- `npm audit` en cada cambio de dependencias; mantener Angular en una versión con soporte de seguridad.
+- `npm audit` en cada cambio de dependencias; los riesgos SCA y su estado se revisan en SonarQube Cloud (`docs/QUALITY.md`).
+- Actualizaciones dentro del rango de `package.json`; no usar `npm audit fix --force` (introduce majors fuera de rango). Verificar siempre `build`, `lint` y `test:coverage`.
+- Mantener Angular en una versión con soporte de seguridad.
 - Copias de seguridad: definir la política (pendiente).

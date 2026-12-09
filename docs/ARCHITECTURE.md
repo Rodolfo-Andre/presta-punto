@@ -10,13 +10,13 @@
 5. Evitar sobreingeniería: solo lo que pide el MVP.
 
 ## Stack y versiones
-Versiones reales instaladas en `web/package.json` (verificadas el 8 de noviembre de 2026). Volver a comprobar al actualizar dependencias.
+Versiones reales instaladas en `web/package.json` (verificadas el 8 de diciembre de 2026). Volver a comprobar al actualizar dependencias.
 
 | Componente | Versión | Observación |
 |---|---|---|
-| Node.js | v26.12.1 | Angular 22 acepta `^22.22.3 \|\| ^24.15.0 \|\| >=26.0.0` |
-| Angular y Angular CLI | 22.2.x | `@angular/core` 22.2.5 y `@angular/cli` 22.2.6 |
-| TypeScript | 6.0.x | `6.0.3`; `@angular/build` 22.2.6 exige `>=6.0 <6.1` |
+| Node.js | v26.13.1 | Angular 22.3 acepta `^22.22.3 \|\| ^24.15.0 \|\| >=26.0.0` |
+| Angular y Angular CLI | 22.2.5 / 22.3.0 | `@angular/core` 22.2.5; `@angular/cli` y `@angular/build` 22.3.0 |
+| TypeScript | 6.0.x | `6.0.3`; `@angular/build` 22.3.0 exige `>=6.0 <6.1` |
 | PrimeNG | 22.1.4 | Requiere Angular, CDK, forms y router `^22.1.0`; exige clave de licencia PrimeUI (Community gratuita, renovación anual) |
 | @angular/cdk | 22.2.6 | Dependencia de PrimeNG |
 | @primeuix/themes | 3.1.0 | Temas de PrimeNG (preset Aura) |
@@ -25,7 +25,8 @@ Versiones reales instaladas en `web/package.json` (verificadas el 8 de noviembre
 | tailwindcss-primeui | 0.6.1 | Integra la paleta de PrimeNG como utilidades |
 | @supabase/supabase-js | 2.119.0 | |
 | Supabase CLI | vía `npx supabase` | No es dependencia del repo; el flujo actual aplica migraciones en el SQL Editor |
-| Playwright (`@playwright/test`) | Previsto, aún no instalado | E2E de specs posteriores; la 001 usa pruebas manuales |
+| Playwright (`@playwright/test`) | 1.65.2 | Suite e2e en `web/e2e/` (CP-31 a CP-36, CP-63 a CP-68, CP-71 a CP-85 y CP-86 a CP-100) |
+| SonarQube Cloud | vía `scripts/sonar.mjs` | Análisis manual y cobertura; ver `docs/QUALITY.md` |
 | PostgreSQL (Supabase) | 15 o superior | Necesario para `security_invoker` y `nulls not distinct` |
 
 ### Comprobar antes de instalar
@@ -51,7 +52,7 @@ Angular (web/)  ──supabase-js──>  Supabase Cloud
 ```
 
 ## Backend
-Detalle en `docs/DATA_MODEL.md`. Resumen: tablas `catalogs`, `people`, `loans`, `payments`; vistas `v_loan_balances` y `v_loan_movements`; funciones `register_payment`, `void_payment`, `void_loan` y `today()`.
+Detalle en `docs/DATA_MODEL.md`. Resumen: tablas `catalogs`, `catalog_types`, `people`, `loans` y `payments`; vistas `v_loan_balances`, `v_loan_movements`, `v_loans_overview`, `v_report_loans` y `v_report_currencies`; funciones `register_payment`, `void_payment`, `void_loan`, `get_report_summary`, `get_catalog_usage` y `today()`.
 
 ## Frontend
 - Componentes standalone, estado con signals, RxJS solo cuando aporte. Angular 22 usa `OnPush` por defecto; no se declara `ChangeDetectionStrategy` salvo que haga falta `Eager`.
@@ -68,28 +69,39 @@ Detalle en `docs/DATA_MODEL.md`. Resumen: tablas `catalogs`, `people`, `loans`, 
 prestapunto/
 ├── AGENTS.md
 ├── README.md
+├── .env.qa.example        # Plantilla de credenciales externas de QA y Sonar
 ├── .agents/
-│   ├── agents/            # subagentes de agy
+│   ├── agents/            # subagentes
 │   ├── skills/            # skills instaladas
 │   └── mcp_config.example.json  # ejemplo versionado; el real está ignorado
 ├── docs/                  # documentación y decisions/
 ├── specs/                 # una carpeta por funcionalidad
+├── scripts/
+│   └── sonar.mjs          # análisis manual de SonarQube Cloud
+├── sonar-project.properties
 ├── supabase/
-│   ├── migrations/
-│   ├── tests/
-│   └── seed.sql
+│   ├── migrations/        # 001 a 019
+│   ├── tests/             # pgTAP
+│   ├── seed/qa_seed.sql   # dataset de QA
+│   └── README.md
 └── web/
-    └── src/app/
-        ├── core/          # auth, cliente Supabase, layout, tema y utilidades
-        └── features/      # una carpeta por funcionalidad
-            └── <feature>/
-                ├── components/   # pantallas y diálogos
-                ├── models/       # interfaces y tipos
-                ├── services/     # acceso a datos y stores
-                ├── utils/        # formato y apoyo (si aplica)
-                ├── validators/   # validación de formularios (si aplica)
-                └── testing/      # datos de prueba compartidos (si aplica)
+    ├── e2e/               # Playwright Test
+    ├── public/            # favicon y fuentes
+    ├── src/app/
+    │   ├── core/          # auth, forms, cliente Supabase, layout, tema y utilidades
+    │   ├── features/      # una carpeta por funcionalidad
+    │   │   └── <feature>/
+    │   │       ├── components/   # pantallas y diálogos
+    │   │       ├── models/       # interfaces y tipos
+    │   │       ├── services/     # acceso a datos y stores
+    │   │       ├── utils/        # formato y apoyo (si aplica)
+    │   │       ├── validators/   # validación de formularios (si aplica)
+    │   │       └── testing/      # datos de prueba compartidos (si aplica)
+    │   └── shared/        # componentes y lógica de formularios reutilizable
+    ├── package.json
+    ├── playwright.config.ts
+    └── karma.conf.js
 ```
 
 ## Decisiones
-Registradas en `docs/decisions/` (ADR 0001 a 0008).
+Registradas en `docs/decisions/` (ADR 0001 a 0010).

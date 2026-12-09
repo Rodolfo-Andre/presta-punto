@@ -1,6 +1,6 @@
 # Contexto del proyecto — PrestaPunto
 
-**Estado actual:** MVP en construcción. Specs 001 a 003 implementadas y aprobadas; spec 004 (pagos) aprobada y en implementación.
+**Estado actual:** MVP en construcción. Specs 001 a 007 implementadas, aprobadas y cerradas.
 
 ## Objetivo
 Aplicación web para gestionar préstamos de dinero con orden, integridad de la información y trazabilidad de las operaciones.
@@ -16,6 +16,9 @@ Un único usuario: el prestamista, con un único rol. Las personas registradas s
 | M3 Préstamos | Registro, edición, anulación, interés fijo, saldo y estados |
 | M4 Pagos | Registro, anulación, actualización automática del saldo |
 | M5 Reportes y dashboard | Indicadores, filtros por fecha, persona y estado, gráficos y tablas |
+| M6 Catálogos | Mantenimiento de tipos de catálogo, metadatos y desactivación |
+
+**Transversal:** sistema visual verde y modo claro/oscuro persistente (spec 007).
 
 **Fuera del MVP:** interés compuesto, interés moratorio, cronograma de cuotas, varios roles, varias organizaciones.
 
@@ -42,7 +45,7 @@ Un único usuario: el prestamista, con un único rol. Las personas registradas s
 | Tabla maestra | Enfoque híbrido: catálogos para desplegables; estados con lógica como valores fijos |
 | Nombres | Inglés para tablas, columnas, funciones, archivos y código; comentarios, documentación e interfaz en español (ADR 0006) |
 | Entorno | Supabase en la nube, sin Docker; pruebas de base de datos con `psql` (ADR 0007) |
-| Interfaz | `docs/UI_GUIDELINES.md` aprobada: preset Aura, azul, Inter, solo modo claro; `frontend-design` subordinada a la guía |
+| Interfaz | `docs/UI_GUIDELINES.md` aprobada: preset Aura con paleta verde, tipografía Inter y modo claro/oscuro persistente; `frontend-design` subordinada a la guía |
 
 ## Pendiente
 - Política de copias de seguridad y proyecto de producción.
