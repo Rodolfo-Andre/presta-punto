@@ -94,16 +94,32 @@ export async function gotoReports(page: Page): Promise<void> {
   await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 11');
 }
 
+/** Abre un `p-select` y espera a que el desplegable quede expandido. */
+export async function openSelect(page: Page, inputId: string): Promise<Locator> {
+  const select = page.locator(inputId);
+  await expect(select).toHaveAttribute('aria-expanded', 'false');
+
+  // El primer clic puede caer fuera si el mensaje de validación de otro campo
+  // aparece al perder el foco y desplaza el formulario; se reintenta.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await select.click();
+    if ((await select.getAttribute('aria-expanded')) === 'true') {
+      return select;
+    }
+    await page.waitForTimeout(100);
+  }
+
+  await expect(select).toHaveAttribute('aria-expanded', 'true');
+  return select;
+}
+
 /** Elige una opción de un `p-select` por el id del control. */
 export async function pickOption(
   page: Page,
   inputId: string,
   name: string | RegExp,
 ): Promise<void> {
-  const select = page.locator(inputId);
-  // Espera a que el desplegable anterior termine de cerrarse antes de abrir otro.
-  await expect(select).toHaveAttribute('aria-expanded', 'false');
-  await select.click();
+  const select = await openSelect(page, inputId);
   const option = page.getByRole('option', { name });
   await option.click();
   await expect(select).toHaveAttribute('aria-expanded', 'false');

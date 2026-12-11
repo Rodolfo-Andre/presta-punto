@@ -42,6 +42,11 @@ Formato basado en Keep a Changelog.
 - Script `supabase/seed/cleanup_keep_system_catalogs.sql`: limpia pagos, préstamos, personas y catálogos propios del proyecto de desarrollo, conserva las cuentas y los catálogos del sistema y revierte si queda algún dato de negocio.
 - Icono del sitio acorde a la marca: `web/public/favicon.svg` (cuadrado verde con la P), `favicon.ico` de 16, 32 y 48 px, `apple-touch-icon.png` y los iconos del manifiesto; `site.webmanifest` y `robots.txt`.
 - Metadatos de la aplicación en `web/src/index.html`: descripción, `noindex, nofollow`, `theme-color` para claro y oscuro y los enlaces a los iconos y al manifiesto.
+- Spec 008 (`loan-terms`) implementada: migraciones 020 y 021 con el catálogo de sistema `interest_type` (`percentage`, `fixed_amount`), `loans.interest_type_id` y `fixed_interest_amount`, vencimiento opcional, `interest_amount` derivado del tipo (RN-25), RN-21 sin vencimiento y `single_payment` desactivado (RN-23 v2).
+- `supabase/seed/reset_test_loans.sql`: elimina los préstamos y pagos de prueba del proyecto de desarrollo y conserva personas y catálogos; ejecutado antes de la 020 (2 préstamos y 3 pagos).
+- Frontend de préstamos adaptado: desplegable de tipo de interés con campos alternos, fecha límite opcional, detalle con «10 %» o «S/ 60.00 fijo», valores nulos como `—` y orden con nulos al final.
+- pgTAP ampliado: préstamos 71/71 (CP-110 a CP-119), reportes 55/55 (CP-120), catálogos 47/47 (tipo de interés y uso) y suites existentes en verde; 319 pruebas unitarias, lint y `ng build` de producción correctos.
+- e2e de préstamos ampliado con CP-37 (alternancia de tipo y modalidad única) y CP-38 (monto fijo sin vencimiento con la petición interceptada). Spec 008 cerrada el 2026-12-11 con la suite completa en verde (35/35) sobre `qa_seed.sql` restaurado.
 
 ### Cambiado
 - Nombres de tablas, columnas, funciones, archivos y código a inglés (ADR 0006); `docs/DATA_MODEL.md` reescrito.

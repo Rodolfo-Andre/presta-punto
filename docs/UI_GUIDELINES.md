@@ -176,6 +176,12 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 - Se usa siempre "Anular"; "Eliminar" no existe para pagos ni préstamos. Para personas se usa "Dar de baja".
 - Si la regla de negocio impide la acción (por ejemplo, pagos vigentes), se muestra deshabilitada con una explicación breve; no se ofrece un enlace a pantallas que aún no existen.
 
+### Préstamos
+
+- El tipo de interés es un desplegable obligatorio («Porcentaje» o «Monto fijo»). Con «Porcentaje» se muestra la tasa (%) y con «Monto fijo» el importe en la moneda del préstamo; solo se envía el valor del tipo elegido.
+- La fecha límite es opcional; sin ella el préstamo no vence por calendario y el listado y los reportes muestran `—`.
+- Con pagos vigentes, monto, tipo y valor del interés, moneda y fecha de desembolso quedan bloqueados con una explicación (RN-13).
+
 ### Detalle de préstamo
 
 - Resumen superior con: monto, interés, total a pagar, pagado y **saldo pendiente** (el saldo se destaca).
@@ -204,7 +210,7 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 ### Reportes
 
 - Mismos filtros y selector de moneda que el dashboard.
-- Tabla paginada con persona, monto, interés, total a pagar, pagado, saldo, estado, desembolso y vencimiento; saldo destacado y montos a la derecha con cifras tabulares.
+- Tabla paginada con persona, monto, interés, total a pagar, pagado, saldo, estado, desembolso y fecha límite; saldo destacado y montos a la derecha con cifras tabulares.
 - Sin exportación en el MVP.
 - En móvil, columnas reducidas a persona, saldo y estado, con scroll horizontal controlado.
 - Esqueleto, vacío, error y «Reintentar».

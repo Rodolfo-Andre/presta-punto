@@ -136,7 +136,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
       'Saldo',
       'Estado',
       'Desembolso',
-      'Vencimiento',
+      'Fecha límite',
     ]) {
       await expect(head).toContainText(column);
     }

@@ -119,7 +119,7 @@ import { ReportsError } from '../services/reports.service';
                   <th scope="col" class="text-right">Saldo</th>
                   <th scope="col" class="text-left">Estado</th>
                   <th scope="col" class="text-left hidden lg:table-cell">Desembolso</th>
-                  <th scope="col" class="text-left hidden xl:table-cell">Vencimiento</th>
+                  <th scope="col" class="text-left hidden xl:table-cell">Fecha límite</th>
                 </tr>
               </ng-template>
 

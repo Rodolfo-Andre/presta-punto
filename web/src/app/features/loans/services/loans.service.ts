@@ -21,7 +21,12 @@ const LOAN_COLUMNS = [
   'person_id',
   'person_full_name',
   'amount',
+  'interest_type_id',
+  'interest_type_catalog_type',
+  'interest_type_code',
+  'interest_type_name',
   'interest_rate',
+  'fixed_interest_amount',
   'interest_amount',
   'total_due',
   'paid_amount',
@@ -94,7 +99,9 @@ export function normalizeLoanUpdate(input: LoanInput): Omit<LoanInput, 'person_i
   return {
     amount: input.amount,
     currency_id: input.currency_id,
+    interest_type_id: input.interest_type_id,
     interest_rate: input.interest_rate,
+    fixed_interest_amount: input.fixed_interest_amount,
     disbursement_date: input.disbursement_date,
     due_date: input.due_date,
     payment_modality_id: input.payment_modality_id,
@@ -105,6 +112,8 @@ export function normalizeLoanUpdate(input: LoanInput): Omit<LoanInput, 'person_i
 const LOAN_CHECK_RULES: readonly ErrorMessageRule[] = [
   ['loans_amount_check', 'El monto debe ser mayor que 0.'],
   ['loans_interest_rate_check', 'La tasa debe estar entre 0 y 100.'],
+  ['loans_fixed_interest_amount_check', 'El interés fijo debe ser mayor que 0.'],
+  ['loans_interest_values_check', 'Indica exactamente un valor de interés: tasa o monto fijo.'],
   ['loans_due_date_check', 'La fecha límite no puede ser anterior a la fecha de desembolso.'],
   ['loans_void_check', 'El estado de anulación del préstamo no es válido.'],
 ];
@@ -119,14 +128,19 @@ const LOAN_BUSINESS_RULES: readonly ErrorMessageRule[] = [
     'La moneda o la modalidad seleccionada ya no está disponible. Recarga e inténtalo de nuevo.',
   ],
   [
+    'tipo de interés',
+    'El tipo de interés seleccionado ya no está disponible. Recarga e inténtalo de nuevo.',
+  ],
+  [
     'RN-13',
-    'Con pagos vigentes no se pueden modificar monto, tasa, moneda ni fecha de desembolso.',
+    'Con pagos vigentes no se pueden modificar monto, interés, moneda ni fecha de desembolso.',
   ],
   ['motivo de anulación', 'El motivo de anulación es obligatorio.'],
   ['RN-14', 'No se puede anular: el préstamo tiene pagos vigentes.'],
   ['RN-19', 'La fecha de desembolso no puede ser futura.'],
   ['RN-20', 'La persona de un préstamo no se puede cambiar.'],
   ['RN-21', 'La fecha límite no puede ser anterior a la fecha de un pago vigente.'],
+  ['RN-25', 'El valor del interés no corresponde al tipo elegido.'],
   ['dada de baja', 'La persona está dada de baja y no puede recibir préstamos.'],
   ['anulado', 'El préstamo está anulado y no se puede modificar.'],
   ['no encontrado', 'El préstamo no existe o no tienes permiso para verlo.'],
@@ -200,7 +214,7 @@ export class LoansService {
     const { from, to } = loanRange(filters.page, filters.pageSize);
 
     const { data, error, count } = await query
-      .order(sortField, { ascending: filters.sortOrder === 'asc' })
+      .order(sortField, { ascending: filters.sortOrder === 'asc', nullsFirst: false })
       .order('id', { ascending: true })
       .range(from, to);
 
@@ -294,7 +308,13 @@ export class LoansService {
     return this.listCatalogs('payment_modality');
   }
 
-  private async listCatalogs(type: 'currency' | 'payment_modality'): Promise<CatalogOption[]> {
+  async listInterestTypes(): Promise<CatalogOption[]> {
+    return this.listCatalogs('interest_type');
+  }
+
+  private async listCatalogs(
+    type: 'currency' | 'payment_modality' | 'interest_type',
+  ): Promise<CatalogOption[]> {
     const { data, error } = await this.supabase.client
       .from('catalogs')
       .select('id, code, name')
@@ -306,7 +326,9 @@ export class LoansService {
       throw new LoansError(
         type === 'currency'
           ? 'No se pudo cargar la moneda.'
-          : 'No se pudieron cargar las modalidades de pago.',
+          : type === 'interest_type'
+            ? 'No se pudieron cargar los tipos de interés.'
+            : 'No se pudieron cargar las modalidades de pago.',
       );
     }
 

@@ -17,6 +17,10 @@ export const MAX_LOAN_AMOUNT = 999_999_999_999.99;
 export const MAX_INTEREST_RATE = 100;
 export const MAX_DECIMALS = 2;
 
+/** Códigos del catálogo de sistema `interest_type` (RN-25). */
+export const INTEREST_TYPE_PERCENTAGE = 'percentage';
+export const INTEREST_TYPE_FIXED_AMOUNT = 'fixed_amount';
+
 /** Monto mayor que 0, hasta 2 decimales y dentro de `numeric(14,2)`. */
 export const amountValidator: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
   const value = numberValue(control);
@@ -52,6 +56,26 @@ export const interestRateValidator: ValidatorFn = (
   return null;
 };
 
+/** Interés fijo en la moneda del préstamo: mayor que 0 y dentro de `numeric(14,2)`. */
+export const fixedInterestValidator: ValidatorFn = (
+  control: AbstractControl,
+): ValidationErrors | null => {
+  const value = numberValue(control);
+  if (value === null) {
+    return null;
+  }
+  if (value <= 0) {
+    return { fixedInterestPositive: true };
+  }
+  if (value > MAX_LOAN_AMOUNT) {
+    return { fixedInterestMax: true };
+  }
+  if (!hasMaxTwoDecimals(value)) {
+    return { fixedInterestDecimals: true };
+  }
+  return null;
+};
+
 export interface LoanDatesOptions {
   today: Date;
   latestPaymentDate: Date | null;
@@ -63,6 +87,7 @@ export interface LoanDatesOptions {
  * `latestPaymentDate` es la fecha del último pago vigente del préstamo editado.
  * RN-21 solo se aplica cuando la fecha límite cambia: un préstamo cuyo pago
  * quedó posterior al vencimiento sigue siendo válido.
+ * Sin fecha límite (RN-12 v2) la regla no aplica.
  */
 export function loanDatesValidator(options: LoanDatesOptions): ValidatorFn {
   const today = startOfDay(options.today);
@@ -94,24 +119,32 @@ export interface LoanFormRawValue {
   person_id: string | null;
   amount: number | null;
   currency_id: string | null;
+  interest_type_id: string | null;
   interest_rate: number | null;
+  fixed_interest_amount: number | null;
   disbursement_date: Date | null;
   due_date: Date | null;
   payment_modality_id: string | null;
   description: string;
 }
 
-/** Convierte el formulario al contrato de la base de datos. */
-export function toLoanInput(value: LoanFormRawValue): LoanInput {
+/**
+ * Convierte el formulario al contrato de la base de datos. Solo envía el valor
+ * del interés que corresponde al tipo elegido: el otro queda nulo (RN-25).
+ * La fecha de vencimiento es opcional (RN-12 v2).
+ */
+export function toLoanInput(value: LoanFormRawValue, isFixed: boolean): LoanInput {
   const description = value.description.trim();
 
   return {
     person_id: value.person_id ?? '',
     amount: value.amount ?? 0,
     currency_id: value.currency_id ?? '',
-    interest_rate: value.interest_rate ?? 0,
+    interest_type_id: value.interest_type_id ?? '',
+    interest_rate: isFixed ? null : (value.interest_rate ?? null),
+    fixed_interest_amount: isFixed ? (value.fixed_interest_amount ?? null) : null,
     disbursement_date: toDateOnly(value.disbursement_date) ?? '',
-    due_date: toDateOnly(value.due_date) ?? '',
+    due_date: toDateOnly(value.due_date),
     payment_modality_id: value.payment_modality_id ?? '',
     description: description.length > 0 ? description : null,
   };

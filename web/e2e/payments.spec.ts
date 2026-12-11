@@ -174,12 +174,17 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     const form = paymentDialog(page);
     await expect(form).toBeVisible();
     await expect(form).not.toContainText('El monto es obligatorio.');
+    // El diálogo enfoca automáticamente el monto al terminar de abrirse; se
+    // espera ese enfoque para que no robe el foco durante la navegación.
+    await expect(page.locator('#payment_amount')).toBeFocused();
 
-    await page.locator('#payment_amount').focus();
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('payment_date');
-    // El selector de fecha añade un botón de calendario antes de las notas.
-    for (let step = 0; step < 3; step++) {
+
+    // Se vuelve a enfocar la fecha para no depender del orden interno del
+    // calendario (entrada, botón y posibles elementos del panel).
+    await page.locator('#payment_date').focus();
+    for (let step = 0; step < 4; step++) {
       if ((await page.evaluate(() => document.activeElement?.id)) === 'payment_notes') {
         break;
       }

@@ -7,7 +7,7 @@ Cómo se ejecutan y evidencian los casos CP de las specs 003 a 006 con Playwrigh
 | Capa | Herramienta | Para | Estado |
 |---|---|---|---|
 | Agéntica | Playwright MCP `0.0.85` | Ejecutar los CP, explorar y adjuntar evidencias | Hecha para CP-31 a CP-36 (2026-12-02) y CP-63 a CP-66/CP-68 (2026-12-04) |
-| Regresión | Playwright Test | Repetir los flujos con aserciones y reporte | Hecha (CP-31 a CP-36, CP-63 a CP-68, CP-71 a CP-85 y CP-86 a CP-100) |
+| Regresión | Playwright Test | Repetir los flujos con aserciones y reporte | Hecha (CP-31 a CP-38, CP-63 a CP-68, CP-71 a CP-85 y CP-86 a CP-100) |
 
 No sustituye a pgTAP ni a las pruebas unitarias: las complementa en la capa de interfaz.
 
@@ -51,7 +51,7 @@ El dataset se crea con `supabase/seed/qa_seed.sql`, **no** es una migración:
 | Aspecto | Detalle |
 |---|---|
 | Ejecución | SQL Editor del proyecto de desarrollo, como `postgres` |
-| Efecto | Borra y recrea pagos, préstamos y personas del único usuario |
+| Efecto | Borra y recrea pagos, préstamos, personas y catálogos propios del único usuario |
 | Prohibido | Producción |
 | Fechas | Relativas a `public.today()`; no caducan |
 
@@ -105,7 +105,9 @@ Cada ejecución termina con captura, mensajes de consola y peticiones de red rev
 | CP-33 | Dataset cargado | Forzar vacío con filtros; interceptar la petición de la vista para ver el esqueleto; abortarla para ver el error; restaurar y «Reintentar» | Esqueleto, vacío con acción y error con «Reintentar» |
 | CP-34 | Dataset cargado | Leer importes, fechas, tasas, vacíos y saldo; calcular el valor esperado con `Intl` en la página | Formato `es-PE`, moneda visible, saldo destacado y «—» en vacíos |
 | CP-35 | Dataset cargado | Recorrer con Tab; Enter en una fila; Esc en diálogos; redimensionar a 375×812 | Foco visible, orden lógico, sin desbordamiento de página y tabla con scroll interno |
-| CP-36 | Sesión iniciada | Abrir alta; enviar vacío; monto 0, tasa 101, vencimiento anterior; persona sin elegir | Mensajes por campo y ninguna petición a `/rest/v1/loans` |
+| CP-36 | Sesión iniciada | Abrir alta; enviar vacío; monto 0, tasa 101, vencimiento anterior al desembolso; persona sin elegir | Mensajes por campo, sin exigir vencimiento y ninguna petición a `/rest/v1/loans` |
+| CP-37 | Sesión iniciada | Alternar tipo «Porcentaje»/«Monto fijo»; abrir modalidades | Se muestra solo el campo del tipo elegido y la única modalidad es «Pago libre» |
+| CP-38 | Sesión iniciada | Alta con monto fijo 60, monto 1000, sin fecha límite; interceptar el `POST` | Se envía `fixed_interest_amount: 60`, `interest_rate: null` y `due_date: null` |
 
 ### Detalles que no son obvios
 
@@ -127,7 +129,7 @@ Cada ejecución termina con captura, mensajes de consola y peticiones de red rev
 | CP-67 | Dataset cargado | Retrasar y abortar `v_loan_movements` | Esqueleto, error con «Reintentar» y recuperación |
 | CP-68 | Préstamo activo con saldo | Tab por monto, fecha y notas; Escape; viewport 375×812 | Orden lógico, calendario sin abrirse solo, diálogo que cierra con Escape y sin desbordamiento |
 
-Los CP-44 a CP-61, CP-69 y CP-70 son pgTAP en `supabase/tests/payments.sql`; CP-62 es el guion de dos sesiones de `supabase/README.md`. Resultado del 2026-12-04 contra el proyecto de desarrollo: `people.sql` 34/34, `loans.sql` 61/61, `payments.sql` 55/55 y CP-62 en ambos órdenes (un pago confirmado y el otro rechazado con RN-07).
+Los CP-44 a CP-61, CP-69 y CP-70 son pgTAP en `supabase/tests/payments.sql`; CP-62 es el guion de dos sesiones de `supabase/README.md`; CP-110 a CP-119 y CP-120 son pgTAP de los términos del préstamo en `loans.sql` y `reports.sql`. Resultado del 2026-12-10 contra el proyecto de desarrollo: `people.sql` 34/34, `loans.sql` 71/71, `payments.sql` 55/55, `reports.sql` 55/55 y `catalogs.sql` 47/47; CP-62 en ambos órdenes (un pago confirmado y el otro rechazado con RN-07).
 
 ### Módulos limpios (sin datos)
 
@@ -154,7 +156,7 @@ Está automatizado en `loans.component.spec.ts`: con 0 préstamos se llama una s
 | Paralelismo | `workers: 1` para no interferir con el dataset compartido |
 | Artefactos | `.playwright-artifacts/` y `.playwright-report/`, ignorados en git |
 
-Cobertura actual: CP-31 a CP-36 en `e2e/loans.spec.ts`; CP-63 a CP-68 en `e2e/payments.spec.ts`; CP-71 a CP-79, CP-81 a CP-83 y CP-85 en `e2e/reports.spec.ts`; CP-86 a CP-89, CP-91, CP-95, CP-96, CP-99 y CP-100 en `e2e/catalogs.spec.ts`. CP-33 intercepta la red con `page.route`; CP-35 comprueba foco, teclado y 375×812; CP-36 verifica que la validación no envía `POST /rest/v1/loans`. CP-63 hace lo mismo con `register_payment` y `payments`; CP-64 registra un pago de 60.00 y CP-65 lo anula para devolver el dataset a su estado inicial; CP-67 intercepta `v_loan_movements` para ver el esqueleto y el error.
+Cobertura actual: CP-31 a CP-38 en `e2e/loans.spec.ts`; CP-63 a CP-68 en `e2e/payments.spec.ts`; CP-71 a CP-79, CP-81 a CP-83 y CP-85 en `e2e/reports.spec.ts`; CP-86 a CP-89, CP-91, CP-95, CP-96, CP-99 y CP-100 en `e2e/catalogs.spec.ts`. CP-33 intercepta la red con `page.route`; CP-35 comprueba foco, teclado y 375×812; CP-36 verifica que la validación no envía `POST /rest/v1/loans`; CP-37 alterna el tipo de interés y CP-38 intercepta el alta con monto fijo y sin vencimiento. CP-63 hace lo mismo con `register_payment` y `payments`; CP-64 registra un pago de 60.00 y CP-65 lo anula para devolver el dataset a su estado inicial; CP-67 intercepta `v_loan_movements` para ver el esqueleto y el error.
 
 Reglas: no escribe datos, no usa `data-testid`, espera por estado visible y no por tiempos fijos (salvo la estabilización del calendario) y falla con captura, video y traza.
 

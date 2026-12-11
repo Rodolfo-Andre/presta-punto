@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { gotoLoans, pickOption, toast } from './support';
+import { gotoLoans, openSelect, pickOption, toast } from './support';
 
 const CATALOGS_LIST = '**/rest/v1/catalogs**';
 const CATALOG_USAGE = '**/rest/v1/rpc/get_catalog_usage**';
@@ -83,21 +83,15 @@ test.describe('Catálogos (CP-86 a CP-100)', () => {
     }
 
     await searchCatalogs(page, 'PEN');
-    await expect(
-      page.getByRole('button', { name: 'Acciones de Sol peruano' }),
-    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Acciones de Sol peruano' })).toHaveCount(0);
     await expect(catalogRowByCode(page, 'PEN').locator('.pi-lock')).toBeVisible();
   });
 
   test('CP-87 y CP-88 crean y editan catálogos propios de cada tipo', async ({ page }) => {
     await gotoCatalogs(page);
 
-    const currencyForm = await createCatalog(
-      page,
-      'Moneda',
-      currencyCode,
-      currencyName,
-      async () => page.locator('#catalog_symbol').fill('Q$'),
+    const currencyForm = await createCatalog(page, 'Moneda', currencyCode, currencyName, async () =>
+      page.locator('#catalog_symbol').fill('Q$'),
     );
     await expect(currencyForm).toBeHidden();
     await expect(toast(page, 'Catálogo creado').last()).toBeVisible();
@@ -170,12 +164,8 @@ test.describe('Catálogos (CP-86 a CP-100)', () => {
   test('CP-91 valida el código y rechaza duplicados del sistema', async ({ page }) => {
     await gotoCatalogs(page);
 
-    const invalid = await createCatalog(
-      page,
-      'Moneda',
-      'us',
-      'Minúsculas',
-      async () => page.locator('#catalog_symbol').fill('$'),
+    const invalid = await createCatalog(page, 'Moneda', 'us', 'Minúsculas', async () =>
+      page.locator('#catalog_symbol').fill('$'),
     );
     await expect(invalid).toContainText('La moneda debe tener un código ISO 4217 de 3 letras.');
     await expect(invalid).toBeVisible();
@@ -222,9 +212,7 @@ test.describe('Catálogos (CP-86 a CP-100)', () => {
 
     await page.route(CATALOGS_LIST, (route) => route.abort('failed'));
     await page.reload();
-    await expect(
-      page.getByText('No se pudieron cargar los catálogos.'),
-    ).toBeVisible();
+    await expect(page.getByText('No se pudieron cargar los catálogos.')).toBeVisible();
     await page.unroute(CATALOGS_LIST);
     await page.getByRole('button', { name: 'Reintentar' }).click();
     await searchCatalogs(page, 'PEN');
@@ -299,7 +287,7 @@ test.describe('Catálogos (CP-86 a CP-100)', () => {
     await expect(currency).toContainText('PEN');
     await expect(currency).toContainText('Sol peruano');
 
-    await page.locator('#currency_id').click();
+    await openSelect(page, '#currency_id');
     const options = page.getByRole('option');
     await expect(options.filter({ hasText: currencyCode })).toHaveCount(1);
     await expect(options.filter({ hasText: currencyName })).toHaveCount(1);

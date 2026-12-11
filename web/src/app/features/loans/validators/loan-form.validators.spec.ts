@@ -3,6 +3,7 @@ import {
   MAX_INTEREST_RATE,
   MAX_LOAN_AMOUNT,
   amountValidator,
+  fixedInterestValidator,
   interestRateValidator,
   loanDatesValidator,
   requiredDate,
@@ -98,6 +99,28 @@ describe('interestRateValidator', () => {
   });
 });
 
+describe('fixedInterestValidator', () => {
+  it('rechaza un interés fijo menor o igual que 0', () => {
+    expect(fixedInterestValidator(new FormControl<number | null>(0))).toEqual({
+      fixedInterestPositive: true,
+    });
+  });
+
+  it('rechaza más de 2 decimales y valores fuera de numeric(14,2)', () => {
+    expect(fixedInterestValidator(new FormControl<number | null>(60.123))).toEqual({
+      fixedInterestDecimals: true,
+    });
+    expect(fixedInterestValidator(new FormControl<number | null>(MAX_LOAN_AMOUNT + 0.01))).toEqual({
+      fixedInterestMax: true,
+    });
+  });
+
+  it('acepta un interés fijo válido y no valida el vacío', () => {
+    expect(fixedInterestValidator(new FormControl<number | null>(60))).toBeNull();
+    expect(fixedInterestValidator(new FormControl<number | null>(null))).toBeNull();
+  });
+});
+
 describe('requiredDate', () => {
   it('rechaza una fecha vacía o inválida', () => {
     expect(requiredDate(new FormControl<Date | null>(null))).toEqual({ required: true });
@@ -183,22 +206,29 @@ describe('loanDatesValidator', () => {
 
 describe('toLoanInput', () => {
   it('convierte las fechas a YYYY-MM-DD y normaliza la descripción', () => {
-    const input = toLoanInput({
-      person_id: 'persona-1',
-      amount: 1000,
-      currency_id: 'pen',
-      interest_rate: 10,
-      disbursement_date: new Date(2026, 10, 26),
-      due_date: new Date(2026, 11, 26),
-      payment_modality_id: 'libre',
-      description: '  Préstamo personal  ',
-    });
+    const input = toLoanInput(
+      {
+        person_id: 'persona-1',
+        amount: 1000,
+        currency_id: 'pen',
+        interest_type_id: 'percentage',
+        interest_rate: 10,
+        fixed_interest_amount: null,
+        disbursement_date: new Date(2026, 10, 26),
+        due_date: new Date(2026, 11, 26),
+        payment_modality_id: 'libre',
+        description: '  Préstamo personal  ',
+      },
+      false,
+    );
 
     expect(input).toEqual({
       person_id: 'persona-1',
       amount: 1000,
       currency_id: 'pen',
+      interest_type_id: 'percentage',
       interest_rate: 10,
+      fixed_interest_amount: null,
       disbursement_date: '2026-11-26',
       due_date: '2026-12-26',
       payment_modality_id: 'libre',
@@ -206,17 +236,44 @@ describe('toLoanInput', () => {
     });
   });
 
+  it('envía solo el valor del interés que corresponde al tipo (RN-25)', () => {
+    const input = toLoanInput(
+      {
+        person_id: 'persona-1',
+        amount: 1000,
+        currency_id: 'pen',
+        interest_type_id: 'fixed_amount',
+        interest_rate: 10,
+        fixed_interest_amount: 60,
+        disbursement_date: new Date(2026, 10, 26),
+        due_date: null,
+        payment_modality_id: 'libre',
+        description: '',
+      },
+      true,
+    );
+
+    expect(input.interest_rate).toBeNull();
+    expect(input.fixed_interest_amount).toBe(60);
+    expect(input.due_date).toBeNull();
+  });
+
   it('convierte una descripción vacía en null', () => {
-    const input = toLoanInput({
-      person_id: 'persona-1',
-      amount: 1000,
-      currency_id: 'pen',
-      interest_rate: 10,
-      disbursement_date: new Date(2026, 10, 26),
-      due_date: new Date(2026, 11, 26),
-      payment_modality_id: 'libre',
-      description: '   ',
-    });
+    const input = toLoanInput(
+      {
+        person_id: 'persona-1',
+        amount: 1000,
+        currency_id: 'pen',
+        interest_type_id: 'percentage',
+        interest_rate: 10,
+        fixed_interest_amount: null,
+        disbursement_date: new Date(2026, 10, 26),
+        due_date: new Date(2026, 11, 26),
+        payment_modality_id: 'libre',
+        description: '   ',
+      },
+      false,
+    );
 
     expect(input.description).toBeNull();
   });

@@ -18,7 +18,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(53);
+select plan(55);
 
 -- ==============================================================================
 -- Preparación: usuarios sintéticos y catálogos
@@ -719,6 +719,48 @@ select is(
   (select total_lent::text from public.get_report_summary('PEN')),
   '100.00',
   'CP-84: el resumen del usuario 2 solo suma sus datos'
+);
+
+-- CP-120: un préstamo sin vencimiento aparece en el reporte y sigue vigente.
+-- El alta se hace como `postgres` porque la tabla temporal no es accesible para
+-- `authenticated`; `auth.uid()` sigue tomando las claims del usuario 2.
+reset role;
+
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, due_date, payment_modality_id
+  )
+  values (
+    (select id from reports_test_people where key = 'otra'),
+    200, (select pen from reports_test_ids), 10,
+    public.today(), null,
+    (select free_payment from reports_test_ids)
+  )
+  returning id
+)
+insert into reports_test_loans select 'sin_vencimiento', id from ins;
+
+select set_config(
+  'test.reports_sin_vencimiento',
+  (select id::text from reports_test_loans where key = 'sin_vencimiento'),
+  true
+);
+
+set local role authenticated;
+
+select is(
+  (select due_date from public.v_report_loans
+   where id = current_setting('test.reports_sin_vencimiento')::uuid),
+  null::date,
+  'CP-120: el reporte admite préstamos sin vencimiento'
+);
+
+select is(
+  (select financial_status from public.v_report_loans
+   where id = current_setting('test.reports_sin_vencimiento')::uuid),
+  'current',
+  'CP-120: sin vencimiento el préstamo sigue vigente (RN-26)'
 );
 
 reset role;

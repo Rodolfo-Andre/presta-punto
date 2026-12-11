@@ -20,7 +20,9 @@ const LOAN_INPUT: LoanInput = {
   person_id: 'persona-1',
   amount: 1000,
   currency_id: 'pen',
+  interest_type_id: 'percentage',
   interest_rate: 10,
+  fixed_interest_amount: null,
   disbursement_date: '2026-11-10',
   due_date: '2026-12-10',
   payment_modality_id: 'libre',
@@ -116,7 +118,9 @@ describe('translateLoansError', () => {
       translateLoansError(
         postgrestError('P0001', 'No se pueden modificar monto, tasa o moneda (RN-13)'),
       ),
-    ).toBe('Con pagos vigentes no se pueden modificar monto, tasa, moneda ni fecha de desembolso.');
+    ).toBe(
+      'Con pagos vigentes no se pueden modificar monto, interés, moneda ni fecha de desembolso.',
+    );
   });
 
   it('traduce el motivo de anulación vacío antes que RN-14', () => {
@@ -284,7 +288,9 @@ describe('LoansService', () => {
     expect(update).toHaveBeenCalledWith({
       amount: LOAN_INPUT.amount,
       currency_id: LOAN_INPUT.currency_id,
+      interest_type_id: LOAN_INPUT.interest_type_id,
       interest_rate: LOAN_INPUT.interest_rate,
+      fixed_interest_amount: LOAN_INPUT.fixed_interest_amount,
       disbursement_date: LOAN_INPUT.disbursement_date,
       due_date: LOAN_INPUT.due_date,
       payment_modality_id: LOAN_INPUT.payment_modality_id,
@@ -333,7 +339,10 @@ describe('LoansService', () => {
     expect(or).toHaveBeenCalledWith(
       'person_full_name.ilike.%Ana Pérez%,document_number.ilike.%Ana Pérez%',
     );
-    expect(orderField).toHaveBeenCalledWith('balance', { ascending: true });
+    expect(orderField).toHaveBeenCalledWith('balance', {
+      ascending: true,
+      nullsFirst: false,
+    });
     expect(orderTie).toHaveBeenCalledWith('id', { ascending: true });
     expect(range).toHaveBeenCalledWith(10, 19);
     expect(page).toEqual({ rows: [], total: 0 });
@@ -362,7 +371,10 @@ describe('LoansService', () => {
       sortOrder: 'desc',
     });
 
-    expect(orderField).toHaveBeenCalledWith('disbursement_date', { ascending: false });
+    expect(orderField).toHaveBeenCalledWith('disbursement_date', {
+      ascending: false,
+      nullsFirst: false,
+    });
     expect(orderTie).toHaveBeenCalledWith('id', { ascending: true });
   });
 });

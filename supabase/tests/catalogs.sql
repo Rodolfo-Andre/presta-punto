@@ -15,7 +15,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(43);
+select plan(47);
 
 -- ==============================================================================
 -- Preparación: usuarios, catálogos del sistema e identificadores
@@ -61,14 +61,39 @@ select set_config(
 -- ==============================================================================
 select is(
   (select count(*) from public.catalogs where owner_id is null),
-  4::bigint,
-  'CP-86: existen los cuatro catálogos del sistema'
+  6::bigint,
+  'CP-86: existen los seis catálogos del sistema'
 );
 
 select is(
   (select count(*) from public.catalog_types),
-  3::bigint,
-  'CP-86: catalog_types contiene los tres tipos iniciales'
+  4::bigint,
+  'CP-86: catalog_types contiene los cuatro tipos'
+);
+
+select is(
+  (
+    select count(*)
+    from public.catalogs
+    where type = 'interest_type'
+      and owner_id is null
+      and is_system
+      and is_active
+  ),
+  2::bigint,
+  'CP-86: el tipo de interés tiene porcentaje y monto fijo activos'
+);
+
+select is(
+  (select is_active from public.catalogs where type = 'payment_modality' and code = 'single_payment' and owner_id is null),
+  false,
+  'CP-86: la modalidad Pago único queda desactivada (RN-23)'
+);
+
+select is(
+  (select is_active from public.catalogs where type = 'payment_modality' and code = 'free_payment' and owner_id is null),
+  true,
+  'CP-86: la modalidad Pago libre sigue activa'
 );
 
 select is(
@@ -431,6 +456,18 @@ select is(
   (select loans_count from public.get_catalog_usage((select id from catalogs_test where key = 'usd'))),
   1::bigint,
   'CP-96: get_catalog_usage cuenta el préstamo que usa la moneda'
+);
+
+select is(
+  (
+    select loans_count
+    from public.get_catalog_usage((
+      select id from public.catalogs
+      where type = 'interest_type' and code = 'percentage' and owner_id is null
+    ))
+  ),
+  1::bigint,
+  'CP-96: get_catalog_usage cuenta el préstamo por su tipo de interés (RN-24)'
 );
 
 select throws_ok(

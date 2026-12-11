@@ -58,6 +58,22 @@ export function formatRate(value: number): string {
 }
 
 /**
+ * Presenta la tasa según el tipo de interés: porcentaje o monto fijo en la
+ * moneda del préstamo (RN-01, RN-25).
+ */
+export function formatInterestTerms(
+  rate: number | null,
+  fixedAmount: number | null,
+  currencyCode: string | null = 'PEN',
+): string {
+  if (fixedAmount !== null) {
+    return `${formatCurrency(fixedAmount, currencyCode)} fijo`;
+  }
+
+  return rate !== null ? formatRate(rate) : '—';
+}
+
+/**
  * Convierte una fecha `YYYY-MM-DD` en una fecha local a medianoche.
  * Evita el desplazamiento de un día que produce `new Date('YYYY-MM-DD')` en UTC.
  */

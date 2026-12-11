@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openSelect } from './support';
 
 const MONTHS = [
   'enero',
@@ -43,9 +44,18 @@ function report(page: Page) {
 
 async function pickOption(page: Page, inputId: string, name: string | RegExp): Promise<void> {
   const select = page.locator(inputId);
-  // Espera a que el desplegable anterior termine de cerrarse antes de abrir otro.
   await expect(select).toHaveAttribute('aria-expanded', 'false');
-  await select.click();
+
+  // El primer clic puede caer fuera si el mensaje de validación de otro campo
+  // aparece al perder el foco y desplaza el formulario; se reintenta.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await select.click();
+    if ((await select.getAttribute('aria-expanded')) === 'true') {
+      break;
+    }
+    await page.waitForTimeout(100);
+  }
+  await expect(select).toHaveAttribute('aria-expanded', 'true');
   const option = page.getByRole('option', { name });
   await option.click();
   await expect(select).toHaveAttribute('aria-expanded', 'false');
@@ -99,7 +109,7 @@ async function rowTexts(page: Page): Promise<string[]> {
   );
 }
 
-test.describe('Préstamos (CP-31 a CP-36)', () => {
+test.describe('Préstamos (CP-31 a CP-38)', () => {
   test('CP-31 filtra por búsqueda, estado, persona y fechas', async ({ page }) => {
     await gotoLoans(page);
 
@@ -163,16 +173,22 @@ test.describe('Préstamos (CP-31 a CP-36)', () => {
     const last = requests[requests.length - 1];
     expect(last.get('offset')).toBe('10');
     expect(last.get('limit')).toBe('10');
-    expect(last.get('order')).toBe('disbursement_date.desc,id.asc');
+    expect(last.get('order')).toBe('disbursement_date.desc.nullslast,id.asc');
 
     for (const size of [20, 50]) {
-      await page.locator('#loans-pagesize').click();
-      await page.getByRole('option', { name: String(size), exact: true }).click();
+      await page.locator('.p-paginator-rpp-dropdown').first().click();
+      await page
+        .locator('.p-select-overlay:visible')
+        .getByRole('option', { name: String(size), exact: true })
+        .click();
       await expect(page.locator('table tbody tr')).toHaveCount(13);
     }
 
-    await page.locator('#loans-pagesize').click();
-    await page.getByRole('option', { name: '10', exact: true }).click();
+    await page.locator('.p-paginator-rpp-dropdown').first().click();
+    await page
+      .locator('.p-select-overlay:visible')
+      .getByRole('option', { name: '10', exact: true })
+      .click();
     await expect(page.locator('table tbody tr')).toHaveCount(10);
     await expect(report(page)).toContainText('Mostrando 1 a 10 de 13');
   });
@@ -286,7 +302,6 @@ test.describe('Préstamos (CP-31 a CP-36)', () => {
     await expect(dialog).toContainText('La tasa es obligatoria.');
     await expect(dialog).toContainText('Selecciona la modalidad de pago.');
     await expect(dialog).toContainText('La fecha de desembolso es obligatoria.');
-    await expect(dialog).toContainText('La fecha de vencimiento es obligatoria.');
     expect(posts).toHaveLength(0);
 
     await page.locator('#amount').fill('0');
@@ -301,12 +316,80 @@ test.describe('Préstamos (CP-31 a CP-36)', () => {
     await pickDate(page, '#disbursement_date', -1);
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(dialog).toContainText(
-      'La fecha de vencimiento no puede ser anterior a la fecha de desembolso.',
+      'La fecha límite no puede ser anterior a la fecha de desembolso.',
     );
     expect(posts).toHaveLength(0);
     await expect(dialog).toBeVisible();
 
     await page.getByRole('button', { name: 'Cancelar' }).click();
     await expect(dialog).toBeHidden();
+  });
+
+  test('CP-37 alterna el tipo de interés y solo ofrece Pago libre', async ({ page }) => {
+    await gotoLoans(page);
+    await page.getByRole('button', { name: 'Registrar préstamo' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    // Por defecto el tipo es porcentaje: se muestra la tasa y no el monto fijo.
+    await expect(page.locator('#interest_type_id')).toContainText('Porcentaje');
+    await expect(page.locator('#interest_rate')).toBeVisible();
+    await expect(page.locator('#fixed_interest_amount')).toHaveCount(0);
+
+    await pickOption(page, '#interest_type_id', 'Monto fijo');
+    await expect(page.locator('#fixed_interest_amount')).toBeVisible();
+    await expect(page.locator('#interest_rate')).toHaveCount(0);
+
+    // RN-23 v2: «Pago único» está desactivado y no aparece en el desplegable.
+    await openSelect(page, '#payment_modality_id');
+    const modalityOptions = page.locator('.p-select-overlay:visible').getByRole('option');
+    await expect(modalityOptions.filter({ hasText: 'Pago libre' })).toHaveCount(1);
+    await expect(modalityOptions.filter({ hasText: 'Pago único' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.p-select-overlay:visible')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  test('CP-38 registra un monto fijo sin vencimiento', async ({ page }) => {
+    let payload: Record<string, unknown> | null = null;
+
+    await page.route('**/rest/v1/loans**', async (route) => {
+      if (route.request().method() === 'POST') {
+        payload = route.request().postDataJSON() as Record<string, unknown>;
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: '[]',
+        });
+      } else {
+        await route.continue();
+      }
+    });
+
+    await gotoLoans(page);
+    await page.getByRole('button', { name: 'Registrar préstamo' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(page.locator('#currency_id')).toContainText('PEN');
+    await expect(page.locator('#interest_type_id')).toContainText('Porcentaje');
+
+    await pickOption(page, '#person_id', /Torres, QA Ana/);
+    await page.locator('#amount').fill('1000');
+    await pickOption(page, '#interest_type_id', 'Monto fijo');
+    await page.locator('#fixed_interest_amount').fill('60');
+    await pickDate(page, '#disbursement_date', 0);
+    await pickOption(page, '#payment_modality_id', 'Pago libre');
+
+    // La fecha límite es opcional (RN-12 v2): el formulario es válido sin ella.
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(dialog).toBeHidden();
+
+    expect(payload).not.toBeNull();
+    expect(payload?.['fixed_interest_amount']).toBe(60);
+    expect(payload?.['interest_rate']).toBeNull();
+    expect(payload?.['due_date']).toBeNull();
+    await page.unroute('**/rest/v1/loans**');
   });
 });

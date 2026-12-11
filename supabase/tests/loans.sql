@@ -19,7 +19,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(61);
+select plan(71);
 
 -- ==============================================================================
 -- Preparación: usuarios sintéticos y catálogos
@@ -238,7 +238,7 @@ with ins as (
     (select id from loans_test_people where key = 'beto'),
     500, (select pen from loans_test_ids), 0,
     public.today(), public.today() + 15,
-    (select single_payment from loans_test_ids), 'Tasa cero'
+    (select free_payment from loans_test_ids), 'Tasa cero'
   )
   returning id
 )
@@ -539,7 +539,7 @@ select throws_ok(
     (select id from loans_test where key = 'rules')
   ),
   'P0001',
-  'Con pagos vigentes no se pueden modificar monto, tasa, moneda ni fecha de desembolso (RN-13)',
+  'Con pagos vigentes no se pueden modificar monto, interés, moneda ni fecha de desembolso (RN-13)',
   'CP-14: no se puede editar el monto con un pago vigente'
 );
 
@@ -549,7 +549,7 @@ select throws_ok(
     (select id from loans_test where key = 'rules')
   ),
   'P0001',
-  'Con pagos vigentes no se pueden modificar monto, tasa, moneda ni fecha de desembolso (RN-13)',
+  'Con pagos vigentes no se pueden modificar monto, interés, moneda ni fecha de desembolso (RN-13)',
   'CP-15: no se puede editar la tasa con un pago vigente'
 );
 
@@ -560,7 +560,7 @@ select throws_ok(
     (select id from loans_test where key = 'rules')
   ),
   'P0001',
-  'Con pagos vigentes no se pueden modificar monto, tasa, moneda ni fecha de desembolso (RN-13)',
+  'Con pagos vigentes no se pueden modificar monto, interés, moneda ni fecha de desembolso (RN-13)',
   'CP-16: no se puede editar la moneda con un pago vigente'
 );
 
@@ -570,7 +570,7 @@ select throws_ok(
     (select id from loans_test where key = 'rules')
   ),
   'P0001',
-  'Con pagos vigentes no se pueden modificar monto, tasa, moneda ni fecha de desembolso (RN-13)',
+  'Con pagos vigentes no se pueden modificar monto, interés, moneda ni fecha de desembolso (RN-13)',
   'CP-17: no se puede editar la fecha de desembolso con un pago vigente'
 );
 
@@ -1028,6 +1028,152 @@ select is(
   (select count(*)::bigint from public.v_loans_overview),
   1::bigint,
   'CP-27: el usuario 2 solo ve su propio préstamo'
+);
+
+-- ==============================================================================
+-- CP-110 a CP-119: términos del préstamo (spec 008)
+-- ==============================================================================
+-- Las tablas temporales de la suite son del rol propietario; se vuelve a él
+-- para preparar los datos de estas pruebas.
+reset role;
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', (select u1 from loans_test_ids))::text,
+  true
+);
+
+-- CP-110 y CP-111: monto fijo sin vencimiento.
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_type_id,
+    interest_rate, fixed_interest_amount,
+    disbursement_date, due_date, payment_modality_id, description
+  )
+  values (
+    (select id from loans_test_people where key = 'gina'),
+    1000, (select pen from loans_test_ids),
+    (select id from public.catalogs where type = 'interest_type' and code = 'fixed_amount' and owner_id is null),
+    null, 60,
+    public.today() - 1, null,
+    (select free_payment from loans_test_ids), 'Interés fijo'
+  )
+  returning id
+)
+insert into loans_test select 'fixed', id from ins;
+
+select is(
+  (select interest_amount from public.loans where id = (select id from loans_test where key = 'fixed')),
+  60.00::numeric(14,2),
+  'CP-110: el interés con monto fijo es el valor ingresado'
+);
+
+select is(
+  (select total_due from public.v_loan_balances where id = (select id from loans_test where key = 'fixed')),
+  1060.00::numeric(14,2),
+  'CP-111: el total a pagar suma el monto fijo'
+);
+
+-- CP-112: sin tipo informado se deduce del valor.
+select is(
+  (select interest_type_code from public.v_loans_overview where id = (select id from loans_test where key = 'fixed')),
+  'fixed_amount',
+  'CP-112: el tipo de interés se deduce del monto fijo'
+);
+
+-- CP-113 y CP-114: tipo y valor incoherentes.
+select throws_ok(
+  format(
+    $sql$ insert into public.loans (
+            person_id, amount, currency_id, interest_type_id, interest_rate,
+            disbursement_date, payment_modality_id
+          )
+          values (
+            %L, 100, %L,
+            (select id from public.catalogs where type = 'interest_type' and code = 'percentage' and owner_id is null),
+            null, public.today(), %L
+          ) $sql$,
+    (select id from loans_test_people where key = 'ana'),
+    (select pen from loans_test_ids),
+    (select free_payment from loans_test_ids)
+  ),
+  'P0001',
+  'La tasa de interés es obligatoria para el tipo Porcentaje (RN-25)',
+  'CP-113: el tipo porcentaje exige tasa'
+);
+
+select throws_ok(
+  format(
+    $sql$ insert into public.loans (
+            person_id, amount, currency_id, interest_type_id, interest_rate,
+            fixed_interest_amount, disbursement_date, payment_modality_id
+          )
+          values (
+            %L, 100, %L,
+            (select id from public.catalogs where type = 'interest_type' and code = 'fixed_amount' and owner_id is null),
+            10, 60, public.today(), %L
+          ) $sql$,
+    (select id from loans_test_people where key = 'ana'),
+    (select pen from loans_test_ids),
+    (select free_payment from loans_test_ids)
+  ),
+  'P0001',
+  'Un préstamo con tipo Monto fijo no puede tener tasa porcentual (RN-25)',
+  'CP-114: el tipo monto fijo no admite tasa porcentual'
+);
+
+-- CP-115 y CP-116: sin vencimiento no es Vencido.
+select is(
+  (select due_date from public.loans where id = (select id from loans_test where key = 'fixed')),
+  null::date,
+  'CP-115: la fecha de vencimiento es opcional'
+);
+
+select is(
+  (select financial_status from public.v_loan_balances where id = (select id from loans_test where key = 'fixed')),
+  'current',
+  'CP-116: un préstamo sin vencimiento queda Vigente'
+);
+
+-- CP-117: RN-21 no aplica al quitar el vencimiento con pagos vigentes.
+select lives_ok(
+  format(
+    $sql$ update public.loans set due_date = null where id = %L $sql$,
+    (select id from loans_test where key = 'rules')
+  ),
+  'CP-117: se puede quitar la fecha límite aunque haya pagos vigentes'
+);
+
+-- CP-118: la modalidad desactivada no se puede usar en un alta.
+select throws_ok(
+  format(
+    $sql$ insert into public.loans (
+            person_id, amount, currency_id, interest_rate,
+            disbursement_date, payment_modality_id
+          )
+          values (%L, 100, %L, 10, public.today(), %L) $sql$,
+    (select id from loans_test_people where key = 'ana'),
+    (select pen from loans_test_ids),
+    (select single_payment from loans_test_ids)
+  ),
+  'P0001',
+  'La modalidad de pago no es un catálogo del sistema ni pertenece al usuario',
+  'CP-118: la modalidad Pago único desactivada se rechaza en el alta'
+);
+
+-- CP-119: RN-13 también bloquea el cambio de tipo de interés con pagos.
+select throws_ok(
+  format(
+    $sql$ update public.loans
+          set interest_type_id = (select id from public.catalogs where type = 'interest_type' and code = 'fixed_amount' and owner_id is null),
+              interest_rate = null,
+              fixed_interest_amount = 60
+          where id = %L $sql$,
+    (select id from loans_test where key = 'rules')
+  ),
+  'P0001',
+  'Con pagos vigentes no se pueden modificar monto, interés, moneda ni fecha de desembolso (RN-13)',
+  'CP-119: no se puede cambiar el tipo de interés con un pago vigente'
 );
 
 reset role;

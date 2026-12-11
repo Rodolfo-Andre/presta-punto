@@ -12,6 +12,11 @@ Estados: Pendiente, Borrador, Aprobada, En implementación, Hecha.
 | 005-reports-dashboard | Indicadores, filtros y gráficos | Hecha |
 | 006-catalogs | Mantenimiento genérico de catálogos (tipos, metadatos y desactivación) | Hecha |
 | 007-design-system | Sistema visual verde, estructura por feature y modo claro/oscuro | Hecha |
+| 008-loan-terms | Tipo de interés (% o monto fijo), vencimiento opcional y modalidad única | Hecha |
+| 009-interest-accrual | Interés mensual sobre capital pendiente, interés acumulado, alertas y reportes | Aprobada |
+| 010-loan-beneficiaries | Beneficiarios, reparto proporcional y reporte por beneficiario | Aprobada |
+
+**Orden de implementación:** 008 → 009 → 010. La 009 cambia la semántica de los términos definidos en la 008 (de interés único a mensual); la 010 depende de los importes derivados de la 009.
 
 **Prerrequisitos de 001 (completados):** proyecto de desarrollo en Supabase, pgTAP habilitado y `psql` instalado. Monedas y tipos de documento decididos: solo PEN y solo DNI (PA-01 y PA-02 de la spec 001).
 
@@ -24,4 +29,4 @@ Estados: Pendiente, Borrador, Aprobada, En implementación, Hecha.
 | Riesgos de dependencias: 19 de 30 cerrados con actualizaciones compatibles; 11 de desarrollo pendientes de fix (`docs/QUALITY.md`) | Hecha |
 
 ## Después del MVP
-Interés compuesto, interés moratorio, cronograma de cuotas, exportación de reportes.
+Interés compuesto, interés moratorio, cronograma de cuotas, exportación de reportes y varios usuarios con roles.

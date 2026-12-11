@@ -24,8 +24,11 @@ import { canCloseDialog, isControlInvalid } from '../../../shared/forms/dialog-s
 import { parseDateOnly, personLabel, startOfToday } from '../utils/loan-format';
 import { CatalogOption, Loan, LoanPerson } from '../models/loan.model';
 import {
+  INTEREST_TYPE_FIXED_AMOUNT,
+  INTEREST_TYPE_PERCENTAGE,
   LoanFormRawValue,
   amountValidator,
+  fixedInterestValidator,
   interestRateValidator,
   loanDatesValidator,
   requiredDate,
@@ -38,7 +41,9 @@ interface LoanFormControls {
   person_id: FormControl<string | null>;
   amount: FormControl<number | null>;
   currency_id: FormControl<string | null>;
+  interest_type_id: FormControl<string | null>;
   interest_rate: FormControl<number | null>;
+  fixed_interest_amount: FormControl<number | null>;
   disbursement_date: FormControl<Date | null>;
   due_date: FormControl<Date | null>;
   payment_modality_id: FormControl<string | null>;
@@ -106,7 +111,7 @@ interface LoanFormControls {
 
         @if (isLockedByPayments()) {
           <p-message severity="info" styleClass="w-full">
-            Este préstamo tiene pagos vigentes: monto, tasa, moneda y fecha de desembolso no se
+            Este préstamo tiene pagos vigentes: monto, interés, moneda y fecha de desembolso no se
             pueden modificar (RN-13).
           </p-message>
         }
@@ -208,36 +213,103 @@ interface LoanFormControls {
           </div>
 
           <div class="app-field">
-            <label for="interest_rate" class="app-label"> Tasa de interés </label>
-            <p-inputnumber
-              inputId="interest_rate"
-              formControlName="interest_rate"
-              mode="decimal"
-              suffix=" %"
-              [min]="0"
-              [max]="100"
-              [minFractionDigits]="0"
-              [maxFractionDigits]="2"
-              [useGrouping]="false"
+            <label for="interest_type_id" class="app-label"> Tipo de interés </label>
+            <p-select
+              inputId="interest_type_id"
+              formControlName="interest_type_id"
+              [options]="interestTypeOptions()"
+              optionLabel="label"
+              optionValue="value"
+              placeholder="Selecciona el tipo"
+              [loading]="loadingOptions()"
               [fluid]="true"
-              [invalid]="isInvalid('interest_rate')"
-              [attr.aria-invalid]="isInvalid('interest_rate')"
-              [attr.aria-describedby]="isInvalid('interest_rate') ? 'interest_rate-error' : null"
+              [invalid]="isInvalid('interest_type_id')"
+              [attr.aria-invalid]="isInvalid('interest_type_id')"
+              [attr.aria-describedby]="
+                isInvalid('interest_type_id') ? 'interest_type_id-error' : null
+              "
             />
-            @if (isInvalid('interest_rate')) {
-              <small id="interest_rate-error" class="app-error" aria-live="polite">
-                @if (form.controls.interest_rate.hasError('required')) {
-                  La tasa es obligatoria.
-                } @else if (form.controls.interest_rate.hasError('interestRateRange')) {
-                  La tasa debe estar entre 0 y 100.
-                } @else if (form.controls.interest_rate.hasError('interestRateDecimals')) {
-                  La tasa admite hasta 2 decimales.
-                } @else {
-                  Ingresa una tasa válida.
-                }
+            @if (isInvalid('interest_type_id')) {
+              <small id="interest_type_id-error" class="app-error" aria-live="polite">
+                Selecciona el tipo de interés.
               </small>
             }
+            <small class="app-help">
+              El porcentaje se calcula sobre el monto; el monto fijo es un interés en la moneda del
+              préstamo (RN-25).
+            </small>
           </div>
+
+          @if (isFixedInterest()) {
+            <div class="app-field">
+              <label for="fixed_interest_amount" class="app-label"> Interés fijo </label>
+              <p-inputnumber
+                inputId="fixed_interest_amount"
+                formControlName="fixed_interest_amount"
+                mode="decimal"
+                [minFractionDigits]="0"
+                [maxFractionDigits]="2"
+                [useGrouping]="false"
+                [fluid]="true"
+                [invalid]="isInvalid('fixed_interest_amount')"
+                [attr.aria-invalid]="isInvalid('fixed_interest_amount')"
+                [attr.aria-describedby]="
+                  isInvalid('fixed_interest_amount') ? 'fixed_interest_amount-error' : null
+                "
+              />
+              @if (isInvalid('fixed_interest_amount')) {
+                <small id="fixed_interest_amount-error" class="app-error" aria-live="polite">
+                  @if (form.controls.fixed_interest_amount.hasError('required')) {
+                    El interés fijo es obligatorio.
+                  } @else if (
+                    form.controls.fixed_interest_amount.hasError('fixedInterestPositive')
+                  ) {
+                    El interés fijo debe ser mayor que 0.
+                  } @else if (form.controls.fixed_interest_amount.hasError('fixedInterestMax')) {
+                    El interés fijo no puede superar 999,999,999,999.99.
+                  } @else if (
+                    form.controls.fixed_interest_amount.hasError('fixedInterestDecimals')
+                  ) {
+                    El interés fijo admite hasta 2 decimales.
+                  } @else {
+                    Ingresa un interés fijo válido.
+                  }
+                </small>
+              }
+            </div>
+          } @else {
+            <div class="app-field">
+              <label for="interest_rate" class="app-label"> Tasa de interés </label>
+              <p-inputnumber
+                inputId="interest_rate"
+                formControlName="interest_rate"
+                mode="decimal"
+                suffix=" %"
+                [min]="0"
+                [max]="100"
+                [minFractionDigits]="0"
+                [maxFractionDigits]="2"
+                [useGrouping]="false"
+                [fluid]="true"
+                [invalid]="isInvalid('interest_rate')"
+                [attr.aria-invalid]="isInvalid('interest_rate')"
+                [attr.aria-describedby]="isInvalid('interest_rate') ? 'interest_rate-error' : null"
+              />
+              @if (isInvalid('interest_rate')) {
+                <small id="interest_rate-error" class="app-error" aria-live="polite">
+                  @if (form.controls.interest_rate.hasError('required')) {
+                    La tasa es obligatoria.
+                  } @else if (form.controls.interest_rate.hasError('interestRateRange')) {
+                    La tasa debe estar entre 0 y 100.
+                  } @else if (form.controls.interest_rate.hasError('interestRateDecimals')) {
+                    La tasa admite hasta 2 decimales.
+                  } @else {
+                    Ingresa una tasa válida.
+                  }
+                </small>
+              }
+            </div>
+          }
 
           <div class="app-field">
             <label for="payment_modality_id" class="app-label"> Modalidad de pago </label>
@@ -296,7 +368,7 @@ interface LoanFormControls {
           </div>
 
           <div class="app-field">
-            <label for="due_date" class="app-label"> Fecha de vencimiento </label>
+            <label for="due_date" class="app-label"> Fecha límite (opcional) </label>
             <p-datepicker
               inputId="due_date"
               formControlName="due_date"
@@ -305,29 +377,23 @@ interface LoanFormControls {
               [readonlyInput]="true"
               [showIcon]="true"
               [fluid]="true"
-              [invalid]="
-                isInvalid('due_date') || showDueBeforeDisbursement() || showDueBeforePayment()
-              "
-              [attr.aria-invalid]="
-                isInvalid('due_date') || showDueBeforeDisbursement() || showDueBeforePayment()
-              "
+              [invalid]="showDueBeforeDisbursement() || showDueBeforePayment()"
+              [attr.aria-invalid]="showDueBeforeDisbursement() || showDueBeforePayment()"
               [attr.aria-describedby]="
-                isInvalid('due_date') || showDueBeforeDisbursement() || showDueBeforePayment()
-                  ? 'due_date-error'
-                  : null
+                showDueBeforeDisbursement() || showDueBeforePayment() ? 'due_date-error' : null
               "
             />
-            @if (isInvalid('due_date')) {
+            @if (showDueBeforeDisbursement()) {
               <small id="due_date-error" class="app-error" aria-live="polite">
-                La fecha de vencimiento es obligatoria.
-              </small>
-            } @else if (showDueBeforeDisbursement()) {
-              <small id="due_date-error" class="app-error" aria-live="polite">
-                La fecha de vencimiento no puede ser anterior a la fecha de desembolso.
+                La fecha límite no puede ser anterior a la fecha de desembolso.
               </small>
             } @else if (showDueBeforePayment()) {
               <small id="due_date-error" class="app-error" aria-live="polite">
-                La fecha de vencimiento no puede ser anterior a la fecha de un pago vigente.
+                La fecha límite no puede ser anterior a la fecha de un pago vigente.
+              </small>
+            } @else {
+              <small class="app-help">
+                Sin fecha límite el préstamo no vence por calendario (RN-26).
               </small>
             }
           </div>
@@ -383,6 +449,8 @@ export class LoanFormDialogComponent implements OnInit {
   readonly people = signal<LoanPerson[]>([]);
   readonly currencies = signal<CatalogOption[]>([]);
   readonly modalities = signal<CatalogOption[]>([]);
+  readonly interestTypes = signal<CatalogOption[]>([]);
+  readonly isFixedInterest = signal<boolean>(false);
 
   readonly today = startOfToday();
   readonly mode = computed<'create' | 'edit'>(() => (this.loan() ? 'edit' : 'create'));
@@ -402,6 +470,9 @@ export class LoanFormDialogComponent implements OnInit {
       label: `${currency.code} — ${currency.name}`,
       value: currency.id,
     })),
+  );
+  readonly interestTypeOptions = computed(() =>
+    this.interestTypes().map((type) => ({ label: type.name, value: type.id })),
   );
 
   form!: FormGroup<LoanFormControls>;
@@ -424,15 +495,15 @@ export class LoanFormDialogComponent implements OnInit {
         currency_id: new FormControl<string | null>(null, {
           validators: [Validators.required],
         }),
-        interest_rate: new FormControl<number | null>(null, {
-          validators: [requiredNumber, interestRateValidator],
+        interest_type_id: new FormControl<string | null>(null, {
+          validators: [Validators.required],
         }),
+        interest_rate: new FormControl<number | null>(null),
+        fixed_interest_amount: new FormControl<number | null>(null),
         disbursement_date: new FormControl<Date | null>(null, {
           validators: [requiredDate],
         }),
-        due_date: new FormControl<Date | null>(null, {
-          validators: [requiredDate],
-        }),
+        due_date: new FormControl<Date | null>(null),
         payment_modality_id: new FormControl<string | null>(null, {
           validators: [Validators.required],
         }),
@@ -454,7 +525,9 @@ export class LoanFormDialogComponent implements OnInit {
         person_id: loan.person_id,
         amount: loan.amount,
         currency_id: loan.currency_id,
+        interest_type_id: loan.interest_type_id,
         interest_rate: loan.interest_rate,
+        fixed_interest_amount: loan.fixed_interest_amount,
         disbursement_date: parseDateOnly(loan.disbursement_date),
         due_date: parseDateOnly(loan.due_date),
         payment_modality_id: loan.payment_modality_id,
@@ -464,11 +537,19 @@ export class LoanFormDialogComponent implements OnInit {
 
       if (loan.active_payments_count > 0) {
         this.form.controls.amount.disable();
+        this.form.controls.interest_type_id.disable();
         this.form.controls.interest_rate.disable();
+        this.form.controls.fixed_interest_amount.disable();
         this.form.controls.currency_id.disable();
         this.form.controls.disbursement_date.disable();
       }
     }
+
+    this.form.controls.interest_type_id.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((typeId) => {
+        this.applyInterestType(typeId);
+      });
 
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       if (this.formError()) {
@@ -483,11 +564,13 @@ export class LoanFormDialogComponent implements OnInit {
     this.loadingOptions.set(true);
     this.optionsError.set(false);
 
-    const [peopleResult, currenciesResult, modalitiesResult] = await Promise.allSettled([
-      this.loansService.listPeople(),
-      this.loansService.listCurrencies(),
-      this.loansService.listPaymentModalities(),
-    ]);
+    const [peopleResult, currenciesResult, modalitiesResult, interestTypesResult] =
+      await Promise.allSettled([
+        this.loansService.listPeople(),
+        this.loansService.listCurrencies(),
+        this.loansService.listPaymentModalities(),
+        this.loansService.listInterestTypes(),
+      ]);
 
     if (peopleResult.status === 'fulfilled') {
       this.people.set(peopleResult.value);
@@ -519,7 +602,58 @@ export class LoanFormDialogComponent implements OnInit {
       this.optionsError.set(true);
     }
 
+    if (interestTypesResult.status === 'fulfilled') {
+      this.interestTypes.set(interestTypesResult.value);
+
+      if (!this.loan()) {
+        const preferred =
+          interestTypesResult.value.find((type) => type.code === INTEREST_TYPE_PERCENTAGE) ??
+          interestTypesResult.value[0];
+
+        if (preferred) {
+          this.form.controls.interest_type_id.setValue(preferred.id);
+        } else {
+          this.optionsError.set(true);
+        }
+      }
+
+      this.applyInterestType(this.form.controls.interest_type_id.value);
+    } else {
+      this.optionsError.set(true);
+    }
+
     this.loadingOptions.set(false);
+  }
+
+  private applyInterestType(typeId: string | null): void {
+    const type = this.interestTypes().find((item) => item.id === typeId);
+    if (!type) {
+      return;
+    }
+
+    const isFixed = type.code === INTEREST_TYPE_FIXED_AMOUNT;
+    this.isFixedInterest.set(isFixed);
+
+    const rate = this.form.controls.interest_rate;
+    const fixed = this.form.controls.fixed_interest_amount;
+    const canReset = !this.isLockedByPayments();
+
+    if (isFixed) {
+      if (canReset) {
+        rate.setValue(null, { emitEvent: false });
+      }
+      rate.clearValidators();
+      fixed.setValidators([requiredNumber, fixedInterestValidator]);
+    } else {
+      if (canReset) {
+        fixed.setValue(null, { emitEvent: false });
+      }
+      fixed.clearValidators();
+      rate.setValidators([requiredNumber, interestRateValidator]);
+    }
+
+    rate.updateValueAndValidity({ emitEvent: false });
+    fixed.updateValueAndValidity({ emitEvent: false });
   }
 
   isInvalid(field: keyof LoanFormControls): boolean {
@@ -573,7 +707,10 @@ export class LoanFormDialogComponent implements OnInit {
     this.formError.set(null);
 
     try {
-      const input = toLoanInput(this.form.getRawValue() as LoanFormRawValue);
+      const input = toLoanInput(
+        this.form.getRawValue() as LoanFormRawValue,
+        this.isFixedInterest(),
+      );
       const loan = this.loan();
 
       if (loan) {
@@ -604,7 +741,9 @@ export class LoanFormDialogComponent implements OnInit {
     const fieldOrder: (keyof LoanFormControls)[] = [
       'person_id',
       'amount',
+      'interest_type_id',
       'interest_rate',
+      'fixed_interest_amount',
       'disbursement_date',
       'due_date',
       'payment_modality_id',

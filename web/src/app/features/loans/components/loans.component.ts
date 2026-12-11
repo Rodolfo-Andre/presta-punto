@@ -259,7 +259,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
                       class="text-left hidden md:table-cell"
                     >
                       <div class="flex items-center gap-1">
-                        Vencimiento
+                        Fecha límite
                         <p-sort-icon field="due_date" />
                       </div>
                     </th>

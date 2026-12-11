@@ -1,4 +1,4 @@
-import { formatCurrency } from './loan-format';
+import { formatCurrency, formatInterestTerms } from './loan-format';
 
 describe('formatCurrency', () => {
   it('formatea en soles con dos decimales por defecto', () => {
@@ -26,5 +26,22 @@ describe('formatCurrency', () => {
 
     expect(result).toContain('QZX');
     expect(result).toContain('10.00');
+  });
+});
+
+describe('formatInterestTerms', () => {
+  it('muestra la tasa porcentual con el símbolo %', () => {
+    expect(formatInterestTerms(10, null)).toBe('10 %');
+  });
+
+  it('muestra el monto fijo en la moneda del préstamo', () => {
+    const result = formatInterestTerms(null, 60, 'PEN');
+
+    expect(result).toContain('60.00');
+    expect(result).toContain('fijo');
+  });
+
+  it('muestra un guion cuando no hay valor', () => {
+    expect(formatInterestTerms(null, null)).toBe('—');
   });
 });

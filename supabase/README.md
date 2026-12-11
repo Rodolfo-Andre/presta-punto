@@ -25,8 +25,10 @@
 | 017 | `20261202000017_017_payments_rules.sql` | Pagos (spec 004): `movement_id` y `payment_status` en `v_loan_movements`, índice del historial y normalización de notas en `register_payment` |
 | 018 | `20261205000018_018_reports.sql` | Reportes (spec 005): `v_report_loans`, `v_report_currencies` y `get_report_summary` con permisos mínimos |
 | 019 | `20261205000019_019_catalogs_rules.sql` | Catálogos (spec 006): `catalog_types`, FK de `catalogs.type`, metadatos del DNI, `get_catalog_usage`, trigger de catálogos y validación de documentos por metadatos |
+| 020 | `20261210000020_020_loan_terms.sql` | Términos del préstamo (spec 008): catálogo `interest_type`, `interest_type_id`, `fixed_interest_amount`, vencimiento y tasa opcionales, RN-25, RN-21 sin vencimiento, vistas recreadas y `single_payment` desactivado |
+| 021 | `20261210000021_021_loan_interest_type_default.sql` | Deduce `interest_type_id` del único valor de interés informado cuando el alta lo omite |
 
-Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015, la 017 después de la 016, la 018 después de la 017 y la 019 después de la 018.
+Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015, la 017 después de la 016, la 018 después de la 017, la 019 después de la 018, la 020 después de la 019 y la 021 después de la 020.
 
 Si la 011 se detiene porque detecta documentos duplicados (RN-16), hay que resolverlos a mano y volver a ejecutarla; el mensaje no muestra los números de documento por ser datos sensibles.
 
@@ -163,7 +165,7 @@ El resultado debe ser `paid = 60`, `balance = 40` y `active_payments = 1`. Repit
 
 ## Datos de QA para la interfaz
 
-`seed/qa_seed.sql` no es una migración: es un seed **destructivo** para el proyecto de **desarrollo**. Borra los pagos, préstamos y personas del único usuario y crea 2 personas y 13 préstamos que cubren los estados Vigente, Vencido, Cancelado y Anulado, tasa 0, montos con miles y decimales, descripciones vacías y un desempate por `id`.
+`seed/qa_seed.sql` no es una migración: es un seed **destructivo** para el proyecto de **desarrollo**. Borra los pagos, préstamos, personas y catálogos propios del único usuario y crea 2 personas y 13 préstamos que cubren los estados Vigente, Vencido, Cancelado y Anulado, tasa 0, montos con miles y decimales, descripciones vacías y un desempate por `id`.
 
 - Se ejecuta a mano en el SQL Editor, como `postgres`, y termina con un resumen que debe devolver `13 | 6 | 3 | 2 | 2`.
 - Simula la sesión del prestamista con `set local role authenticated` y `request.jwt.claims`, igual que las pruebas de concurrencia.
@@ -174,6 +176,8 @@ El resultado debe ser `paid = 60`, `balance = 40` y `active_payments = 1`. Repit
 ## Limpieza de datos
 
 `seed/cleanup_keep_system_catalogs.sql` no es una migración: borra todos los pagos, préstamos, personas y catálogos propios del proyecto de **desarrollo**, y conserva las cuentas de `auth.users`, `catalog_types` y los catálogos con `is_system = true`.
+
+`seed/reset_test_loans.sql` no es una migración: borra **todos** los pagos y préstamos del proyecto de **desarrollo** y conserva personas y catálogos. Se ejecutó antes de la migración 020 (spec 008) para retirar los datos de prueba; los préstamos reales nunca se borran, se anulan (RN-09, RN-14).
 
 - Se ejecuta a mano en el SQL Editor, como `postgres`, y termina con un resumen que debe devolver `0 | 0 | 0 | 0 | N` (N = catálogos del sistema).
 - Todo va dentro de una transacción: si queda alguna fila de negocio o algún catálogo propio, se revierte y lanza un error.

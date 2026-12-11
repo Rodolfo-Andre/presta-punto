@@ -131,4 +131,64 @@ Los filtros disponibles son por rango de fechas (de desembolso), persona y estad
 
 ## 9. Pendientes
 
-Ninguno. La spec 006 amplió PA-01 y PA-02: `PEN` y `DNI` siguen siendo los catálogos del sistema, y el usuario puede crear monedas ISO 4217 y tipos de documento con sus propios metadatos.
+La spec 008 (términos del préstamo) está implementada: las reglas de la sección 10.1 rigen desde la migración 020. Las specs 009 y 010 (aprobadas el 2026-12-10) cambian el modelo de interés, los estados y los reportes; sus reglas están en las secciones 10.2 y 10.3 y sustituirán a las de las secciones 3 a 7 cuando se implementen.
+
+## 10. Reglas de las specs 008–010
+
+### 10.1 Términos (spec 008, implementada)
+
+| ID | Regla |
+|---|---|
+| RN-01 (v2) | Interés del periodo = `round(monto × tasa / 100, 2)` con tipo porcentaje o el monto fijo con tipo monto fijo. |
+| RN-05 (v2) | La tasa porcentual es `numeric(5,2)` entre 0 y 100; el monto fijo es `numeric(14,2)` mayor que 0. |
+| RN-12 (v2) | El vencimiento es opcional; si existe, no es anterior al desembolso. |
+| RN-21 (v2) | Al editar el vencimiento no puede quedar anterior a un pago vigente; sin vencimiento no aplica. |
+| RN-23 (v2) | «Pago libre» es la única modalidad; «Pago único» se desactiva. |
+| RN-25 | Existe exactamente uno de tasa o monto fijo, coherente con el tipo de interés elegido. |
+| RN-26 | Sin vencimiento, el préstamo solo puede ser Vigente o Cancelado. |
+
+### 10.2 Interés mensual (spec 009)
+
+| ID | Regla |
+|---|---|
+| RN-02 (v2) | `total devengado = capital + interés acumulado a la fecha`. |
+| RN-03 (v2) | `saldo = capital pendiente + interés pendiente`. |
+| RN-04 (v2) | Cada pago se aplica primero al interés pendiente y luego al capital; se deriva del historial. |
+| RN-07 (v2) | El monto del pago no puede superar el saldo a la fecha del pago (capital pendiente + interés pendiente de esa fecha). |
+| RN-27 | Tasa mensual sobre el capital pendiente al inicio de cada tramo. |
+| RN-28 | Periodos mensuales desde el desembolso, con cierre en el último día del mes si el día no existe. |
+| RN-29 | Prorrateo por días con base de 30 días por mes. |
+| RN-30 | El devengo se corta en `today()`. |
+| RN-31 | Solo se devenga interés mientras haya capital pendiente. |
+| RN-32 | El pago cubre primero el interés pendiente. |
+| RN-33 | El pago parcial de capital recalcula por días el resto del periodo. |
+| RN-34 | El interés impago se acumula y no genera interés. |
+| RN-35 | Cada cuota vence al cierre de su periodo mensual. |
+| RN-36 | Vencido por cuota cerrada impaga o por fecha límite superada; días desde el primer cierre impago. |
+| RN-37 | «Por vencer» si el próximo cierre cae dentro de 7 días; «Vencido» con los días transcurridos. |
+| RN-38 | La fecha de pago no es futura (sustituye a PA-01 de la spec 004). |
+| RN-39 | Anular un pago recalcula todo el historial de forma cronológica. |
+| RN-40 | Intereses generados = acumulados; recuperados = pagados; por cobrar = diferencia. |
+
+### 10.3 Beneficiarios (spec 010)
+
+| ID | Regla |
+|---|---|
+| RN-41 | Todo préstamo tiene al menos un beneficiario y sus montos suman exactamente el capital. |
+| RN-42 | Beneficiarios: personas activas del mismo usuario, sin repetir; el deudor puede ser beneficiario. |
+| RN-43 | Beneficiarios y montos son inmutables desde el primer pago vigente. |
+| RN-44 | Reparto proporcional al monto aportado; el residuo de redondeo va al mayor monto. |
+| RN-45 | Los reportes por beneficiario suman exactamente los totales del préstamo. |
+| RN-46 | Alta y edición con beneficiarios son atómicas (RPC transaccional). |
+
+### 10.4 Definiciones de reportes (v2)
+
+| Indicador | Cálculo |
+|---|---|
+| Total prestado | Suma de capital |
+| Intereses generados | Suma del interés acumulado a la fecha |
+| Intereses recuperados | Suma del interés pagado |
+| Intereses por cobrar | Intereses generados − recuperados |
+| Saldo pendiente | Capital pendiente + interés pendiente |
+
+Los filtros no cambian: moneda obligatoria, rango de desembolso, persona y estado financiero. Se añade el filtro por beneficiario en la spec 010.

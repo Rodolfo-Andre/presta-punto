@@ -9,7 +9,7 @@ import {
   LOAN_STATUS_DISPLAY,
   formatCurrency,
   formatDateOnly,
-  formatRate,
+  formatInterestTerms,
   formatTimestampDate,
 } from '../utils/loan-format';
 import { Loan } from '../models/loan.model';
@@ -100,8 +100,20 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
             </dd>
           </div>
           <div>
-            <dt class="app-text-muted">Tasa de interés</dt>
-            <dd class="app-text tabular-nums">{{ formatRate(loan().interest_rate) }}</dd>
+            <dt class="app-text-muted">Tipo de interés</dt>
+            <dd class="app-text">{{ display(loan().interest_type_name) }}</dd>
+          </div>
+          <div>
+            <dt class="app-text-muted">Interés</dt>
+            <dd class="app-text tabular-nums">
+              {{
+                formatInterestTerms(
+                  loan().interest_rate,
+                  loan().fixed_interest_amount,
+                  loan().currency_code
+                )
+              }}
+            </dd>
           </div>
           <div>
             <dt class="app-text-muted">Modalidad de pago</dt>
@@ -112,7 +124,7 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
             <dd class="app-text">{{ formatDateOnly(loan().disbursement_date) }}</dd>
           </div>
           <div>
-            <dt class="app-text-muted">Fecha de vencimiento</dt>
+            <dt class="app-text-muted">Fecha límite</dt>
             <dd class="app-text">{{ formatDateOnly(loan().due_date) }}</dd>
           </div>
           <div class="sm:col-span-2">
@@ -313,7 +325,7 @@ export class LoanDetailDialogComponent implements OnInit {
 
   readonly formatCurrency = formatCurrency;
   readonly formatDateOnly = formatDateOnly;
-  readonly formatRate = formatRate;
+  readonly formatInterestTerms = formatInterestTerms;
   readonly formatTimestampDate = formatTimestampDate;
   readonly movementDisplay = (movement: PaymentMovement) =>
     PAYMENT_MOVEMENT_DISPLAY[movement.movement_type];

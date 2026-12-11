@@ -152,7 +152,7 @@ with ins as (
     (select id from payments_test_people where key = 'ana'),
     500, (select pen from payments_test_ids), 10,
     public.today() - 5, public.today() + 10,
-    (select single_payment from payments_test_ids), 'Pago total'
+    (select free_payment from payments_test_ids), 'Pago total'
   )
   returning id
 )

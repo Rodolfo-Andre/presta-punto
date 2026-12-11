@@ -37,7 +37,7 @@ export interface ReportLoan {
   balance: number;
   interest_recovered: number;
   disbursement_date: string;
-  due_date: string;
+  due_date: string | null;
   financial_status: LoanFinancialStatus;
   currency_id: string;
   currency_code: string;

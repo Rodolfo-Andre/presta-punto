@@ -1,15 +1,16 @@
--- Seed de datos QA para la automatización de CP-31 a CP-36 (spec 003).
+-- Seed de datos QA para la automatización de CP-31 a CP-38 (specs 003 y 008).
 --
 -- NO es una migración: no se aplica con `supabase db push`.
 -- Se ejecuta a mano en el SQL Editor del proyecto de DESARROLLO, como `postgres`.
--- Es destructivo: borra los pagos, préstamos y personas del único usuario y los
--- recrea. Nunca ejecutarlo en producción.
+-- Es destructivo: borra los pagos, préstamos, personas y catálogos propios del
+-- único usuario y los recrea. Nunca ejecutarlo en producción.
 --
 -- Deja 2 personas activas y 13 préstamos con estados Vigente, Vencido, Cancelado
 -- y Anulado, tasa 0, montos con miles y decimales, descripciones vacías, dos
 -- préstamos con la misma fecha de desembolso (desempate por id), un pago
 -- anulado con su motivo y fechas relativas a `public.today()` para que el
--- dataset no caduque.
+-- dataset no caduque. Todos usan interés porcentual; el tipo lo deduce el
+-- trigger de la migración 021 a partir de la tasa informada (RN-25).
 --
 -- Prefijo «QA» en nombres y descripciones para distinguir los datos de prueba.
 
@@ -34,6 +35,8 @@ $$;
 delete from public.payments where owner_id = current_setting('qa.owner_id')::uuid;
 delete from public.loans where owner_id = current_setting('qa.owner_id')::uuid;
 delete from public.people where owner_id = current_setting('qa.owner_id')::uuid;
+-- Catálogos propios creados por la suite de catálogos; los del sistema se conservan.
+delete from public.catalogs where owner_id = current_setting('qa.owner_id')::uuid;
 
 -- 3. Sesión simulada del prestamista para respetar RLS y auth.uid().
 select set_config(

@@ -86,18 +86,20 @@ El trigger `trg_people_enforce_rules` (creado en la 013 y reemplazado en la 015)
 | person_id | uuid | FK a `people` (prestatario); inmutable después del alta (RN-20) |
 | amount | numeric(14,2) | `> 0` |
 | currency_id | uuid | FK compuesta a `catalogs` (tipo `currency`) |
-| interest_rate | numeric(5,2) | `0 a 100` (RN-05) |
-| interest_type | text | `CHECK (interest_type = 'fixed')`; se amplía con una migración cuando haya más tipos |
-| interest_amount | numeric(14,2) | **Columna generada**: `round(amount * interest_rate / 100, 2)` (RN-01) |
+| interest_type_id | uuid | FK compuesta a `catalogs` (tipo `interest_type`): `percentage` o `fixed_amount` (RN-25) |
+| interest_type_catalog_type | text | `CHECK (interest_type_catalog_type = 'interest_type')` |
+| interest_rate | numeric(5,2) null | `0 a 100` (RN-05); obligatoria solo con tipo `percentage` (RN-25) |
+| fixed_interest_amount | numeric(14,2) null | `> 0`; obligatorio solo con tipo `fixed_amount` (RN-25) |
+| interest_amount | numeric(14,2) | **Columna generada**: `coalesce(round(amount * interest_rate / 100.0, 2), fixed_interest_amount)` (RN-01) |
 | disbursement_date | date | No futura en el alta ni en la edición (RN-19), validada por trigger |
-| due_date | date | `CHECK (due_date >= disbursement_date)` (RN-12); al editarla, no anterior a pagos vigentes (RN-21), validada por trigger |
+| due_date | date null | Opcional; `CHECK (due_date is null or due_date >= disbursement_date)` (RN-12). Al editarla, no anterior a pagos vigentes (RN-21), validada por trigger |
 | payment_modality_id | uuid | FK compuesta a `catalogs` (tipo `payment_modality`); informativa (RN-23) |
 | description | text null | |
 | status | text | `active` o `voided` |
 | void_reason, voided_at | text, timestamptz null | Obligatorios si `status = 'voided'` |
 | created_at, updated_at | timestamptz | |
 
-Una persona puede tener varios préstamos activos (RN-22); no hay restricción de unicidad por `person_id`. La migración 015 añade los triggers de alta y edición que validan persona activa, desembolso no futuro (RN-19), persona inmutable (RN-20), fecha límite frente a pagos vigentes (RN-21) y los bloqueos de concurrencia de QA-12. La 016 precisa que RN-15 solo se aplica al alta y exige catálogos activos al crear un préstamo, permitiendo conservar uno desactivado al editar.
+Una persona puede tener varios préstamos activos (RN-22); no hay restricción de unicidad por `person_id`. La migración 015 añade los triggers de alta y edición que validan persona activa, desembolso no futuro (RN-19), persona inmutable (RN-20), fecha límite frente a pagos vigentes (RN-21) y los bloqueos de concurrencia de QA-12. La 016 precisa que RN-15 solo se aplica al alta y exige catálogos activos al crear un préstamo, permitiendo conservar uno desactivado al editar. La 020 reemplaza la columna de texto `interest_type` por el catálogo `interest_type_id`, añade `fixed_interest_amount`, hace opcionales `interest_rate` y `due_date`, deriva `interest_amount` del tipo (RN-25) y desactiva la modalidad `single_payment` (RN-23 v2). La 021 permite omitir `interest_type_id` en el alta y lo deduce del único valor de interés informado.
 
 ### 3.5 `payments`
 
@@ -117,7 +119,7 @@ Un trigger impide modificar cualquier campo salvo los de anulación (RN-09).
 
 ## 4. Validar el tipo de catálogo con una clave foránea
 
-Para que `currency_id` solo pueda apuntar a un catálogo de tipo `currency`, la tabla `loans` lleva una columna auxiliar `currency_catalog_type text not null default 'currency' check (currency_catalog_type = 'currency')` y una clave foránea compuesta `(currency_id, currency_catalog_type) → catalogs (id, type)`. Lo mismo se hace con `payment_modality` y `document_type`. Se valida en las pruebas de base de datos.
+Para que `currency_id` solo pueda apuntar a un catálogo de tipo `currency`, la tabla `loans` lleva una columna auxiliar `currency_catalog_type text not null default 'currency' check (currency_catalog_type = 'currency')` y una clave foránea compuesta `(currency_id, currency_catalog_type) → catalogs (id, type)`. Lo mismo se hace con `payment_modality`, `interest_type` y `document_type`. Se valida en las pruebas de base de datos.
 
 ## 5. Vista de saldos y estados
 
@@ -134,7 +136,7 @@ select
   case
     when l.status = 'voided' then 'voided'
     when l.amount + l.interest_amount - coalesce(s.paid_amount, 0) = 0 then 'paid'
-    when l.due_date < today() then 'overdue'
+    when l.due_date is not null and l.due_date < today() then 'overdue'
     else 'current'
   end                                                                  as financial_status
 from loans l
@@ -149,7 +151,7 @@ left join lateral (
 
 ### 5.1 `v_loans_overview`
 
-Vista `security_invoker = true` para el listado de préstamos. Parte de `v_loan_balances` y añade el nombre completo de la persona, su documento (solo para búsqueda, no como columna visible), los códigos y nombres de moneda y modalidad, y `active_payments_count` / `latest_active_payment_date` de los pagos vigentes. No replica cálculos: `total_due`, `paid_amount`, `balance`, `interest_recovered`, `principal_recovered` y `financial_status` siguen saliendo de `v_loan_balances`. Los dos campos de pagos permiten que la interfaz aplique RN-13, RN-14 y RN-21 sin consultar `payments` ni inferir estados.
+Vista `security_invoker = true` para el listado de préstamos. Parte de `v_loan_balances` y añade el nombre completo de la persona, su documento (solo para búsqueda, no como columna visible), los códigos y nombres de moneda, modalidad y tipo de interés (`interest_type_code`, `interest_type_name`), y `active_payments_count` / `latest_active_payment_date` de los pagos vigentes. No replica cálculos: `total_due`, `paid_amount`, `balance`, `interest_recovered`, `principal_recovered` y `financial_status` siguen saliendo de `v_loan_balances`. Los dos campos de pagos permiten que la interfaz aplique RN-13, RN-14 y RN-21 sin consultar `payments` ni inferir estados.
 
 ## 6. Vista de movimientos
 
@@ -205,4 +207,17 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 
 ## 10. Datos iniciales (seed)
 
-Tipos de catálogo: `currency`, `payment_modality` y `document_type`. Catálogos de sistema: moneda `PEN` (PA-01) con `metadata = {"symbol":"S/"}`, modalidades `free_payment` y `single_payment`, y tipo de documento `DNI` (PA-02) con `metadata = {"length":8,"numeric":true}`. Total: 4 registros con `is_system = true` y `owner_id = null`.
+Tipos de catálogo: `currency`, `payment_modality`, `interest_type` y `document_type`. Catálogos de sistema: moneda `PEN` (PA-01) con `metadata = {"symbol":"S/"}`, modalidad `free_payment`, modalidad `single_payment` (inactiva desde la 020, RN-23 v2), tipo de interés `percentage` y `fixed_amount`, y tipo de documento `DNI` (PA-02) con `metadata = {"length":8,"numeric":true}`. Total: 6 registros con `is_system = true` y `owner_id = null`.
+
+## 11. Cambios de las specs 009 y 010 (pendientes)
+
+Documentados en `specs/009-interest-accrual/` y `specs/010-loan-beneficiaries/`. Sustituyen al modelo de esta página cuando se implementen. La spec 008 ya está aplicada (migraciones 020 y 021).
+
+| Elemento | Cambio |
+|---|---|
+| `loans` | Se elimina `interest_amount` al pasar al devengo mensual; `interest_rate` y `fixed_interest_amount` mantienen su nombre con semántica mensual |
+| `payments` | Sin columnas nuevas; la parte de interés y la de capital se derivan |
+| `loan_beneficiaries` (nueva) | `owner_id`, `loan_id`, `person_id`, `amount`; único por préstamo y persona; suma = capital |
+| Funciones | `fn_loan_interest_ledger`, `fn_loan_payment_allocations`, `fn_loan_interest_summary`, `create_loan`, `update_loan` |
+| Vistas | `v_loan_interest_periods`, `v_loan_alerts`, `v_loan_beneficiary_balances`, `v_report_beneficiaries`; `v_loan_balances`, `v_loans_overview` y `v_report_loans` redefinidas |
+| Escrituras | `loans` y `loan_beneficiaries` pasan a escribirse solo por RPC; sin `INSERT` ni `UPDATE` directos para `authenticated` |

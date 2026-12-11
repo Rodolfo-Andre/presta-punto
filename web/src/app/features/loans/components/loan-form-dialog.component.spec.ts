@@ -32,7 +32,11 @@ describe('LoanFormDialogComponent', () => {
               .and.resolveTo([{ id: 'pen', code: 'PEN', name: 'Sol peruano' }]),
             listPaymentModalities: jasmine
               .createSpy('listPaymentModalities')
-              .and.resolveTo([{ id: 'free', code: 'FREE', name: 'Pago libre' }]),
+              .and.resolveTo([{ id: 'free', code: 'free_payment', name: 'Pago libre' }]),
+            listInterestTypes: jasmine.createSpy('listInterestTypes').and.resolveTo([
+              { id: 'percentage', code: 'percentage', name: 'Porcentaje' },
+              { id: 'fixed_amount', code: 'fixed_amount', name: 'Monto fijo' },
+            ]),
           },
         },
       ],
@@ -55,5 +59,38 @@ describe('LoanFormDialogComponent', () => {
 
     expect(component.form.invalid).toBeTrue();
     expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('alterna la tasa y el monto fijo según el tipo de interés', () => {
+    component.form.controls.interest_type_id.setValue('fixed_amount');
+    expect(component.isFixedInterest()).toBeTrue();
+    expect(component.form.controls.fixed_interest_amount.hasError('required')).toBeTrue();
+    expect(component.form.controls.interest_rate.valid).toBeTrue();
+
+    component.form.controls.interest_type_id.setValue('percentage');
+    expect(component.isFixedInterest()).toBeFalse();
+    expect(component.form.controls.interest_rate.hasError('required')).toBeTrue();
+    expect(component.form.controls.fixed_interest_amount.valid).toBeTrue();
+  });
+
+  it('envía solo el monto fijo y sin fecha límite cuando corresponde (RN-25)', async () => {
+    component.form.patchValue({
+      person_id: 'person-1',
+      amount: 1000,
+      interest_type_id: 'fixed_amount',
+      fixed_interest_amount: 60,
+      interest_rate: 10,
+      disbursement_date: new Date(),
+      due_date: null,
+      payment_modality_id: 'free',
+    });
+
+    await component.onSubmit();
+
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    const payload = createSpy.calls.mostRecent().args[0] as Record<string, unknown>;
+    expect(payload['fixed_interest_amount']).toBe(60);
+    expect(payload['interest_rate']).toBeNull();
+    expect(payload['due_date']).toBeNull();
   });
 });
