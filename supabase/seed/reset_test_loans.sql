@@ -30,6 +30,7 @@ $$;
 
 -- Los pagos referencian préstamos con ON DELETE RESTRICT.
 delete from public.payments;
+delete from public.loan_beneficiaries;
 delete from public.loans;
 
 do $$

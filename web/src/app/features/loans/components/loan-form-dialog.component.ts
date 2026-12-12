@@ -10,7 +10,13 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormArray,
+  FormControl,
+  FormGroup,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
@@ -21,13 +27,19 @@ import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
 import { canCloseDialog, isControlInvalid } from '../../../shared/forms/dialog-state';
-import { parseDateOnly, personLabel, startOfToday } from '../utils/loan-format';
-import { CatalogOption, Loan, LoanPerson } from '../models/loan.model';
+import {
+  formatCurrency,
+  parseDateOnly,
+  personLabel,
+  startOfToday,
+} from '../utils/loan-format';
+import { CatalogOption, Loan, LoanBeneficiary, LoanPerson } from '../models/loan.model';
 import {
   INTEREST_TYPE_FIXED_AMOUNT,
   INTEREST_TYPE_PERCENTAGE,
   LoanFormRawValue,
   amountValidator,
+  beneficiariesValidator,
   fixedInterestValidator,
   interestRateValidator,
   loanDatesValidator,
@@ -36,6 +48,13 @@ import {
   toLoanInput,
 } from '../validators/loan-form.validators';
 import { LoansError, LoansService } from '../services/loans.service';
+
+interface BeneficiaryControls {
+  person_id: FormControl<string | null>;
+  amount: FormControl<number | null>;
+}
+
+type BeneficiaryForm = FormGroup<BeneficiaryControls>;
 
 interface LoanFormControls {
   person_id: FormControl<string | null>;
@@ -48,6 +67,7 @@ interface LoanFormControls {
   due_date: FormControl<Date | null>;
   payment_modality_id: FormControl<string | null>;
   description: FormControl<string>;
+  beneficiaries: FormArray<BeneficiaryForm>;
 }
 
 @Component({
@@ -411,6 +431,116 @@ interface LoanFormControls {
           </div>
         </div>
 
+        <div class="app-divider space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="app-heading">Beneficiarios</h4>
+            @if (!isLockedByPayments()) {
+              <p-button
+                type="button"
+                label="Agregar beneficiario"
+                icon="pi pi-plus"
+                severity="secondary"
+                [text]="true"
+                (onClick)="addBeneficiary()"
+              />
+            }
+          </div>
+
+          <p class="app-help">
+            Reparte el capital entre las personas. La suma debe ser igual al monto del préstamo
+            (RN-41).
+          </p>
+
+          @if (isLockedByPayments()) {
+            <p-message severity="info" styleClass="w-full">
+              Los beneficiarios y sus montos no se pueden modificar con pagos vigentes (RN-43).
+            </p-message>
+          }
+
+          <div formArrayName="beneficiaries" class="space-y-3">
+            @for (row of beneficiaries.controls; track row; let i = $index) {
+              <div [formGroupName]="i" class="app-form-grid">
+                <div class="app-field">
+                  <label [for]="'beneficiary_person_' + i" class="app-label">Persona</label>
+                  <p-select
+                    [inputId]="'beneficiary_person_' + i"
+                    formControlName="person_id"
+                    [options]="personOptions()"
+                    optionLabel="label"
+                    optionValue="value"
+                    [filter]="true"
+                    filterBy="label"
+                    placeholder="Selecciona una persona"
+                    [loading]="loadingOptions()"
+                    [fluid]="true"
+                    [invalid]="isBeneficiaryInvalid(i)"
+                    [disabled]="isLockedByPayments()"
+                  />
+                </div>
+
+                <div class="app-field">
+                  <label [for]="'beneficiary_amount_' + i" class="app-label">Monto</label>
+                  <p-inputnumber
+                    [inputId]="'beneficiary_amount_' + i"
+                    formControlName="amount"
+                    mode="decimal"
+                    [min]="0"
+                    [minFractionDigits]="0"
+                    [maxFractionDigits]="2"
+                    [useGrouping]="false"
+                    [fluid]="true"
+                    [invalid]="isBeneficiaryInvalid(i)"
+                    [disabled]="isLockedByPayments()"
+                  />
+                  @if (!isLockedByPayments()) {
+                    <p-button
+                      type="button"
+                      label="Quitar"
+                      icon="pi pi-trash"
+                      severity="danger"
+                      [text]="true"
+                      [disabled]="beneficiaries.length === 1"
+                      (onClick)="removeBeneficiary(i)"
+                    />
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+          <p class="app-help" aria-live="polite">
+            Total asignado:
+            <span class="font-medium app-text tabular-nums">
+              {{ formatAmount(assignedTotal()) }}
+            </span>
+            de
+            <span class="font-medium app-text tabular-nums">
+              {{ formatAmount(form.controls.amount.value ?? 0) }}
+            </span>.
+            @if (beneficiaryDifference() > 0.004) {
+              Faltan {{ formatAmount(beneficiaryDifference()) }}.
+            } @else if (beneficiaryDifference() < -0.004) {
+              Sobran {{ formatAmount(-beneficiaryDifference()) }}.
+            } @else {
+              Reparto completo.
+            }
+          </p>
+
+          @if (showBeneficiaryError()) {
+            <small id="beneficiaries-error" class="app-error" aria-live="polite">
+              @if (form.hasError('beneficiariesRequired')) {
+                Agrega al menos un beneficiario.
+              } @else if (form.hasError('beneficiariesIncomplete')) {
+                Indica la persona y un monto mayor a 0 en cada beneficiario.
+              } @else if (form.hasError('beneficiariesDuplicate')) {
+                No se puede repetir una persona como beneficiario.
+              } @else if (form.hasError('beneficiariesMismatch')) {
+                La suma de los beneficiarios debe ser igual al monto del préstamo.
+              }
+            </small>
+          }
+        </div>
+
         <div class="app-actions">
           <p-button
             type="button"
@@ -451,6 +581,7 @@ export class LoanFormDialogComponent implements OnInit {
   readonly modalities = signal<CatalogOption[]>([]);
   readonly interestTypes = signal<CatalogOption[]>([]);
   readonly isFixedInterest = signal<boolean>(false);
+  readonly beneficiariesLoading = signal<boolean>(false);
 
   readonly today = startOfToday();
   readonly mode = computed<'create' | 'edit'>(() => (this.loan() ? 'edit' : 'create'));
@@ -478,6 +609,10 @@ export class LoanFormDialogComponent implements OnInit {
   form!: FormGroup<LoanFormControls>;
   private latestPaymentDate: Date | null = null;
   private initialDueDate: Date | null = null;
+
+  get beneficiaries(): FormArray<BeneficiaryForm> {
+    return this.form.controls.beneficiaries;
+  }
 
   ngOnInit(): void {
     const loan = this.loan();
@@ -508,6 +643,7 @@ export class LoanFormDialogComponent implements OnInit {
           validators: [Validators.required],
         }),
         description: new FormControl('', { nonNullable: true }),
+        beneficiaries: new FormArray<BeneficiaryForm>([]),
       },
       {
         validators: [
@@ -516,6 +652,7 @@ export class LoanFormDialogComponent implements OnInit {
             latestPaymentDate: this.latestPaymentDate,
             initialDueDate: this.initialDueDate,
           }),
+          beneficiariesValidator,
         ],
       },
     );
@@ -543,6 +680,10 @@ export class LoanFormDialogComponent implements OnInit {
         this.form.controls.currency_id.disable();
         this.form.controls.disbursement_date.disable();
       }
+
+      void this.loadBeneficiaries(loan.id);
+    } else {
+      this.addBeneficiary();
     }
 
     this.form.controls.interest_type_id.valueChanges
@@ -654,6 +795,95 @@ export class LoanFormDialogComponent implements OnInit {
 
     rate.updateValueAndValidity({ emitEvent: false });
     fixed.updateValueAndValidity({ emitEvent: false });
+  }
+
+  addBeneficiary(personId: string | null = null, amount: number | null = null): void {
+    this.beneficiaries.push(
+      new FormGroup<BeneficiaryControls>({
+        person_id: new FormControl<string | null>(personId, {
+          validators: [Validators.required],
+        }),
+        amount: new FormControl<number | null>(amount, {
+          validators: [requiredNumber, amountValidator],
+        }),
+      }),
+    );
+  }
+
+  removeBeneficiary(index: number): void {
+    if (this.beneficiaries.length <= 1) {
+      return;
+    }
+
+    this.beneficiaries.removeAt(index);
+  }
+
+  async loadBeneficiaries(loanId: string): Promise<void> {
+    this.beneficiariesLoading.set(true);
+
+    try {
+      const rows: LoanBeneficiary[] = await this.loansService.listBeneficiaries(loanId);
+      this.beneficiaries.clear();
+
+      for (const row of rows) {
+        this.addBeneficiary(row.person_id, row.amount);
+      }
+
+      if (rows.length === 0) {
+        this.addBeneficiary();
+      }
+
+      if (this.isLockedByPayments()) {
+        this.beneficiaries.disable({ emitEvent: false });
+      }
+
+      this.beneficiaries.markAsPristine();
+    } catch {
+      this.optionsError.set(true);
+
+      if (this.beneficiaries.length === 0) {
+        this.addBeneficiary();
+      }
+    } finally {
+      this.beneficiariesLoading.set(false);
+    }
+  }
+
+  assignedTotal(): number {
+    return this.beneficiaries
+      .getRawValue()
+      .reduce((total, row) => total + (row.amount ?? 0), 0);
+  }
+
+  beneficiaryDifference(): number {
+    return (this.form.controls.amount.value ?? 0) - this.assignedTotal();
+  }
+
+  isBeneficiaryInvalid(index: number): boolean {
+    const row = this.beneficiaries.at(index);
+    return row.invalid && (row.touched || row.dirty);
+  }
+
+  showBeneficiaryError(): boolean {
+    if (!this.beneficiaries.touched && !this.beneficiaries.dirty) {
+      return false;
+    }
+
+    return (
+      this.form.hasError('beneficiariesRequired') ||
+      this.form.hasError('beneficiariesIncomplete') ||
+      this.form.hasError('beneficiariesDuplicate') ||
+      this.form.hasError('beneficiariesMismatch')
+    );
+  }
+
+  currentCurrencyCode(): string | null {
+    const currencyId = this.form.controls.currency_id.value;
+    return this.currencies().find((currency) => currency.id === currencyId)?.code ?? null;
+  }
+
+  formatAmount(value: number): string {
+    return formatCurrency(value, this.currentCurrencyCode());
   }
 
   isInvalid(field: keyof LoanFormControls): boolean {

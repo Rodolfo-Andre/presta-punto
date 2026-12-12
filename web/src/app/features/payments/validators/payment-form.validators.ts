@@ -30,26 +30,28 @@ export function paymentAmountValidator(maxBalance: number): ValidatorFn {
 }
 
 /**
- * RN-11: la fecha de pago no puede ser anterior al desembolso.
- * No hay cota superior: las fechas futuras se permiten (PA-01).
+ * RN-11 y RN-38: la fecha de pago no puede ser anterior al desembolso ni
+ * posterior a hoy (spec 009).
  */
-export function paymentDateValidator(disbursementDate: Date | null): ValidatorFn {
+export function paymentDateValidator(
+  disbursementDate: Date | null,
+  today: Date = startOfDay(new Date()),
+): ValidatorFn {
   const disbursement = disbursementDate ? startOfDay(disbursementDate) : null;
+  const limit = startOfDay(today);
 
   return (control: AbstractControl): ValidationErrors | null => {
     const value = dateValue(control);
-    if (value === null || disbursement === null) {
+    if (value === null) {
       return null;
     }
 
-    return value < disbursement ? { dateBeforeDisbursement: true } : null;
-  };
-}
+    if (disbursement !== null && value < disbursement) {
+      return { dateBeforeDisbursement: true };
+    }
 
-/** Indica si la fecha elegida es posterior a hoy; activa el aviso informativo. */
-export function isFuturePaymentDate(value: Date | null, today: Date): boolean {
-  const date = value ? startOfDay(value) : null;
-  return date !== null && date > startOfDay(today);
+    return value > limit ? { dateAfterToday: true } : null;
+  };
 }
 
 export interface PaymentFormRawValue {

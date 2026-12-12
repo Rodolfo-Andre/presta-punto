@@ -8,7 +8,7 @@
 -- Todo ocurre dentro de begin ... rollback: no deja datos.
 -- Los usuarios, personas, préstamos y pagos de prueba son sintéticos.
 --
--- Cobertura: CP-44 a CP-61 y CP-69/CP-70.
+-- Cobertura: CP-44 a CP-61, CP-69 a CP-72.
 -- CP-62 (dos pagos concurrentes) requiere dos sesiones; ver supabase/README.md.
 -- ==============================================================================
 
@@ -18,7 +18,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(55);
+select plan(58);
 
 -- ==============================================================================
 -- Preparación: usuarios sintéticos, catálogos y tablas temporales
@@ -357,7 +357,7 @@ select is(
   (select total_due::text || '|' || paid_amount::text || '|' || balance::text || '|' || financial_status
    from public.v_loan_balances
    where id = (select id from payments_test_loans where key = 'partial')),
-  '1100.00|100.00|1000.00|current',
+  '1033.10|100.00|933.10|current',
   'CP-44: el saldo y el estado se recalculan en la base de datos'
 );
 
@@ -367,7 +367,12 @@ select is(
 with ins as (
   select public.register_payment(
     (select id from payments_test_loans where key = 'full'),
-    550,
+    (
+      select s.capital_outstanding + s.interest_outstanding
+      from public.fn_loan_interest_summary(
+        (select id from payments_test_loans where key = 'full')
+      ) s
+    ),
     public.today(),
     'Pago total'
   ) as id
@@ -378,7 +383,7 @@ select is(
   (select paid_amount::text || '|' || balance::text || '|' || financial_status
    from public.v_loan_balances
    where id = (select id from payments_test_loans where key = 'full')),
-  '550.00|0.00|paid',
+  '508.33|0.00|paid',
   'CP-45: un pago igual al saldo deja el préstamo cancelado'
 );
 
@@ -391,7 +396,7 @@ select throws_ok(
     (select id from payments_test_loans where key = 'over')
   ),
   'P0001',
-  'El monto del pago no puede superar el saldo pendiente (RN-07)',
+  'El monto del pago no puede superar el saldo pendiente a la fecha del pago (RN-07)',
   'CP-46: un pago mayor al saldo se rechaza'
 );
 
@@ -464,32 +469,118 @@ select throws_ok(
 );
 
 -- ==============================================================================
--- CP-49: fecha futura permitida (PA-01)
+-- CP-49: fecha futura rechazada (RN-38)
 -- ==============================================================================
-select lives_ok(
+select throws_ok(
   format(
     $sql$ select public.register_payment(%L, 50, public.today() + 3, %L) $sql$,
     (select id from payments_test_loans where key = 'future'),
     'Pago futuro'
   ),
-  'CP-49: un pago con fecha futura se registra'
+  'P0001',
+  'La fecha de pago no puede ser futura (RN-38)',
+  'CP-49: un pago con fecha futura se rechaza'
 );
 
 select is(
-  (select status || '|' || payment_date::text
+  (select count(*)::bigint
    from public.payments
    where loan_id = (select id from payments_test_loans where key = 'future')
      and notes = 'Pago futuro'),
-  'active|' || (public.today() + 3)::text,
-  'CP-49: el pago futuro queda vigente con su fecha'
+  0::bigint,
+  'CP-49: el pago futuro rechazado no queda registrado'
+);
+
+-- ==============================================================================
+-- CP-71: pago que solo cubre el interés del periodo
+-- ==============================================================================
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, payment_modality_id, description
+  )
+  values (
+    (select id from payments_test_people where key = 'ana'),
+    1000, (select pen from payments_test_ids), 10,
+    public.today() - 30,
+    (select free_payment from payments_test_ids), 'Solo interés'
+  )
+  returning id
+)
+insert into payments_test_loans select 'interest_only', id from ins;
+
+with ins as (
+  select public.register_payment(
+    (select id from payments_test_loans where key = 'interest_only'),
+    100,
+    public.today(),
+    'Solo interés'
+  ) as id
+)
+insert into payments_test_payments select 'interest_only', id from ins;
+
+select is(
+  (select a.interest_portion::text || '|' || a.capital_portion::text
+   from public.fn_loan_payment_allocations(
+     (select id from payments_test_loans where key = 'interest_only')
+   ) a),
+  '100.00|0.00',
+  'CP-71: el pago cubre primero el interés y no amortiza capital'
 );
 
 select is(
-  (select balance::text
-   from public.v_loan_balances
-   where id = (select id from payments_test_loans where key = 'future')),
-  '250.00',
-  'CP-49: el saldo se reduce aunque la fecha sea futura'
+  (select s.capital_outstanding::text || '|' || s.interest_outstanding::text
+   from public.fn_loan_interest_summary(
+     (select id from payments_test_loans where key = 'interest_only')
+   ) s),
+  '1000.00|0.00',
+  'CP-71: tras pagar el interés el capital sigue intacto'
+);
+
+-- ==============================================================================
+-- CP-72: pago que amortiza capital después de cubrir el interés
+-- ==============================================================================
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, payment_modality_id, description
+  )
+  values (
+    (select id from payments_test_people where key = 'ana'),
+    1000, (select pen from payments_test_ids), 10,
+    public.today() - 10,
+    (select free_payment from payments_test_ids), 'Amortiza capital'
+  )
+  returning id
+)
+insert into payments_test_loans select 'amortize', id from ins;
+
+with ins as (
+  select public.register_payment(
+    (select id from payments_test_loans where key = 'amortize'),
+    200,
+    public.today(),
+    'Amortiza capital'
+  ) as id
+)
+insert into payments_test_payments select 'amortize', id from ins;
+
+select is(
+  (select a.interest_portion::text || '|' || a.capital_portion::text
+   from public.fn_loan_payment_allocations(
+     (select id from payments_test_loans where key = 'amortize')
+   ) a),
+  '33.33|166.67',
+  'CP-72: el excedente del pago se aplica al capital'
+);
+
+select is(
+  (select s.capital_outstanding::text || '|' || s.interest_outstanding::text
+   from public.fn_loan_interest_summary(
+     (select id from payments_test_loans where key = 'amortize')
+   ) s),
+  '833.33|0.00',
+  'CP-72: el capital pendiente baja y el interés queda cubierto'
 );
 
 -- ==============================================================================
@@ -543,7 +634,7 @@ select is(
   (select paid_amount::text || '|' || balance::text || '|' || financial_status
    from public.v_loan_balances
    where id = (select id from payments_test_loans where key = 'voidpay')),
-  '0.00|550.00|current',
+  '0.00|516.67|current',
   'CP-52: el saldo vuelve a incluir el pago anulado'
 );
 

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   detailDialog,
   gotoLoans,
+  limaDate,
   openFirstDetail,
   paymentDialog,
   pickDate,
@@ -45,10 +46,22 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await expect(form).toContainText('El monto debe ser mayor que 0.');
     expect(posts).toHaveLength(0);
 
-    await pickDate(page, '#payment_date', 1);
-    await expect(form).toContainText(
-      'La fecha es posterior a hoy. El saldo se reducirá al registrar el pago.',
+    await pickDate(page, '#payment_date', 0);
+    await expect(form.getByText('Interés pendiente', { exact: true })).toBeVisible();
+
+    // RN-38 v2: no se permiten pagos con fecha futura.
+    const datepicker = page.locator('p-datepicker').filter({ has: page.locator('#payment_date') });
+    await datepicker.getByRole('button', { name: 'Elegir fecha' }).click();
+    const panel = page
+      .locator('.p-datepicker-panel:visible')
+      .filter({ has: page.locator('span[data-date]') })
+      .first();
+    const tomorrow = limaDate(1);
+    const tomorrowDay = panel.locator(
+      `span.p-datepicker-day[data-date="${tomorrow.year}-${tomorrow.month - 1}-${tomorrow.day}"]`,
     );
+    await expect(tomorrowDay).toHaveClass(/p-disabled/);
+    await page.keyboard.press('Escape');
     expect(posts).toHaveLength(0);
 
     await form.getByRole('button', { name: 'Cancelar' }).click();
@@ -63,19 +76,19 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await gotoLoans(page);
     const detail = await openFirstDetail(page);
 
-    await expect(detail).toContainText('S/ 660.00');
+    await expect(detail).toContainText('S/ 602.00');
     await detail.getByRole('button', { name: 'Registrar pago' }).click();
 
     const form = paymentDialog(page);
     await expect(form).toBeVisible();
-    await expect(form).toContainText('S/ 660.00');
+    await expect(form).toContainText('S/ 602.00');
 
     await page.locator('#payment_amount').fill('60');
     await form.getByRole('button', { name: 'Registrar pago' }).click();
 
     await expect(toast(page, 'Pago registrado')).toBeVisible();
     await expect(form).toBeHidden();
-    await expect(detail).toContainText('S/ 600.00');
+    await expect(detail).toContainText('S/ 542.00');
     await expect(detail).toContainText('Vigente');
     await expect(detail).toContainText('—');
     expect(posts.length).toBe(1);
@@ -88,7 +101,7 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await gotoLoans(page);
     const detail = await openFirstDetail(page);
 
-    await expect(detail).toContainText('S/ 600.00');
+    await expect(detail).toContainText('S/ 542.00');
     await detail.getByRole('button', { name: 'Anular pago' }).click();
 
     const form = voidPaymentDialog(page);
@@ -102,7 +115,7 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
 
     await expect(toast(page, 'Pago anulado')).toBeVisible();
     await expect(form).toBeHidden();
-    await expect(detail).toContainText('S/ 660.00');
+    await expect(detail).toContainText('S/ 602.00');
     await expect(detail).toContainText('Anulación de pago');
     await expect(detail).toContainText('QA · Registrado por error');
     await expect(detail).toContainText('Anulado');

@@ -13,8 +13,8 @@ Estados: Pendiente, Borrador, Aprobada, En implementación, Hecha.
 | 006-catalogs | Mantenimiento genérico de catálogos (tipos, metadatos y desactivación) | Hecha |
 | 007-design-system | Sistema visual verde, estructura por feature y modo claro/oscuro | Hecha |
 | 008-loan-terms | Tipo de interés (% o monto fijo), vencimiento opcional y modalidad única | Hecha |
-| 009-interest-accrual | Interés mensual sobre capital pendiente, interés acumulado, alertas y reportes | Aprobada |
-| 010-loan-beneficiaries | Beneficiarios, reparto proporcional y reporte por beneficiario | Aprobada |
+| 009-interest-accrual | Interés mensual sobre capital pendiente, interés acumulado, alertas y reportes | Hecha |
+| 010-loan-beneficiaries | Beneficiarios, reparto proporcional y reporte por beneficiario | Hecha |
 
 **Orden de implementación:** 008 → 009 → 010. La 009 cambia la semántica de los términos definidos en la 008 (de interés único a mensual); la 010 depende de los importes derivados de la 009.
 

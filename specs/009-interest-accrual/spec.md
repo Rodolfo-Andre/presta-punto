@@ -1,6 +1,6 @@
 # Spec 009: Interés mensual y pagos de solo interés
 
-**Estado:** Aprobada (2026-12-10)
+**Estado:** Hecha (2026-12-12)
 
 ---
 
@@ -139,7 +139,7 @@ Recorrido único y secuencial: para cada pago, en orden `(payment_date, created_
 
 ## Diseño técnico
 
-Migración `021_interest_accrual.sql`:
+Migración `022_interest_accrual.sql`:
 
 1. Eliminar vistas dependientes y `get_report_summary` (por cambio de columnas).
 2. `alter table loans drop column interest_amount`.

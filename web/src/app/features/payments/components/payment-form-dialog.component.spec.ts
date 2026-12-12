@@ -28,9 +28,9 @@ describe('PaymentFormDialogComponent', () => {
     fixture.detectChanges();
   });
 
-  it('inicia con la fecha de hoy y sin aviso de fecha futura', () => {
+  it('inicia con la fecha de hoy y sin error de fecha', () => {
     expect(component.form.controls.payment_date.value).toEqual(component.today);
-    expect(component.isFutureDate()).toBeFalse();
+    expect(component.form.controls.payment_date.hasError('dateAfterToday')).toBeFalse();
   });
 
   it('no registra el pago si el monto está vacío', async () => {
@@ -71,9 +71,12 @@ describe('PaymentFormDialogComponent', () => {
     });
   });
 
-  it('activa el aviso informativo con una fecha futura (PA-01)', () => {
+  it('no registra un pago con fecha futura (RN-38)', async () => {
+    component.form.controls.amount.setValue(50);
     component.form.controls.payment_date.setValue(new Date(2030, 0, 1));
+    await component.onSubmit();
 
-    expect(component.isFutureDate()).toBeTrue();
+    expect(component.form.controls.payment_date.hasError('dateAfterToday')).toBeTrue();
+    expect(registerSpy).not.toHaveBeenCalled();
   });
 });

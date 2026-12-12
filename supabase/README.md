@@ -27,8 +27,10 @@
 | 019 | `20261205000019_019_catalogs_rules.sql` | Catálogos (spec 006): `catalog_types`, FK de `catalogs.type`, metadatos del DNI, `get_catalog_usage`, trigger de catálogos y validación de documentos por metadatos |
 | 020 | `20261210000020_020_loan_terms.sql` | Términos del préstamo (spec 008): catálogo `interest_type`, `interest_type_id`, `fixed_interest_amount`, vencimiento y tasa opcionales, RN-25, RN-21 sin vencimiento, vistas recreadas y `single_payment` desactivado |
 | 021 | `20261210000021_021_loan_interest_type_default.sql` | Deduce `interest_type_id` del único valor de interés informado cuando el alta lo omite |
+| 022 | `20261211000022_022_interest_accrual.sql` | Interés mensual (spec 009): motor de devengo `fn_loan_interest_ledger`, asignación de pagos `fn_loan_payment_allocations`, `register_payment` v3, vistas `v_loan_interest_periods` y `v_loan_alerts`, y balances con interés acumulado |
+| 023 | `20261211000023_023_loan_beneficiaries.sql` | Beneficiarios (spec 010): tabla `loan_beneficiaries`, triggers diferidos de suma, RPC `create_loan`/`update_loan`, vistas `v_loan_beneficiary_balances` y `v_report_beneficiaries`, y revocación de escrituras directas |
 
-Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015, la 017 después de la 016, la 018 después de la 017, la 019 después de la 018, la 020 después de la 019 y la 021 después de la 020.
+Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015, la 017 después de la 016, la 018 después de la 017, la 019 después de la 018, la 020 después de la 019, la 021 después de la 020, la 022 después de la 021 y la 023 después de la 022.
 
 Si la 011 se detiene porque detecta documentos duplicados (RN-16), hay que resolverlos a mano y volver a ejecutarla; el mensaje no muestra los números de documento por ser datos sensibles.
 
@@ -44,15 +46,20 @@ La 018 crea `v_report_loans` (préstamos no anulados, sin documento de identidad
 
 La 019 crea `catalog_types`, reemplaza el `CHECK` de `catalogs.type` por una clave foránea, actualiza los metadatos del `DNI`, retira el `CHECK people_document_format` y lo sustituye por un trigger basado en metadatos, y añade `get_catalog_usage` y el trigger de reglas de catálogos. Es idempotente, se aplica después de la 018 y termina con `notify pgrst, 'reload schema';`. Antes de crear el trigger de documentos comprueba que las personas existentes cumplen los metadatos de su tipo; si no, se detiene sin mostrar documentos. Después de aplicarla, ejecuta `tests/catalogs.sql`, `tests/people.sql`, `tests/loans.sql`, `tests/payments.sql` y `tests/reports.sql`.
 
+La 022 reemplaza el modelo de interés único por un devengo mensual prorrateado por días sobre el capital pendiente: crea `fn_loan_interest_ledger`, `fn_loan_payment_allocations` y `fn_loan_interest_summary`, redefine `register_payment` (v3), recrea `v_loan_balances`, `v_loans_overview` y `v_report_loans` con interés acumulado y pendiente, y añade `v_loan_interest_periods` y `v_loan_alerts`. Todo es derivado: no crea tablas de saldos ni de periodos. Es idempotente, se aplica después de la 021 y termina con `notify pgrst, 'reload schema';`. Después de aplicarla, ejecuta `tests/loans.sql`, `tests/payments.sql` y `tests/reports.sql`.
+
+La 023 crea `loan_beneficiaries` con RLS e índices, valida el reparto con triggers diferidos, hace backfill de los préstamos existentes, añade las RPC transaccionales `create_loan` y `update_loan`, crea `v_loan_beneficiary_balances` y `v_report_beneficiaries` y revoca las escrituras directas de `authenticated` sobre `loans` y `loan_beneficiaries`. Es idempotente, se aplica después de la 022 y termina con `notify pgrst, 'reload schema';`. Después de aplicarla, ejecuta `tests/beneficiaries.sql` y toda la regresión.
+
 ## Pruebas
 
 | Archivo | Contenido | Cómo ejecutarlo |
 |---|---|---|
 | `tests/people.sql` | pgTAP de personas (spec 002): alta, documento, normalización, RN-15, inmutabilidad, formatos, permisos y RLS | `psql "$SUPABASE_DB_URL" -f supabase/tests/people.sql` |
-| `tests/loans.sql` | pgTAP de préstamos (spec 003): CP-01 a CP-28, CP-37 a CP-39 y CP-41 a CP-43 (reglas de alta y edición, anulación, estados, vista y permisos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/loans.sql` |
-| `tests/payments.sql` | pgTAP de pagos (spec 004): CP-44 a CP-61 y CP-69/CP-70 (registro, anulación, reapertura, historial, notas, permisos y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/payments.sql` |
-| `tests/reports.sql` | pgTAP de reportes (spec 005): CP-71 a CP-77, CP-80 y CP-84 (resumen, filtros, exclusión de anulados, moneda y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/reports.sql` |
+| `tests/loans.sql` | pgTAP de préstamos (specs 003, 008 y 009): CP-01 a CP-28, CP-37 a CP-39, CP-41 a CP-43 y CP-110 a CP-124 (reglas de alta y edición, términos, devengo, anulación, estados, vistas y permisos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/loans.sql` |
+| `tests/payments.sql` | pgTAP de pagos (specs 004 y 009): CP-44 a CP-61, CP-69/CP-70 y CP-71/CP-72 (registro, asignación a interés y capital, anulación, reapertura, historial, notas, permisos y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/payments.sql` |
+| `tests/reports.sql` | pgTAP de reportes (specs 005, 008 y 009): CP-71 a CP-77, CP-80, CP-84 y CP-120 a CP-122 (resumen, filtros, exclusión de anulados, moneda, interés y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/reports.sql` |
 | `tests/catalogs.sql` | pgTAP de catálogos (spec 006): CP-86 a CP-94 y CP-96 a CP-99 (listado, alta por tipo, edición, estado, inmutabilidad, código, sin borrado, RLS, uso, `catalog_types`, metadatos y validación de documentos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/catalogs.sql` |
+| `tests/beneficiaries.sql` | pgTAP de beneficiarios (spec 010): CP-140 a CP-152 (reparto, suma exacta, bloqueo tras pago, RPC transaccionales, proporción de intereses y pagos, vistas y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/beneficiaries.sql` |
 
 Cada archivo se ejecuta dentro de `begin; ... rollback;`, así que no deja datos. Requiere `pgtap` instalado en el esquema `extensions`. Se puede ejecutar con `psql` contra el proyecto de **desarrollo** o pegar el archivo completo en el SQL Editor (no usa metacomandos de `psql`). Si alguna aserción falla, `finish(true)` corta la ejecución con el detalle. En PowerShell, usa `psql $env:SUPABASE_DB_URL -f ...`; en bash, `psql "$SUPABASE_DB_URL" -f ...`.
 
@@ -165,9 +172,10 @@ El resultado debe ser `paid = 60`, `balance = 40` y `active_payments = 1`. Repit
 
 ## Datos de QA para la interfaz
 
-`seed/qa_seed.sql` no es una migración: es un seed **destructivo** para el proyecto de **desarrollo**. Borra los pagos, préstamos, personas y catálogos propios del único usuario y crea 2 personas y 13 préstamos que cubren los estados Vigente, Vencido, Cancelado y Anulado, tasa 0, montos con miles y decimales, descripciones vacías y un desempate por `id`.
+`seed/qa_seed.sql` no es una migración: es un seed **destructivo** para el proyecto de **desarrollo**. Borra los pagos, préstamos, personas y catálogos propios del único usuario y crea 2 personas y 13 préstamos que cubren los estados Vigente, Vencido, Cancelado y Anulado, tasa 0, montos con miles y decimales, descripciones vacías, un desempate por `id` y préstamos con uno y dos beneficiarios.
 
 - Se ejecuta a mano en el SQL Editor, como `postgres`, y termina con un resumen que debe devolver `13 | 6 | 3 | 2 | 2`.
+- El préstamo `QA · Capital de trabajo` reparte 617.28 entre QA Luis y QA Ana para los reportes por beneficiario (RN-44).
 - Simula la sesión del prestamista con `set local role authenticated` y `request.jwt.claims`, igual que las pruebas de concurrencia.
 - Las fechas son relativas a `public.today()`, así que el dataset no caduca.
 - No se ejecuta en producción ni se incluye en `supabase db push`.
@@ -197,5 +205,5 @@ El resultado debe ser `paid = 60`, `balance = 40` y `active_payments = 1`. Repit
 ## Documentación relacionada
 
 - `docs/DATA_MODEL.md`: tablas, vistas, funciones y RLS.
-- `docs/BUSINESS_RULES.md`: reglas de negocio (RN-01 a RN-23).
+- `docs/BUSINESS_RULES.md`: reglas de negocio (RN-01 a RN-46).
 - `docs/SECURITY.md`: autenticación, autorización y secretos.

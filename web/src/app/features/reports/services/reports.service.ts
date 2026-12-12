@@ -5,7 +5,10 @@ import { pageRange } from '../../../core/utils/pagination';
 import { matchErrorMessage } from '../../../core/utils/postgrest-error';
 import type { ErrorMessageRule } from '../../../core/utils/postgrest-error';
 import {
+  BeneficiaryReportPage,
+  BeneficiaryReportRow,
   EMPTY_REPORT_SUMMARY,
+  ReportAlert,
   ReportCurrency,
   ReportFilters,
   ReportLoan,
@@ -19,17 +22,48 @@ const REPORT_COLUMNS = [
   'person_id',
   'person_full_name',
   'amount',
-  'interest_amount',
+  'interest_accrued',
+  'interest_paid',
+  'interest_outstanding',
   'total_due',
   'paid_amount',
   'balance',
   'interest_recovered',
   'disbursement_date',
   'due_date',
+  'next_due_date',
+  'days_to_due',
+  'overdue_days',
   'financial_status',
   'currency_id',
   'currency_code',
   'currency_name',
+].join(',');
+
+const BENEFICIARY_COLUMNS = [
+  'beneficiary_id',
+  'loan_id',
+  'person_id',
+  'person_full_name',
+  'amount',
+  'share',
+  'interest_accrued',
+  'interest_paid',
+  'interest_outstanding',
+  'capital_outstanding',
+  'paid_amount',
+  'balance',
+  'loan_person_id',
+  'loan_person_full_name',
+  'currency_id',
+  'currency_code',
+  'currency_name',
+  'disbursement_date',
+  'due_date',
+  'next_due_date',
+  'days_to_due',
+  'overdue_days',
+  'financial_status',
 ].join(',');
 
 export class ReportsError extends Error {
@@ -123,6 +157,28 @@ export class ReportsService {
     return rows[0] ?? { ...EMPTY_REPORT_SUMMARY };
   }
 
+  /** Alertas de vencimiento para el dashboard, desde `v_loan_alerts`. */
+  async listAlerts(currencyCode: string): Promise<ReportAlert[]> {
+    if (!currencyCode) {
+      return [];
+    }
+
+    const { data, error } = await this.supabase.client
+      .from('v_loan_alerts')
+      .select(
+        'loan_id, person_id, person_full_name, currency_code, alert_type, alert_date, days, interest_outstanding, period_interest, balance',
+      )
+      .eq('currency_code', currencyCode)
+      .order('alert_date', { ascending: true })
+      .order('loan_id', { ascending: true });
+
+    if (error) {
+      throw new ReportsError('No se pudieron cargar los próximos cobros.');
+    }
+
+    return (data ?? []) as unknown as ReportAlert[];
+  }
+
   /** Página del reporte desde `v_report_loans`; los cálculos vienen de la vista. */
   async list(filters: ReportFilters, page: number, pageSize: number): Promise<ReportPage> {
     if (!filters.currencyCode) {
@@ -161,5 +217,76 @@ export class ReportsService {
       rows: (data ?? []) as unknown as ReportLoan[],
       total: count ?? 0,
     };
+  }
+
+  /** Página del reporte por beneficiario desde `v_report_beneficiaries`. */
+  async listBeneficiaries(
+    filters: ReportFilters,
+    page: number,
+    pageSize: number,
+  ): Promise<BeneficiaryReportPage> {
+    if (!filters.currencyCode) {
+      throw new ReportsError('Selecciona una moneda para ver el reporte.');
+    }
+
+    let query = this.supabase.client
+      .from('v_report_beneficiaries')
+      .select(BENEFICIARY_COLUMNS, { count: 'exact' })
+      .eq('currency_code', filters.currencyCode);
+
+    if (filters.from) {
+      query = query.gte('disbursement_date', filters.from);
+    }
+    if (filters.to) {
+      query = query.lte('disbursement_date', filters.to);
+    }
+    if (filters.personId) {
+      query = query.eq('loan_person_id', filters.personId);
+    }
+    if (filters.beneficiaryId) {
+      query = query.eq('person_id', filters.beneficiaryId);
+    }
+    if (filters.status !== 'all') {
+      query = query.eq('financial_status', filters.status);
+    }
+
+    const { from, to } = reportRange(page, pageSize);
+    const { data, error, count } = await query
+      .order('balance', { ascending: false })
+      .order('beneficiary_id', { ascending: true })
+      .range(from, to);
+
+    if (error) {
+      throw new ReportsError('No se pudo cargar el reporte por beneficiario.');
+    }
+
+    return {
+      rows: (data ?? []) as unknown as BeneficiaryReportRow[],
+      total: count ?? 0,
+    };
+  }
+
+  /** Mayores saldos por beneficiario para el dashboard (RF-07). */
+  async listBeneficiaryPortfolio(
+    currencyCode: string,
+    limit = 5,
+  ): Promise<BeneficiaryReportRow[]> {
+    if (!currencyCode) {
+      return [];
+    }
+
+    const { data, error } = await this.supabase.client
+      .from('v_report_beneficiaries')
+      .select(BENEFICIARY_COLUMNS)
+      .eq('currency_code', currencyCode)
+      .order('balance', { ascending: false })
+      .order('beneficiary_id', { ascending: true })
+      .limit(limit);
+
+    if (error) {
+      throw new ReportsError('No se pudo cargar la cartera por beneficiario.');
+    }
+
+    return (data ?? []) as unknown as BeneficiaryReportRow[];
   }
 }

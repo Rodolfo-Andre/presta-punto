@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openSelect } from './support';
+import {
+  detailDialog,
+  openSelect,
+  paymentDialog,
+  toast,
+  voidPaymentDialog,
+} from './support';
 
 const MONTHS = [
   'enero',
@@ -224,7 +230,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('Detalle del préstamo');
     await expect(dialog).toContainText('S/ 600.00');
-    await expect(dialog).toContainText('S/ 660.00');
+    await expect(dialog).toContainText('S/ 602.00');
     await expect(dialog).toContainText(/Fecha de desembolso\s*\d{1,2} [a-z]{3}\. \d{4}/);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
@@ -286,7 +292,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
   test('CP-36 valida el alta sin enviar peticiones', async ({ page }) => {
     const posts: string[] = [];
     page.on('request', (request) => {
-      if (request.method() === 'POST' && request.url().includes('/rest/v1/loans')) {
+      if (request.method() === 'POST' && request.url().includes('/rest/v1/rpc/create_loan')) {
         posts.push(request.url());
       }
     });
@@ -302,6 +308,9 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await expect(dialog).toContainText('La tasa es obligatoria.');
     await expect(dialog).toContainText('Selecciona la modalidad de pago.');
     await expect(dialog).toContainText('La fecha de desembolso es obligatoria.');
+    await expect(dialog).toContainText(
+      'Indica la persona y un monto mayor a 0 en cada beneficiario.',
+    );
     expect(posts).toHaveLength(0);
 
     await page.locator('#amount').fill('0');
@@ -355,13 +364,13 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
   test('CP-38 registra un monto fijo sin vencimiento', async ({ page }) => {
     let payload: Record<string, unknown> | null = null;
 
-    await page.route('**/rest/v1/loans**', async (route) => {
+    await page.route('**/rest/v1/rpc/create_loan', async (route) => {
       if (route.request().method() === 'POST') {
         payload = route.request().postDataJSON() as Record<string, unknown>;
         await route.fulfill({
-          status: 201,
+          status: 200,
           contentType: 'application/json',
-          body: '[]',
+          body: '"22222222-2222-4222-8222-000000000099"',
         });
       } else {
         await route.continue();
@@ -382,14 +391,151 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await pickDate(page, '#disbursement_date', 0);
     await pickOption(page, '#payment_modality_id', 'Pago libre');
 
+    await pickOption(page, '#beneficiary_person_0', /Torres, QA Ana/);
+    await page.locator('#beneficiary_amount_0').fill('1000');
+    await page.locator('#beneficiary_amount_0').blur();
+    await expect(dialog).toContainText('Reparto completo.');
+
     // La fecha límite es opcional (RN-12 v2): el formulario es válido sin ella.
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(dialog).toBeHidden();
 
     expect(payload).not.toBeNull();
-    expect(payload?.['fixed_interest_amount']).toBe(60);
-    expect(payload?.['interest_rate']).toBeNull();
-    expect(payload?.['due_date']).toBeNull();
-    await page.unroute('**/rest/v1/loans**');
+    expect(payload?.['p_fixed_interest_amount']).toBe(60);
+    expect(payload?.['p_interest_rate']).toBeNull();
+    expect(payload?.['p_due_date']).toBeNull();
+    expect(payload?.['p_beneficiaries']).toEqual([
+      { person_id: expect.any(String), amount: 1000 },
+    ]);
+    await page.unroute('**/rest/v1/rpc/create_loan');
+  });
+
+  test('CP-39 exige que el reparto sume el capital y envía dos beneficiarios', async ({ page }) => {
+    let payload: Record<string, unknown> | null = null;
+    const posts: string[] = [];
+
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/rest/v1/rpc/create_loan')) {
+        posts.push(request.url());
+      }
+    });
+
+    await page.route('**/rest/v1/rpc/create_loan', async (route) => {
+      payload = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '"22222222-2222-4222-8222-000000000098"',
+      });
+    });
+
+    await gotoLoans(page);
+    await page.getByRole('button', { name: 'Registrar préstamo' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    await pickOption(page, '#person_id', /Torres, QA Ana/);
+    await page.locator('#amount').fill('1000');
+    await page.locator('#interest_rate').fill('10');
+    await pickDate(page, '#disbursement_date', 0);
+    await pickOption(page, '#payment_modality_id', 'Pago libre');
+
+    await pickOption(page, '#beneficiary_person_0', /Torres, QA Ana/);
+    await page.locator('#beneficiary_amount_0').fill('600');
+    await page.locator('#beneficiary_amount_0').blur();
+    await dialog.getByRole('button', { name: 'Agregar beneficiario' }).click();
+    await pickOption(page, '#beneficiary_person_1', /Ramos, QA Luis/);
+    await page.locator('#beneficiary_amount_1').fill('300');
+    await page.locator('#beneficiary_amount_1').blur();
+
+    await expect(dialog).toContainText('Faltan S/ 100.00.');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(dialog).toContainText('La suma de los beneficiarios debe ser igual al monto del préstamo.');
+    expect(posts).toHaveLength(0);
+
+    await page.locator('#beneficiary_amount_1').fill('400');
+    await page.locator('#beneficiary_amount_1').blur();
+    await expect(dialog).toContainText('Reparto completo.');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(dialog).toBeHidden();
+
+    expect(payload).not.toBeNull();
+    expect(payload?.['p_beneficiaries']).toEqual([
+      { person_id: expect.any(String), amount: 600 },
+      { person_id: expect.any(String), amount: 400 },
+    ]);
+    await page.unroute('**/rest/v1/rpc/create_loan');
+  });
+
+  test('CP-40 muestra el desglose por beneficiario en el detalle', async ({ page }) => {
+    await gotoLoans(page);
+
+    const row = page.locator('table tbody tr').filter({ hasText: 'S/ 1,234.56' });
+    await expect(row).toHaveCount(1);
+    await row.getByRole('button').first().click();
+
+    const dialog = detailDialog(page);
+    await expect(dialog).toBeVisible();
+    const beneficiaries = dialog.getByRole('heading', { name: 'Beneficiarios' });
+    await expect(beneficiaries).toBeVisible();
+
+    const table = dialog.locator('table').first();
+    await expect(table.locator('tbody tr')).toHaveCount(2);
+    await expect(table).toContainText('Torres, QA Ana');
+    await expect(table).toContainText('Ramos, QA Luis');
+    await expect(table).toContainText('50 %');
+    await expect(table).toContainText('S/ 617.28');
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  });
+
+  test('CP-41 bloquea los beneficiarios tras registrar un pago', async ({ page }) => {
+    const row = page.locator('table tbody tr').filter({ hasText: 'S/ 1,234.56' });
+
+    await gotoLoans(page);
+    await row.getByRole('button').first().click();
+    const detail = detailDialog(page);
+    await expect(detail).toBeVisible();
+
+    await detail.getByRole('button', { name: 'Registrar pago' }).click();
+    const payment = paymentDialog(page);
+    await expect(payment).toBeVisible();
+    await page.locator('#payment_amount').fill('1');
+    await payment.getByRole('button', { name: 'Registrar pago' }).click();
+    await expect(toast(page, 'Pago registrado')).toBeVisible();
+    await expect(payment).toBeHidden();
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+
+    // El listado se recarga para reflejar `active_payments_count` (RN-43).
+    await page.reload();
+    await expect(page.locator('table tbody tr')).toHaveCount(10);
+
+    await row
+      .getByRole('button', { name: 'Acciones del préstamo de Ramos, QA Luis' })
+      .click();
+    await page.getByRole('menuitem', { name: 'Editar' }).click();
+
+    const form = page.getByRole('dialog').filter({ hasText: 'Editar préstamo' });
+    await expect(form).toBeVisible();
+    await expect(form).toContainText(
+      'Los beneficiarios y sus montos no se pueden modificar con pagos vigentes (RN-43).',
+    );
+    await expect(page.locator('#beneficiary_person_0')).toBeDisabled();
+    await expect(page.locator('#beneficiary_amount_0')).toBeDisabled();
+    await expect(form.getByRole('button', { name: 'Agregar beneficiario' })).toHaveCount(0);
+    await form.getByRole('button', { name: 'Cancelar' }).click();
+
+    // Se anula el pago para devolver el préstamo a su estado inicial.
+    await row.getByRole('button').first().click();
+    await expect(detail).toBeVisible();
+    await detail.getByRole('button', { name: 'Anular pago' }).click();
+    const voidForm = voidPaymentDialog(page);
+    await page.locator('#void_payment_reason').fill('QA · Pago de CP-41');
+    await voidForm.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(toast(page, 'Pago anulado')).toBeVisible();
+    await expect(voidForm).toBeHidden();
   });
 });

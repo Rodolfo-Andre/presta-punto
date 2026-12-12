@@ -19,13 +19,18 @@ function makeLoan(overrides: Partial<ReportLoan> = {}): ReportLoan {
     person_id: 'per-1',
     person_full_name: 'Ana Pérez',
     amount: 100,
-    interest_amount: 10,
+    interest_accrued: 10,
+    interest_paid: 0,
+    interest_outstanding: 10,
     total_due: 110,
     paid_amount: 0,
     balance: 110,
     interest_recovered: 0,
     disbursement_date: '2026-11-01',
     due_date: '2026-12-01',
+    next_due_date: '2026-12-01',
+    days_to_due: 5,
+    overdue_days: 0,
     financial_status: 'current',
     currency_id: 'cur-pen',
     currency_code: 'PEN',
@@ -44,11 +49,15 @@ describe('ReportsComponent', () => {
   let listCurrencies: jasmine.Spy;
   let listPeople: jasmine.Spy;
   let listSpy: jasmine.Spy;
+  let listBeneficiaries: jasmine.Spy;
 
   beforeEach(async () => {
     listCurrencies = jasmine.createSpy('listCurrencies').and.resolveTo(CURRENCIES);
     listPeople = jasmine.createSpy('listPeople').and.resolveTo(PEOPLE);
     listSpy = jasmine.createSpy('list').and.resolveTo({ rows: [makeLoan()], total: 1 });
+    listBeneficiaries = jasmine
+      .createSpy('listBeneficiaries')
+      .and.resolveTo({ rows: [], total: 0 });
 
     await TestBed.configureTestingModule({
       imports: [ReportsComponent],
@@ -56,7 +65,7 @@ describe('ReportsComponent', () => {
         ReportFiltersStore,
         {
           provide: ReportsService,
-          useValue: { listCurrencies, listPeople, list: listSpy },
+          useValue: { listCurrencies, listPeople, list: listSpy, listBeneficiaries },
         },
       ],
     }).compileComponents();
@@ -75,6 +84,15 @@ describe('ReportsComponent', () => {
     expect(component.rows()).toEqual([makeLoan()]);
     expect(component.total()).toBe(1);
     expect(component.loading()).toBeFalse();
+  });
+
+  it('carga la tabla por beneficiario con los filtros compartidos', async () => {
+    await component.init();
+    await flush();
+
+    expect(listBeneficiaries).toHaveBeenCalledWith(store.filters(), 1, 10);
+    expect(component.beneficiaryRows()).toEqual([]);
+    expect(component.beneficiariesLoading()).toBeFalse();
   });
 
   it('no consulta el listado si no hay moneda', async () => {
@@ -132,6 +150,7 @@ describe('ReportsComponent', () => {
       from: '2026-01-01',
       to: null,
       personId: null,
+      beneficiaryId: null,
       status: 'current',
     };
 
@@ -150,6 +169,7 @@ describe('ReportsComponent', () => {
       from: '2026-01-01',
       to: null,
       personId: 'per-1',
+      beneficiaryId: null,
       status: 'overdue',
     });
     component.page.set(2);

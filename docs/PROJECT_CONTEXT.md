@@ -13,7 +13,7 @@ Un único usuario: el prestamista, con un único rol. Las personas registradas s
 |---|---|
 | M1 Auth y base | Inicio de sesión, layout, manejo de errores, RLS |
 | M2 Personas | Alta, edición, consulta y baja lógica; historial de préstamos |
-| M3 Préstamos | Registro, edición, anulación, interés fijo, saldo y estados |
+| M3 Préstamos | Registro, edición, anulación, interés mensual, vencimiento opcional, beneficiarios, saldo y estados |
 | M4 Pagos | Registro, anulación, actualización automática del saldo |
 | M5 Reportes y dashboard | Indicadores, filtros por fecha, persona y estado, gráficos y tablas |
 | M6 Catálogos | Mantenimiento de tipos de catálogo, metadatos y desactivación |
@@ -26,8 +26,8 @@ Un único usuario: el prestamista, con un único rol. Las personas registradas s
 | ID | Decisión |
 |---|---|
 | D1, D2 | Un prestamista, un solo rol |
-| D3 | Interés fijo: porcentaje único sobre el monto |
-| D5 | Modalidades: pago libre y pago único (informativa en el MVP, D18) |
+| D3 | Interés mensual sobre el capital pendiente; porcentaje o monto fijo mensual (specs 008 y 009) |
+| D5 | Modalidad informativa: solo «Pago libre»; «Pago único» queda inactiva (RN-23 v2) |
 | D6 | Pagos se aplican primero al interés y luego al capital |
 | D7 | Sin interés moratorio |
 | D8 | Cancelado = pagado en su totalidad; Anulado = registrado por error |

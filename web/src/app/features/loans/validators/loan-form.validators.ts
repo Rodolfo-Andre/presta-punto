@@ -1,4 +1,4 @@
-import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { AbstractControl, FormArray, ValidationErrors, ValidatorFn } from '@angular/forms';
 import {
   dateValue,
   hasMaxTwoDecimals,
@@ -115,6 +115,11 @@ export function loanDatesValidator(options: LoanDatesOptions): ValidatorFn {
   };
 }
 
+export interface LoanBeneficiaryRawValue {
+  person_id: string | null;
+  amount: number | null;
+}
+
 export interface LoanFormRawValue {
   person_id: string | null;
   amount: number | null;
@@ -126,6 +131,55 @@ export interface LoanFormRawValue {
   due_date: Date | null;
   payment_modality_id: string | null;
   description: string;
+  beneficiaries: LoanBeneficiaryRawValue[];
+}
+
+/** Tolerancia de céntimo para comparar la suma con el capital. */
+const TOTAL_TOLERANCE = 0.005;
+
+/**
+ * Valida la sección de beneficiarios (RN-41, RN-42): al menos una fila,
+ * personas y montos completos, sin personas repetidas y suma igual al capital.
+ * Se aplica al grupo del formulario porque depende del control `amount`.
+ */
+export function beneficiariesValidator(group: AbstractControl): ValidationErrors | null {
+  const array = group.get('beneficiaries');
+  if (!(array instanceof FormArray)) {
+    return null;
+  }
+
+  const rows = array.controls;
+  if (rows.length === 0) {
+    return { beneficiariesRequired: true };
+  }
+
+  const people = new Set<string>();
+  let total = 0;
+
+  for (const row of rows) {
+    const personId = row.get('person_id')?.value as string | null;
+    const amount = numberValue(row.get('amount'));
+
+    if (!personId || amount === null) {
+      return { beneficiariesIncomplete: true };
+    }
+    if (amount <= 0 || !hasMaxTwoDecimals(amount)) {
+      return { beneficiariesIncomplete: true };
+    }
+    if (people.has(personId)) {
+      return { beneficiariesDuplicate: true };
+    }
+
+    people.add(personId);
+    total += amount;
+  }
+
+  const capital = numberValue(group.get('amount'));
+  if (capital !== null && Math.abs(total - capital) > TOTAL_TOLERANCE) {
+    return { beneficiariesMismatch: true };
+  }
+
+  return null;
 }
 
 /**
@@ -147,5 +201,9 @@ export function toLoanInput(value: LoanFormRawValue, isFixed: boolean): LoanInpu
     due_date: toDateOnly(value.due_date),
     payment_modality_id: value.payment_modality_id ?? '',
     description: description.length > 0 ? description : null,
+    beneficiaries: value.beneficiaries.map((beneficiary) => ({
+      person_id: beneficiary.person_id ?? '',
+      amount: beneficiary.amount ?? 0,
+    })),
   };
 }

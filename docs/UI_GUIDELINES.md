@@ -178,13 +178,17 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 
 ### Préstamos
 
-- El tipo de interés es un desplegable obligatorio («Porcentaje» o «Monto fijo»). Con «Porcentaje» se muestra la tasa (%) y con «Monto fijo» el importe en la moneda del préstamo; solo se envía el valor del tipo elegido.
+- El tipo de interés es un desplegable obligatorio («Porcentaje» o «Monto fijo»). Con «Porcentaje» se muestra la tasa mensual (%) y con «Monto fijo» el importe mensual en la moneda del préstamo; solo se envía el valor del tipo elegido.
 - La fecha límite es opcional; sin ella el préstamo no vence por calendario y el listado y los reportes muestran `—`.
-- Con pagos vigentes, monto, tipo y valor del interés, moneda y fecha de desembolso quedan bloqueados con una explicación (RN-13).
+- La sección «Beneficiarios» reparte el capital entre personas con «Agregar beneficiario» y «Quitar». Al menos debe haber uno, sin repetir personas, y la suma debe ser exactamente el monto; el total asignado y los avisos «Faltan», «Sobran» o «Reparto completo» se actualizan al escribir. El deudor puede ser beneficiario.
+- Con pagos vigentes, monto, tipo y valor del interés, moneda y fecha de desembolso quedan bloqueados con una explicación (RN-13); el reparto de beneficiarios pasa a solo lectura con su propio aviso (RN-43).
 
 ### Detalle de préstamo
 
-- Resumen superior con: monto, interés, total a pagar, pagado y **saldo pendiente** (el saldo se destaca).
+- Resumen superior con capital, tasa o interés fijo mensual, interés acumulado, interés pagado, interés pendiente, capital pendiente y **saldo pendiente** (el saldo se destaca).
+- Alerta de vencimiento cuando corresponde («Por vencer» o «Vencido» con los días transcurridos) y próximo cierre del periodo.
+- Cronograma de periodos mensuales con capital base, días, interés, pagado, pendiente y estado.
+- Tabla «Beneficiarios» con persona, monto, porcentaje del capital, interés acumulado, interés pendiente, capital pendiente y saldo.
 - Estado del préstamo visible junto al título.
 - Botón primario "Registrar pago" si el préstamo está activo y tiene saldo; si está cancelado se deshabilita con una explicación breve, y si está anulado no se muestra.
 - Historial de movimientos debajo del resumen y de los datos del préstamo (ver "Pagos").
@@ -193,7 +197,7 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 ### Pagos
 
 - Se registran y anulan desde el detalle del préstamo; no hay una pantalla global de pagos.
-- Formulario de registro con monto, fecha y notas opcionales. El monto no puede superar el saldo; la fecha no puede ser anterior al desembolso. Las fechas futuras se permiten con un aviso informativo no bloqueante.
+- Formulario de registro con monto, fecha y notas opcionales. Muestra el interés pendiente y el saldo, y advierte que el pago se aplica primero al interés. El monto no puede superar el saldo a la fecha; la fecha no puede ser anterior al desembolso ni futura (RN-38).
 - El historial muestra fecha, movimiento, monto, estado y detalle o motivo, del más reciente al más antiguo. Un pago anulado aparece como pago original con estado "Anulado" y como movimiento de anulación con su fecha y motivo.
 - Estados del pago: Vigente (verde/success) y Anulado (gris/secondary), siempre con texto e icono.
 - La anulación exige confirmación y motivo obligatorio. Si el préstamo estaba cancelado, se advierte que volverá a vigente o vencido.
@@ -202,15 +206,17 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 ### Dashboard
 
 - Selector de moneda en la parte superior; todo se calcula para la moneda elegida y nunca se suman monedas distintas.
-- Tarjetas de indicadores: total prestado, total recuperado, intereses generados, intereses recuperados y saldo pendiente. El saldo pendiente se destaca.
+- Tarjetas de indicadores: total prestado, total recuperado, intereses generados, intereses recuperados, interés por cobrar, cobros por vencer y saldo pendiente. El saldo pendiente se destaca.
+- Tabla de próximos cobros con las alertas de vencimiento y tabla de cartera por beneficiario con los mayores saldos.
 - Gráficos sencillos con PrimeNG (`p-chart` + `chart.js`): préstamos por estado y recuperado frente a pendiente. Cada gráfico lleva leyenda visible y un resumen textual o tabla equivalente; la información no depende solo del color.
-- Filtros compartidos con Reportes: rango de fechas de desembolso, persona y estado financiero. «Limpiar filtros» vuelve a la cartera completa sin cambiar la moneda.
+- Filtros compartidos con Reportes: rango de fechas de desembolso, persona y estado financiero. El filtro por beneficiario no se muestra en el dashboard porque las tarjetas son totales por préstamo. «Limpiar filtros» vuelve a la cartera completa sin cambiar la moneda.
 - Esqueleto, vacío, error y «Reintentar» en tarjetas y gráficos.
 
 ### Reportes
 
-- Mismos filtros y selector de moneda que el dashboard.
-- Tabla paginada con persona, monto, interés, total a pagar, pagado, saldo, estado, desembolso y fecha límite; saldo destacado y montos a la derecha con cifras tabulares.
+- Mismos filtros y selector de moneda que el dashboard, más el filtro por beneficiario, que aplica solo a la tabla «Por beneficiario».
+- Tabla paginada con persona, monto, interés acumulado, interés pendiente, total a pagar, pagado, saldo, estado, desembolso y próximo cierre; saldo destacado y montos a la derecha con cifras tabulares.
+- Tabla «Por beneficiario» con nombre, préstamo, monto, porcentaje, interés acumulado, interés pendiente, capital pendiente y saldo.
 - Sin exportación en el MVP.
 - En móvil, columnas reducidas a persona, saldo y estado, con scroll horizontal controlado.
 - Esqueleto, vacío, error y «Reintentar».
@@ -266,7 +272,7 @@ Toda pantalla que carga datos implementa los cuatro estados.
 ## 10. Textos (microcopy)
 
 - Español claro y directo; el mismo término para el mismo concepto en toda la aplicación.
-- Términos fijos, coherentes con `docs/BUSINESS_RULES.md`: Monto, Interés, Total a pagar, Pagado, Saldo pendiente, Anular, Dar de baja.
+- Términos fijos, coherentes con `docs/BUSINESS_RULES.md`: Monto, Capital, Tasa de interés, Interés acumulado, Interés pendiente, Total a pagar, Pagado, Saldo pendiente, Beneficiario, Anular, Dar de baja.
 - Mensajes de error sin jerga ni detalles de la base de datos.
 - Los botones nombran la acción ("Registrar pago", "Guardar cambios").
 

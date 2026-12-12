@@ -85,6 +85,23 @@ interface SelectOption<T> {
           />
         </div>
 
+        @if (showBeneficiary()) {
+          <div class="app-field">
+            <label for="reports-beneficiary" class="app-label">Beneficiario</label>
+            <p-select
+              formControlName="beneficiary"
+              inputId="reports-beneficiary"
+              [options]="beneficiaryOptions()"
+              optionLabel="label"
+              optionValue="value"
+              [filter]="true"
+              filterBy="label"
+              [disabled]="loading()"
+              class="w-full"
+            />
+          </div>
+        }
+
         <div class="app-field">
           <label for="reports-status" class="app-label">Estado</label>
           <p-select
@@ -130,6 +147,8 @@ export class ReportFiltersComponent {
   readonly people = input.required<ReportPerson[]>();
   readonly loading = input<boolean>(false);
   readonly peopleError = input<boolean>(false);
+  /** El dashboard no filtra por beneficiario: sus tarjetas son totales del préstamo. */
+  readonly showBeneficiary = input<boolean>(true);
 
   readonly filtersChange = output<ReportFilters>();
   readonly retryPeople = output<void>();
@@ -138,6 +157,7 @@ export class ReportFiltersComponent {
 
   readonly currencyControl = new FormControl<string>('', { nonNullable: true });
   readonly personControl = new FormControl<string>('', { nonNullable: true });
+  readonly beneficiaryControl = new FormControl<string>('', { nonNullable: true });
   readonly statusControl = new FormControl<ReportStatusFilter>('all', { nonNullable: true });
   readonly fromControl = new FormControl<Date | null>(null);
   readonly toControl = new FormControl<Date | null>(null);
@@ -147,6 +167,7 @@ export class ReportFiltersComponent {
     from: this.fromControl,
     to: this.toControl,
     person: this.personControl,
+    beneficiary: this.beneficiaryControl,
     status: this.statusControl,
   });
 
@@ -174,12 +195,21 @@ export class ReportFiltersComponent {
     })),
   ]);
 
+  readonly beneficiaryOptions = computed<SelectOption<string>[]>(() => [
+    { label: 'Todos', value: '' },
+    ...this.people().map((person) => ({
+      label: personLabel(person),
+      value: person.id,
+    })),
+  ]);
+
   readonly hasFilters = computed<boolean>(() => {
     const filters = this.filters();
     return (
       filters.from !== null ||
       filters.to !== null ||
       filters.personId !== null ||
+      filters.beneficiaryId !== null ||
       filters.status !== 'all'
     );
   });
@@ -194,6 +224,9 @@ export class ReportFiltersComponent {
         }
         if (this.personControl.value !== (filters.personId ?? '')) {
           this.personControl.setValue(filters.personId ?? '', { emitEvent: false });
+        }
+        if (this.beneficiaryControl.value !== (filters.beneficiaryId ?? '')) {
+          this.beneficiaryControl.setValue(filters.beneficiaryId ?? '', { emitEvent: false });
         }
         if (this.statusControl.value !== filters.status) {
           this.statusControl.setValue(filters.status, { emitEvent: false });
@@ -212,6 +245,10 @@ export class ReportFiltersComponent {
       .subscribe(() => this.emitFilters());
 
     this.personControl.valueChanges
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
+      .subscribe(() => this.emitFilters());
+
+    this.beneficiaryControl.valueChanges
       .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe(() => this.emitFilters());
 
@@ -235,6 +272,7 @@ export class ReportFiltersComponent {
 
   clear(): void {
     this.personControl.setValue('', { emitEvent: false });
+    this.beneficiaryControl.setValue('', { emitEvent: false });
     this.statusControl.setValue('all', { emitEvent: false });
     this.fromControl.setValue(null, { emitEvent: false });
     this.toControl.setValue(null, { emitEvent: false });
@@ -247,6 +285,8 @@ export class ReportFiltersComponent {
       from: toDateOnly(this.fromControl.value),
       to: toDateOnly(this.toControl.value),
       personId: this.personControl.value.length > 0 ? this.personControl.value : null,
+      beneficiaryId:
+        this.beneficiaryControl.value.length > 0 ? this.beneficiaryControl.value : null,
       status: this.statusControl.value,
     });
   }

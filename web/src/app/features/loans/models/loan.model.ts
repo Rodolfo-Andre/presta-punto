@@ -20,12 +20,19 @@ export interface Loan {
   interest_type_name: string | null;
   interest_rate: number | null;
   fixed_interest_amount: number | null;
-  interest_amount: number;
+  capital_outstanding: number;
+  interest_accrued: number;
+  interest_paid: number;
+  interest_outstanding: number;
   total_due: number;
   paid_amount: number;
   balance: number;
   interest_recovered: number;
   principal_recovered: number;
+  next_due_date: string | null;
+  days_to_due: number | null;
+  overdue_days: number;
+  overdue_since: string | null;
   disbursement_date: string;
   due_date: string | null;
   description: string | null;
@@ -56,6 +63,29 @@ export interface LoanInput {
   due_date: string | null;
   payment_modality_id: string;
   description: string | null;
+  beneficiaries: LoanBeneficiaryInput[];
+}
+
+/** Fila del formulario de beneficiarios (spec 010). */
+export interface LoanBeneficiaryInput {
+  person_id: string;
+  amount: number;
+}
+
+/** Reparto derivado por `v_loan_beneficiary_balances` (spec 010). */
+export interface LoanBeneficiary {
+  beneficiary_id: string;
+  loan_id: string;
+  person_id: string;
+  person_full_name: string;
+  amount: number;
+  share: number;
+  interest_accrued: number;
+  interest_paid: number;
+  interest_outstanding: number;
+  capital_outstanding: number;
+  paid_amount: number;
+  balance: number;
 }
 
 export interface LoanFilters {
@@ -86,4 +116,34 @@ export interface CatalogOption {
   id: string;
   code: string;
   name: string;
+}
+
+export type LoanInterestPeriodStatus = 'pending' | 'paid' | 'due' | 'partial';
+
+/** Periodo mensual derivado por `v_loan_interest_periods` (spec 009). */
+export interface LoanInterestPeriod {
+  loan_id: string;
+  period_index: number;
+  period_start: string;
+  period_end: string;
+  base_capital: number;
+  days: number;
+  interest: number;
+  interest_paid: number;
+  interest_outstanding: number;
+  status: LoanInterestPeriodStatus;
+}
+
+/** Alerta de vencimiento derivada por `v_loan_alerts` (spec 009). */
+export interface LoanAlert {
+  loan_id: string;
+  person_id: string;
+  person_full_name: string;
+  currency_code: string | null;
+  alert_type: 'overdue' | 'due_soon';
+  alert_date: string;
+  days: number;
+  interest_outstanding: number;
+  period_interest: number;
+  balance: number;
 }

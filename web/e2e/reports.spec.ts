@@ -23,17 +23,27 @@ function filterForm(page: Page) {
   return page.locator('form[aria-label="Filtros de reportes"]');
 }
 
+function beneficiarySection(page: Page) {
+  return page.locator('section[aria-labelledby="beneficiaries-title"]');
+}
+
+function portfolioSection(page: Page) {
+  return page.locator('section[aria-labelledby="portfolio-title"]');
+}
+
 test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
   test('CP-71 muestra las cinco tarjetas de la cartera', async ({ page }) => {
     await gotoDashboard(page);
 
     await expect(page.getByText('Resumen de la cartera en PEN.')).toBeVisible();
-    await expect(cards(page)).toHaveCount(5);
+    await expect(cards(page)).toHaveCount(7);
     await expect(card(page, 'Total prestado')).toContainText('S/ 19,285.06');
-    await expect(card(page, 'Total recuperado')).toContainText('S/ 1,860.00');
-    await expect(card(page, 'Intereses generados')).toContainText('S/ 1,674.32');
-    await expect(card(page, 'Intereses recuperados')).toContainText('S/ 160.00');
-    await expect(card(page, 'Saldo pendiente')).toContainText('S/ 19,099.38');
+    await expect(card(page, 'Total recuperado')).toContainText('S/ 2,228.00');
+    await expect(card(page, 'Intereses generados')).toContainText('S/ 3,159.88');
+    await expect(card(page, 'Intereses recuperados')).toContainText('S/ 528.00');
+    await expect(card(page, 'Interés por cobrar')).toContainText('S/ 2,631.88');
+    await expect(card(page, 'Cobros por vencer')).toContainText('1');
+    await expect(card(page, 'Saldo pendiente')).toContainText('S/ 20,216.94');
   });
 
   test('CP-72 y CP-73 muestran estados y recuperado frente a pendiente', async ({ page }) => {
@@ -54,8 +64,8 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await expect(
       page.getByRole('img', { name: 'Importe recuperado frente al saldo pendiente' }),
     ).toBeVisible();
-    await expect(recoveredSection(page)).toContainText('S/ 1,860.00');
-    await expect(recoveredSection(page)).toContainText('S/ 19,099.38');
+    await expect(recoveredSection(page)).toContainText('S/ 2,228.00');
+    await expect(recoveredSection(page)).toContainText('S/ 20,216.94');
   });
 
   test('CP-74 filtra por rango de fechas de desembolso', async ({ page }) => {
@@ -65,8 +75,8 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await pickDate(page, '#reports-to', -1);
 
     await expect(card(page, 'Total prestado')).toContainText('S/ 1,350.00');
-    await expect(card(page, 'Intereses generados')).toContainText('S/ 135.00');
-    await expect(card(page, 'Saldo pendiente')).toContainText('S/ 1,485.00');
+    await expect(card(page, 'Intereses generados')).toContainText('S/ 9.50');
+    await expect(card(page, 'Saldo pendiente')).toContainText('S/ 1,359.50');
     await expect(statusSection(page).locator('ul li').nth(0)).toContainText('3');
     await expect(statusSection(page).locator('ul li').nth(1)).toContainText('0');
   });
@@ -77,8 +87,8 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await pickOption(page, '#reports-person', /Torres, QA Ana/);
 
     await expect(card(page, 'Total prestado')).toContainText('S/ 6,200.50');
-    await expect(card(page, 'Total recuperado')).toContainText('S/ 960.00');
-    await expect(card(page, 'Saldo pendiente')).toContainText('S/ 5,890.50');
+    await expect(card(page, 'Total recuperado')).toContainText('S/ 1,328.00');
+    await expect(card(page, 'Saldo pendiente')).toContainText('S/ 6,395.50');
   });
 
   test('CP-76 filtra por estado financiero', async ({ page }) => {
@@ -87,7 +97,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await pickOption(page, '#reports-status', 'Vencidos');
 
     await expect(card(page, 'Total prestado')).toContainText('S/ 12,500.00');
-    await expect(card(page, 'Saldo pendiente')).toContainText('S/ 13,625.00');
+    await expect(card(page, 'Saldo pendiente')).toContainText('S/ 14,996.66');
     await expect(statusSection(page).locator('ul li').nth(0)).toContainText('0');
     await expect(statusSection(page).locator('ul li').nth(1)).toContainText('3');
     await expect(statusSection(page).locator('ul li').nth(2)).toContainText('0');
@@ -100,7 +110,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await pickOption(page, '#reports-status', 'Vigentes');
 
     await expect(card(page, 'Total prestado')).toContainText('S/ 3,400.50');
-    await expect(card(page, 'Saldo pendiente')).toContainText('S/ 3,590.50');
+    await expect(card(page, 'Saldo pendiente')).toContainText('S/ 3,505.50');
     await expect(statusSection(page).locator('ul li').nth(0)).toContainText('4');
     await expect(statusSection(page).locator('ul li').nth(1)).toContainText('0');
     await expect(statusSection(page).locator('ul li').nth(2)).toContainText('0');
@@ -126,17 +136,18 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
   test('CP-79 muestra la tabla de reportes con formato y paginación', async ({ page }) => {
     await gotoReports(page);
 
-    const head = page.locator('table thead');
+    const head = page.locator('table thead').first();
     for (const column of [
       'Persona',
       'Monto',
-      'Interés',
+      'Interés acumulado',
+      'Interés pendiente',
       'Total a pagar',
       'Pagado',
       'Saldo',
       'Estado',
       'Desembolso',
-      'Fecha límite',
+      'Próximo cierre',
     ]) {
       await expect(head).toContainText(column);
     }
@@ -144,13 +155,17 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     const firstRow = page.locator('table tbody tr').first();
     await expect(firstRow).toContainText('Torres, QA Ana');
     await expect(firstRow).toContainText('S/ 600.00');
-    await expect(firstRow).toContainText('S/ 60.00');
-    await expect(firstRow).toContainText('S/ 660.00');
+    await expect(firstRow).toContainText('S/ 2.00');
+    await expect(firstRow).toContainText('S/ 602.00');
     await expect(firstRow).toContainText('Vigente');
     await expect(firstRow).toContainText(/\d{1,2} [a-z]{3}\. \d{4}/);
     await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 11');
 
-    await page.getByRole('button', { name: 'Página siguiente' }).click();
+    await page
+      .locator('.p-paginator')
+      .first()
+      .getByRole('button', { name: 'Página siguiente' })
+      .click();
 
     await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 11 a 11 de 11');
     const lastRow = page.locator('table tbody tr').first();
@@ -167,7 +182,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await page.goto('/dashboard');
 
     await expect(page.locator('.p-skeleton').first()).toBeVisible();
-    await expect(cards(page)).toHaveCount(5, { timeout: 15_000 });
+    await expect(cards(page)).toHaveCount(7, { timeout: 15_000 });
     await page.unroute(RPC_SUMMARY);
 
     await pickDate(page, '#reports-from', -2);
@@ -175,7 +190,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await expect(page.getByText('No hay préstamos con esos filtros.')).toBeVisible();
 
     await filterForm(page).getByRole('button', { name: 'Limpiar filtros' }).click();
-    await expect(cards(page)).toHaveCount(5);
+    await expect(cards(page)).toHaveCount(7);
 
     await page.route(RPC_SUMMARY, (route) => route.abort('failed'));
     await page.reload();
@@ -185,7 +200,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
 
     await page.unroute(RPC_SUMMARY);
     await page.getByRole('button', { name: 'Reintentar' }).click();
-    await expect(cards(page)).toHaveCount(5);
+    await expect(cards(page)).toHaveCount(7);
   });
 
   test('CP-82 expone los gráficos y navega con teclado', async ({ page }) => {
@@ -201,7 +216,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
       'Vigentes',
     );
     await expect(page.locator('ul[aria-label="Resumen de recuperado y pendiente"]')).toContainText(
-      'S/ 1,860.00',
+      'S/ 2,228.00',
     );
 
     await page.locator('#reports-currency').focus();
@@ -249,6 +264,31 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     expect(reportLayout.tableScroll).toBeGreaterThan(reportLayout.tableClient);
 
     await page.setViewportSize({ width: 1280, height: 800 });
+  });
+
+  test('CP-84 muestra el reporte y la cartera por beneficiario', async ({ page }) => {
+    await gotoReports(page);
+
+    const section = beneficiarySection(page);
+    await expect(section).toBeVisible();
+    await expect(section.locator('.p-paginator')).toContainText('Mostrando 1 a 10 de 12');
+    await expect(section.locator('tbody tr')).toHaveCount(10);
+
+    await pickOption(page, '#reports-beneficiary', /Torres, QA Ana/);
+    await expect(section.locator('.p-paginator')).toContainText('Mostrando 1 a 7 de 7');
+    await expect(section.locator('tbody tr')).toHaveCount(7);
+    // El préstamo 003 es de Luis pero Ana recibe la mitad del capital (RN-44).
+    const sharedLoan = section.locator('tbody tr').filter({ hasText: 'S/ 617.28' });
+    await expect(sharedLoan).toHaveCount(1);
+    await expect(sharedLoan).toContainText('Ramos, QA Luis');
+    await expect(sharedLoan).toContainText('50 %');
+
+    await gotoDashboard(page);
+    expect(await page.locator('#reports-beneficiary').count()).toBe(0);
+    await expect(portfolioSection(page)).toBeVisible();
+    await expect(portfolioSection(page).locator('tbody tr')).toHaveCount(5);
+    await expect(portfolioSection(page)).toContainText('Ramos, QA Luis');
+    await expect(portfolioSection(page)).toContainText('Torres, QA Ana');
   });
 
   test('CP-85 solo ofrece las monedas con datos', async ({ page }) => {

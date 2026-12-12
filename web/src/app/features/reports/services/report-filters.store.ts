@@ -20,6 +20,7 @@ export class ReportFiltersStore {
       filters.from !== null ||
       filters.to !== null ||
       filters.personId !== null ||
+      filters.beneficiaryId !== null ||
       filters.status !== 'all'
     );
   });
@@ -39,6 +40,7 @@ export class ReportFiltersStore {
       from: null,
       to: null,
       personId: null,
+      beneficiaryId: null,
       status: 'all',
     }));
   }

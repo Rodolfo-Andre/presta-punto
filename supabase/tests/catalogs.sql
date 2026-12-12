@@ -458,6 +458,10 @@ select is(
   'CP-96: get_catalog_usage cuenta el préstamo que usa la moneda'
 );
 
+-- Se consulta como el usuario autenticado para que la RLS aísle el conteo de
+-- los datos de QA que pueda tener el proyecto de desarrollo.
+set local role authenticated;
+
 select is(
   (
     select loans_count
@@ -469,6 +473,8 @@ select is(
   1::bigint,
   'CP-96: get_catalog_usage cuenta el préstamo por su tipo de interés (RN-24)'
 );
+
+reset role;
 
 select throws_ok(
   format(

@@ -28,6 +28,7 @@ import { emptyPageFallback } from '../../../core/utils/pagination';
 import {
   LOAN_STATUS_DISPLAY,
   LoanStatusDisplay,
+  dueSoonLabel,
   formatCurrency,
   formatDateOnly,
   personLabel,
@@ -244,7 +245,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
                         <p-sort-icon field="amount" />
                       </div>
                     </th>
-                    <th scope="col" class="text-right hidden lg:table-cell">Interés</th>
+                    <th scope="col" class="text-right hidden lg:table-cell">Interés acumulado</th>
                     <th scope="col" class="text-right hidden lg:table-cell">Total a pagar</th>
                     <th scope="col" class="text-right hidden xl:table-cell">Pagado</th>
                     <th scope="col" pSortableColumn="balance" class="text-right">
@@ -291,7 +292,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
                       {{ formatCurrency(loan.amount, loan.currency_code) }}
                     </td>
                     <td class="text-right tabular-nums whitespace-nowrap hidden lg:table-cell">
-                      {{ formatCurrency(loan.interest_amount, loan.currency_code) }}
+                      {{ formatCurrency(loan.interest_accrued, loan.currency_code) }}
                     </td>
                     <td class="text-right tabular-nums whitespace-nowrap hidden lg:table-cell">
                       {{ formatCurrency(loan.total_due, loan.currency_code) }}
@@ -305,12 +306,15 @@ const SORT_FIELDS: readonly LoanSortField[] = [
                     <td class="whitespace-nowrap hidden md:table-cell">
                       {{ formatDateOnly(loan.due_date) }}
                     </td>
-                    <td>
+                    <td class="space-y-1">
                       <p-tag
                         [severity]="status.severity"
                         [value]="status.label"
                         [icon]="status.icon"
                       />
+                      @if (dueSoonLabel(loan.days_to_due); as label) {
+                        <p-tag severity="info" [value]="label" icon="pi pi-bell" />
+                      }
                     </td>
                     <td class="text-right">
                       <p-button
@@ -424,6 +428,7 @@ export class LoansComponent implements OnInit {
   readonly today = startOfToday();
   readonly formatCurrency = formatCurrency;
   readonly formatDateOnly = formatDateOnly;
+  readonly dueSoonLabel = dueSoonLabel;
 
   readonly statusOptions: SelectOption<LoanFinancialStatusFilter>[] = [
     { label: 'Todos', value: 'all' },

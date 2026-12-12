@@ -8,7 +8,7 @@
 -- Todo ocurre dentro de begin ... rollback: no deja datos.
 -- Los usuarios, personas, préstamos y pagos de prueba son sintéticos.
 --
--- Cobertura: CP-01 a CP-28, CP-37 a CP-39 y CP-41 a CP-43.
+-- Cobertura: CP-01 a CP-28, CP-37 a CP-39, CP-41 a CP-43, CP-110 a CP-124.
 -- Las pruebas de concurrencia CP-29 y CP-30 requieren dos sesiones; ver
 -- supabase/README.md.
 -- ==============================================================================
@@ -19,7 +19,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(71);
+select plan(76);
 
 -- ==============================================================================
 -- Preparación: usuarios sintéticos y catálogos
@@ -215,9 +215,12 @@ select ok(
 );
 
 select is(
-  (select interest_amount from public.loans where id = (select id from loans_test where key = 'ana1')),
-  100.00::numeric(14,2),
-  'CP-01: interest_amount se calcula en la base de datos'
+  (
+    select s.interest_accrued
+    from public.fn_loan_interest_summary((select id from loans_test where key = 'ana1')) s
+  ),
+  16.67::numeric(14,2),
+  'CP-01: el interés se devenga por días desde el desembolso'
 );
 
 select is(
@@ -245,7 +248,10 @@ with ins as (
 insert into loans_test select 'zero', id from ins;
 
 select is(
-  (select interest_amount from public.loans where id = (select id from loans_test where key = 'zero')),
+  (
+    select s.interest_accrued
+    from public.fn_loan_interest_summary((select id from loans_test where key = 'zero')) s
+  ),
   0.00::numeric(14,2),
   'CP-02: la tasa 0 produce interés 0.00'
 );
@@ -325,7 +331,7 @@ with ins as (
   values (
     (select id from loans_test_people where key = 'ana'),
     1000, (select pen from loans_test_ids), 10.25,
-    public.today(), public.today() + 30,
+    public.today() - 30, public.today() + 30,
     (select free_payment from loans_test_ids), 'Precisión de tasa'
   )
   returning id
@@ -333,7 +339,10 @@ with ins as (
 insert into loans_test select 'prec', id from ins;
 
 select is(
-  (select interest_amount from public.loans where id = (select id from loans_test where key = 'prec')),
+  (
+    select s.interest_accrued
+    from public.fn_loan_interest_summary((select id from loans_test where key = 'prec')) s
+  ),
   102.50::numeric(14,2),
   'CP-05: el interés se redondea a 2 decimales'
 );
@@ -787,8 +796,11 @@ insert into loans_test select 'paid', id from ins;
 
 select public.register_payment(
   (select id from loans_test where key = 'paid'),
-  220,
-  public.today() - 5,
+  (
+    select s.capital_outstanding + s.interest_outstanding
+    from public.fn_loan_interest_summary((select id from loans_test where key = 'paid')) s
+  ),
+  public.today(),
   'Pago total'
 );
 
@@ -1055,7 +1067,7 @@ with ins as (
     1000, (select pen from loans_test_ids),
     (select id from public.catalogs where type = 'interest_type' and code = 'fixed_amount' and owner_id is null),
     null, 60,
-    public.today() - 1, null,
+    public.today() - 30, null,
     (select free_payment from loans_test_ids), 'Interés fijo'
   )
   returning id
@@ -1063,9 +1075,12 @@ with ins as (
 insert into loans_test select 'fixed', id from ins;
 
 select is(
-  (select interest_amount from public.loans where id = (select id from loans_test where key = 'fixed')),
+  (
+    select s.interest_accrued
+    from public.fn_loan_interest_summary((select id from loans_test where key = 'fixed')) s
+  ),
   60.00::numeric(14,2),
-  'CP-110: el interés con monto fijo es el valor ingresado'
+  'CP-110: el monto fijo rinde el valor ingresado en un mes completo'
 );
 
 select is(
@@ -1174,6 +1189,164 @@ select throws_ok(
   'P0001',
   'Con pagos vigentes no se pueden modificar monto, interés, moneda ni fecha de desembolso (RN-13)',
   'CP-119: no se puede cambiar el tipo de interés con un pago vigente'
+);
+
+-- ==============================================================================
+-- CP-120 a CP-124: devengo mensual de interés (spec 009)
+-- ==============================================================================
+-- CP-120: prorrata de 10 días sobre 1,000 al 10 % mensual.
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, payment_modality_id, description
+  )
+  values (
+    (select id from loans_test_people where key = 'hugo'),
+    1000, (select pen from loans_test_ids), 10,
+    public.today() - 10,
+    (select free_payment from loans_test_ids), 'Prorrata'
+  )
+  returning id
+)
+insert into loans_test select 'prorate', id from ins;
+
+select is(
+  (
+    select coalesce(sum(c.interest), 0)
+    from public.fn_loan_interest_core(
+      (select id from loans_test where key = 'prorate'),
+      public.today()
+    ) c
+    where c.kind = 'segment'
+  ),
+  33.33::numeric(14,2),
+  'CP-120: 10 días de un mes de 30 rinden 33.33'
+);
+
+-- CP-121: un mes de 31 días rinde la tasa mensual completa.
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, payment_modality_id, description
+  )
+  values (
+    (select id from loans_test_people where key = 'fabio'),
+    1000, (select pen from loans_test_ids), 10,
+    date '2026-01-01',
+    (select free_payment from loans_test_ids), 'Mes de 31 días'
+  )
+  returning id
+)
+insert into loans_test select 'month31', id from ins;
+
+select is(
+  (
+    select coalesce(sum(c.interest), 0)
+    from public.fn_loan_interest_core(
+      (select id from loans_test where key = 'month31'),
+      date '2026-02-01'
+    ) c
+    where c.kind = 'segment'
+  ),
+  100.00::numeric(14,2),
+  'CP-121: enero completo rinde 100.00 sin importar los 31 días'
+);
+
+-- CP-122: febrero se ajusta al último día del mes.
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, payment_modality_id, description
+  )
+  values (
+    (select id from loans_test_people where key = 'carla'),
+    1000, (select pen from loans_test_ids), 10,
+    date '2026-01-31',
+    (select free_payment from loans_test_ids), 'Febrero'
+  )
+  returning id
+)
+insert into loans_test select 'february', id from ins;
+
+select is(
+  (
+    select coalesce(sum(c.interest), 0)
+    from public.fn_loan_interest_core(
+      (select id from loans_test where key = 'february'),
+      date '2026-02-28'
+    ) c
+    where c.kind = 'segment'
+  ),
+  100.00::numeric(14,2),
+  'CP-122: del 31/01 al 28/02 rinde 100.00'
+);
+
+-- CP-123: un pago el día del desembolso no genera interés.
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, payment_modality_id, description
+  )
+  values (
+    (select id from loans_test_people where key = 'dario'),
+    1000, (select pen from loans_test_ids), 10,
+    public.today() - 10,
+    (select free_payment from loans_test_ids), 'Pago el día del desembolso'
+  )
+  returning id
+)
+insert into loans_test select 'same_day', id from ins;
+
+select public.register_payment(
+  (select id from loans_test where key = 'same_day'),
+  1000,
+  public.today() - 10,
+  'Pago el mismo día'
+);
+
+select is(
+  (
+    select a.interest_portion
+    from public.fn_loan_payment_allocations(
+      (select id from loans_test where key = 'same_day')
+    ) a
+  ),
+  0.00::numeric(14,2),
+  'CP-123: el pago el día del desembolso se aplica solo al capital'
+);
+
+-- CP-124: un pago el día del cierre cubre el interés completo del periodo.
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, payment_modality_id, description
+  )
+  values (
+    (select id from loans_test_people where key = 'gina'),
+    1000, (select pen from loans_test_ids), 10,
+    public.today() - 30,
+    (select free_payment from loans_test_ids), 'Pago el día del cierre'
+  )
+  returning id
+)
+insert into loans_test select 'close_day', id from ins;
+
+select public.register_payment(
+  (select id from loans_test where key = 'close_day'),
+  100,
+  public.today(),
+  'Pago de solo interés'
+);
+
+select is(
+  (
+    select a.interest_portion
+    from public.fn_loan_payment_allocations(
+      (select id from loans_test where key = 'close_day')
+    ) a
+  ),
+  100.00::numeric(14,2),
+  'CP-124: el pago el día del cierre cubre el interés del mes'
 );
 
 reset role;

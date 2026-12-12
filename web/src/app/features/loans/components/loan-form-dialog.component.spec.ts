@@ -37,6 +37,7 @@ describe('LoanFormDialogComponent', () => {
               { id: 'percentage', code: 'percentage', name: 'Porcentaje' },
               { id: 'fixed_amount', code: 'fixed_amount', name: 'Monto fijo' },
             ]),
+            listBeneficiaries: jasmine.createSpy('listBeneficiaries').and.resolveTo([]),
           },
         },
       ],
@@ -84,6 +85,7 @@ describe('LoanFormDialogComponent', () => {
       due_date: null,
       payment_modality_id: 'free',
     });
+    component.beneficiaries.at(0).patchValue({ person_id: 'person-1', amount: 1000 });
 
     await component.onSubmit();
 
@@ -92,5 +94,36 @@ describe('LoanFormDialogComponent', () => {
     expect(payload['fixed_interest_amount']).toBe(60);
     expect(payload['interest_rate']).toBeNull();
     expect(payload['due_date']).toBeNull();
+    expect(payload['beneficiaries']).toEqual([{ person_id: 'person-1', amount: 1000 }]);
+  });
+
+  it('agrega y quita filas de beneficiarios sin dejarla vacía', () => {
+    expect(component.beneficiaries.length).toBe(1);
+
+    component.addBeneficiary();
+    expect(component.beneficiaries.length).toBe(2);
+
+    component.removeBeneficiary(0);
+    expect(component.beneficiaries.length).toBe(1);
+
+    component.removeBeneficiary(0);
+    expect(component.beneficiaries.length).toBe(1);
+  });
+
+  it('bloquea el guardado mientras el reparto no suma el capital (RN-41)', async () => {
+    component.form.patchValue({
+      person_id: 'person-1',
+      amount: 1000,
+      disbursement_date: new Date(),
+      payment_modality_id: 'free',
+    });
+    component.form.controls.interest_type_id.setValue('percentage');
+    component.form.controls.interest_rate.setValue(10);
+    component.beneficiaries.at(0).patchValue({ person_id: 'person-1', amount: 900 });
+
+    await component.onSubmit();
+
+    expect(component.form.hasError('beneficiariesMismatch')).toBeTrue();
+    expect(createSpy).not.toHaveBeenCalled();
   });
 });

@@ -22,7 +22,6 @@ import { requiredDate, requiredNumber } from '../../loans/validators/loan-form.v
 import { Loan } from '../../loans/models/loan.model';
 import {
   PaymentFormRawValue,
-  isFuturePaymentDate,
   paymentAmountValidator,
   paymentDateValidator,
   toPaymentInput,
@@ -70,6 +69,12 @@ interface PaymentFormControls {
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <span class="app-text-muted">Préstamo</span>
             <span class="app-text font-medium text-right">{{ loan().person_full_name }}</span>
+          </div>
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <span class="app-text-muted">Interés pendiente</span>
+            <span class="app-text tabular-nums text-right">
+              {{ formatCurrency(loan().interest_outstanding, loan().currency_code) }}
+            </span>
           </div>
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <span class="app-text-muted">Saldo pendiente</span>
@@ -124,6 +129,7 @@ interface PaymentFormControls {
               formControlName="payment_date"
               dateFormat="dd/mm/yy"
               [minDate]="disbursementDate()"
+              [maxDate]="today"
               [readonlyInput]="true"
               [showOnFocus]="false"
               [showIcon]="true"
@@ -138,6 +144,8 @@ interface PaymentFormControls {
                   La fecha de pago es obligatoria.
                 } @else if (form.controls.payment_date.hasError('dateBeforeDisbursement')) {
                   La fecha de pago no puede ser anterior al desembolso.
+                } @else if (form.controls.payment_date.hasError('dateAfterToday')) {
+                  La fecha de pago no puede ser futura.
                 } @else {
                   Ingresa una fecha válida.
                 }
@@ -158,11 +166,10 @@ interface PaymentFormControls {
           </div>
         </div>
 
-        @if (isFutureDate()) {
-          <p-message severity="info" styleClass="w-full">
-            La fecha es posterior a hoy. El saldo se reducirá al registrar el pago.
-          </p-message>
-        }
+        <p-message severity="info" styleClass="w-full">
+          El pago se aplica primero al interés pendiente y luego al capital. El saldo lo calcula la
+          base de datos.
+        </p-message>
 
         <div class="app-actions">
           <p-button
@@ -196,7 +203,6 @@ export class PaymentFormDialogComponent implements OnInit {
   readonly visible = signal<boolean>(true);
   readonly isSaving = signal<boolean>(false);
   readonly formError = signal<string | null>(null);
-  readonly isFutureDate = signal<boolean>(false);
   readonly formatCurrency = formatCurrency;
   readonly today = startOfToday();
   readonly disbursementDate = computed<Date | null>(() =>
@@ -213,16 +219,13 @@ export class PaymentFormDialogComponent implements OnInit {
         validators: [requiredNumber, paymentAmountValidator(loan.balance)],
       }),
       payment_date: new FormControl<Date | null>(this.today, {
-        validators: [requiredDate, paymentDateValidator(parseDateOnly(loan.disbursement_date))],
+        validators: [
+          requiredDate,
+          paymentDateValidator(parseDateOnly(loan.disbursement_date), this.today),
+        ],
       }),
       notes: new FormControl('', { nonNullable: true }),
     });
-
-    this.form.controls.payment_date.valueChanges
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((value) => {
-        this.isFutureDate.set(isFuturePaymentDate(value, this.today));
-      });
 
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       if (this.formError()) {

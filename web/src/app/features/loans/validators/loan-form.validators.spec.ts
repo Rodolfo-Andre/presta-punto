@@ -1,8 +1,9 @@
-import { FormControl, FormGroup } from '@angular/forms';
+import { FormArray, FormControl, FormGroup } from '@angular/forms';
 import {
   MAX_INTEREST_RATE,
   MAX_LOAN_AMOUNT,
   amountValidator,
+  beneficiariesValidator,
   fixedInterestValidator,
   interestRateValidator,
   loanDatesValidator,
@@ -11,6 +12,24 @@ import {
   requiredTrimmed,
   toLoanInput,
 } from './loan-form.validators';
+
+function beneficiariesGroup(
+  amount: number | null,
+  rows: { person_id: string | null; amount: number | null }[],
+) {
+  return new FormGroup({
+    amount: new FormControl<number | null>(amount),
+    beneficiaries: new FormArray(
+      rows.map(
+        (row) =>
+          new FormGroup({
+            person_id: new FormControl<string | null>(row.person_id),
+            amount: new FormControl<number | null>(row.amount),
+          }),
+      ),
+    ),
+  });
+}
 
 function datesGroup(disbursement: Date | null, due: Date | null) {
   return new FormGroup({
@@ -204,6 +223,65 @@ describe('loanDatesValidator', () => {
   });
 });
 
+describe('beneficiariesValidator', () => {
+  it('acepta un reparto que suma exactamente el capital (RN-41)', () => {
+    const group = beneficiariesGroup(1000, [
+      { person_id: 'ana', amount: 600 },
+      { person_id: 'beto', amount: 400 },
+    ]);
+
+    expect(beneficiariesValidator(group)).toBeNull();
+  });
+
+  it('exige al menos un beneficiario', () => {
+    expect(beneficiariesValidator(beneficiariesGroup(1000, []))).toEqual({
+      beneficiariesRequired: true,
+    });
+  });
+
+  it('rechaza filas incompletas o con monto no positivo', () => {
+    expect(
+      beneficiariesValidator(beneficiariesGroup(1000, [{ person_id: null, amount: 1000 }])),
+    ).toEqual({ beneficiariesIncomplete: true });
+
+    expect(
+      beneficiariesValidator(beneficiariesGroup(1000, [{ person_id: 'ana', amount: 0 }])),
+    ).toEqual({ beneficiariesIncomplete: true });
+
+    expect(
+      beneficiariesValidator(beneficiariesGroup(1000, [{ person_id: 'ana', amount: null }])),
+    ).toEqual({ beneficiariesIncomplete: true });
+  });
+
+  it('rechaza personas repetidas (RN-42)', () => {
+    const group = beneficiariesGroup(1000, [
+      { person_id: 'ana', amount: 500 },
+      { person_id: 'ana', amount: 500 },
+    ]);
+
+    expect(beneficiariesValidator(group)).toEqual({ beneficiariesDuplicate: true });
+  });
+
+  it('rechaza un reparto que no coincide con el capital', () => {
+    const group = beneficiariesGroup(1000, [
+      { person_id: 'ana', amount: 600 },
+      { person_id: 'beto', amount: 300 },
+    ]);
+
+    expect(beneficiariesValidator(group)).toEqual({ beneficiariesMismatch: true });
+  });
+
+  it('tolera una diferencia de medio céntimo por redondeo', () => {
+    const group = beneficiariesGroup(1000, [
+      { person_id: 'ana', amount: 333.34 },
+      { person_id: 'beto', amount: 333.33 },
+      { person_id: 'carla', amount: 333.33 },
+    ]);
+
+    expect(beneficiariesValidator(group)).toBeNull();
+  });
+});
+
 describe('toLoanInput', () => {
   it('convierte las fechas a YYYY-MM-DD y normaliza la descripción', () => {
     const input = toLoanInput(
@@ -218,6 +296,7 @@ describe('toLoanInput', () => {
         due_date: new Date(2026, 11, 26),
         payment_modality_id: 'libre',
         description: '  Préstamo personal  ',
+        beneficiaries: [{ person_id: 'persona-1', amount: 1000 }],
       },
       false,
     );
@@ -233,6 +312,7 @@ describe('toLoanInput', () => {
       due_date: '2026-12-26',
       payment_modality_id: 'libre',
       description: 'Préstamo personal',
+      beneficiaries: [{ person_id: 'persona-1', amount: 1000 }],
     });
   });
 
@@ -249,6 +329,7 @@ describe('toLoanInput', () => {
         due_date: null,
         payment_modality_id: 'libre',
         description: '',
+        beneficiaries: [{ person_id: 'persona-1', amount: 1000 }],
       },
       true,
     );
@@ -271,6 +352,7 @@ describe('toLoanInput', () => {
         due_date: new Date(2026, 11, 26),
         payment_modality_id: 'libre',
         description: '   ',
+        beneficiaries: [{ person_id: 'persona-1', amount: 1000 }],
       },
       false,
     );

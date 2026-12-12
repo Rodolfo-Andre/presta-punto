@@ -1,10 +1,11 @@
+import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { ChartModule } from 'primeng/chart';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
-import { formatCurrency } from '../../loans/utils/loan-format';
+import { formatCurrency, formatDateOnly } from '../../loans/utils/loan-format';
 import {
   buildBarOptions,
   buildDoughnutOptions,
@@ -15,12 +16,18 @@ import {
 import { ReportFiltersComponent } from './report-filters.component';
 import { ReportPageBase } from './report-page.base';
 import { ThemeService } from '../../../core/theme/theme.service';
-import { EMPTY_REPORT_SUMMARY, ReportSummary } from '../models/report.model';
+import {
+  BeneficiaryReportRow,
+  EMPTY_REPORT_SUMMARY,
+  ReportAlert,
+  ReportSummary,
+} from '../models/report.model';
 import { ReportsError } from '../services/reports.service';
 
 @Component({
   selector: 'app-dashboard',
   imports: [
+    DecimalPipe,
     RouterLink,
     ButtonModule,
     ChartModule,
@@ -45,6 +52,7 @@ import { ReportsError } from '../services/reports.service';
         [people]="people()"
         [loading]="loadingFilters()"
         [peopleError]="peopleError()"
+        [showBeneficiary]="false"
         (filtersChange)="onFiltersChange($event)"
         (retryPeople)="loadPeople()"
       />
@@ -125,6 +133,18 @@ import { ReportsError } from '../services/reports.service';
             </p>
           </article>
 
+          <article class="app-stat-card">
+            <p class="app-stat-label">Interés por cobrar</p>
+            <p class="app-stat-value">
+              {{ formatCurrency(data().interest_pending, currencyCode()) }}
+            </p>
+          </article>
+
+          <article class="app-stat-card">
+            <p class="app-stat-label">Cobros por vencer</p>
+            <p class="app-stat-value">{{ dueSoonCount() }}</p>
+          </article>
+
           <article class="app-stat-card app-card-accent">
             <p class="app-stat-label">Saldo pendiente</p>
             <p class="app-stat-value">
@@ -197,6 +217,96 @@ import { ReportsError } from '../services/reports.service';
             </ul>
           </section>
         </div>
+
+        <section class="app-card app-card-pad space-y-3" aria-labelledby="portfolio-title">
+          <h2 id="portfolio-title" class="app-section-title">Cartera por beneficiario</h2>
+          @if (portfolio().length === 0) {
+            <p class="app-text-muted">No hay saldos por beneficiario en esta moneda.</p>
+          } @else {
+            <div class="app-table-scroll">
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="text-left app-text-muted">
+                    <th scope="col" class="py-2 pr-3 font-medium">Beneficiario</th>
+                    <th scope="col" class="py-2 pr-3 font-medium">Préstamo</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Monto</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">% capital</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Interés pendiente</th>
+                    <th scope="col" class="py-2 text-right font-medium">Saldo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of portfolio(); track row.beneficiary_id) {
+                    <tr class="app-border border-t">
+                      <td class="py-2 pr-3 whitespace-nowrap font-medium app-text">
+                        {{ row.person_full_name }}
+                      </td>
+                      <td class="py-2 pr-3 whitespace-nowrap">{{ row.loan_person_full_name }}</td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ formatCurrency(row.amount, currencyCode()) }}
+                      </td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ row.share | number: '1.0-2' }} %
+                      </td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ formatCurrency(row.interest_outstanding, currencyCode()) }}
+                      </td>
+                      <td class="py-2 text-right tabular-nums font-semibold app-text">
+                        {{ formatCurrency(row.balance, currencyCode()) }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+
+        <section class="app-card app-card-pad space-y-3" aria-labelledby="upcoming-title">
+          <h2 id="upcoming-title" class="app-section-title">Próximos cobros</h2>
+          @if (alerts().length === 0) {
+            <p class="app-text-muted">No hay cobros vencidos ni por vencer en los próximos 7 días.</p>
+          } @else {
+            <div class="app-table-scroll">
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="text-left app-text-muted">
+                    <th scope="col" class="py-2 pr-3 font-medium">Persona</th>
+                    <th scope="col" class="py-2 pr-3 font-medium">Alerta</th>
+                    <th scope="col" class="py-2 pr-3 font-medium">Fecha</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Días</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Interés pendiente</th>
+                    <th scope="col" class="py-2 text-right font-medium">Saldo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (alert of alerts(); track alert.loan_id) {
+                    <tr class="app-border border-t">
+                      <td class="py-2 pr-3 whitespace-nowrap">{{ alert.person_full_name }}</td>
+                      <td class="py-2 pr-3">
+                        <p-tag
+                          [severity]="alertSeverity(alert)"
+                          [value]="alertLabel(alert)"
+                          [icon]="alertIcon(alert)"
+                        />
+                      </td>
+                      <td class="py-2 pr-3 whitespace-nowrap">
+                        {{ formatDateOnly(alert.alert_date) }}
+                      </td>
+                      <td class="py-2 pr-3 text-right tabular-nums">{{ alert.days }}</td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ formatCurrency(alert.interest_outstanding, currencyCode()) }}
+                      </td>
+                      <td class="py-2 text-right tabular-nums font-medium">
+                        {{ formatCurrency(alert.balance, currencyCode()) }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
       }
     </div>
   `,
@@ -212,22 +322,42 @@ export class DashboardComponent extends ReportPageBase {
 
   readonly currencyCode = computed<string>(() => this.store.filters().currencyCode);
   readonly summary = signal<ReportSummary | null>(null);
+  readonly alerts = signal<ReportAlert[]>([]);
+  readonly portfolio = signal<BeneficiaryReportRow[]>([]);
 
   readonly data = computed<ReportSummary>(() => this.summary() ?? EMPTY_REPORT_SUMMARY);
   readonly hasData = computed<boolean>(() => this.data().loan_count > 0);
+  readonly dueSoonCount = computed<number>(
+    () => this.alerts().filter((alert) => alert.alert_type === 'due_soon').length,
+  );
 
   readonly statusChart = computed(() => buildStatusChart(this.data(), this.palette()));
   readonly recoveredChart = computed(() => buildRecoveredChart(this.data(), this.palette()));
   readonly doughnutOptions = computed(() => buildDoughnutOptions(this.palette()));
   readonly barOptions = computed(() => buildBarOptions(this.palette()));
 
-  readonly skeletonCards = [0, 1, 2, 3, 4];
+  readonly skeletonCards = [0, 1, 2, 3, 4, 5, 6];
   readonly formatCurrency = formatCurrency;
+  readonly formatDateOnly = formatDateOnly;
+
+  alertLabel(alert: ReportAlert): string {
+    return alert.alert_type === 'overdue' ? 'Vencido' : 'Por vencer';
+  }
+
+  alertSeverity(alert: ReportAlert): 'danger' | 'info' {
+    return alert.alert_type === 'overdue' ? 'danger' : 'info';
+  }
+
+  alertIcon(alert: ReportAlert): string {
+    return alert.alert_type === 'overdue' ? 'pi pi-exclamation-triangle' : 'pi pi-bell';
+  }
 
   override async load(): Promise<void> {
     const filters = this.store.filters();
     if (!filters.currencyCode) {
       this.summary.set({ ...EMPTY_REPORT_SUMMARY });
+      this.alerts.set([]);
+      this.portfolio.set([]);
       this.error.set(null);
       this.loading.set(false);
       return;
@@ -241,11 +371,23 @@ export class DashboardComponent extends ReportPageBase {
         return;
       }
       this.summary.set(summary);
+
+      const [alertsResult, portfolioResult] = await Promise.allSettled([
+        this.reportsService.listAlerts(filters.currencyCode),
+        this.reportsService.listBeneficiaryPortfolio(filters.currencyCode),
+      ]);
+
+      if (!this.isStale(sequence)) {
+        this.alerts.set(alertsResult.status === 'fulfilled' ? alertsResult.value : []);
+        this.portfolio.set(portfolioResult.status === 'fulfilled' ? portfolioResult.value : []);
+      }
     } catch (error) {
       if (this.isStale(sequence)) {
         return;
       }
       this.summary.set({ ...EMPTY_REPORT_SUMMARY });
+      this.alerts.set([]);
+      this.portfolio.set([]);
       this.error.set(
         error instanceof ReportsError
           ? error.message

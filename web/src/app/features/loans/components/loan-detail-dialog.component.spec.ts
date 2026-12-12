@@ -15,6 +15,8 @@ describe('LoanDetailDialogComponent con pagos', () => {
   let fixture: ComponentFixture<LoanDetailDialogComponent>;
   let component: LoanDetailDialogComponent;
   let listMovementsSpy: jasmine.Spy;
+  let listPeriodsSpy: jasmine.Spy;
+  let listBeneficiariesSpy: jasmine.Spy;
   let getByIdSpy: jasmine.Spy;
   let addSpy: jasmine.Spy;
 
@@ -26,6 +28,36 @@ describe('LoanDetailDialogComponent con pagos', () => {
 
   beforeEach(async () => {
     listMovementsSpy = jasmine.createSpy('listMovements').and.resolveTo([makeMovement()]);
+    listPeriodsSpy = jasmine.createSpy('listInterestPeriods').and.resolveTo([
+      {
+        loan_id: 'prestamo-1',
+        period_index: 1,
+        period_start: '2026-11-01',
+        period_end: '2026-11-30',
+        base_capital: 100,
+        days: 30,
+        interest: 10,
+        interest_paid: 0,
+        interest_outstanding: 10,
+        status: 'due',
+      },
+    ]);
+    listBeneficiariesSpy = jasmine.createSpy('listBeneficiaries').and.resolveTo([
+      {
+        beneficiary_id: 'ben-1',
+        loan_id: 'prestamo-1',
+        person_id: 'per-1',
+        person_full_name: 'Ana Pérez',
+        amount: 100,
+        share: 100,
+        interest_accrued: 10,
+        interest_paid: 0,
+        interest_outstanding: 10,
+        capital_outstanding: 100,
+        paid_amount: 0,
+        balance: 110,
+      },
+    ]);
     getByIdSpy = jasmine.createSpy('getById').and.resolveTo(updatedLoan);
     addSpy = jasmine.createSpy('add');
 
@@ -41,7 +73,14 @@ describe('LoanDetailDialogComponent con pagos', () => {
             void: jasmine.createSpy('void').and.resolveTo(),
           },
         },
-        { provide: LoansService, useValue: { getById: getByIdSpy } },
+        {
+          provide: LoansService,
+          useValue: {
+            getById: getByIdSpy,
+            listInterestPeriods: listPeriodsSpy,
+            listBeneficiaries: listBeneficiariesSpy,
+          },
+        },
         { provide: MessageService, useValue: { add: addSpy } },
       ],
     }).compileComponents();
@@ -58,6 +97,21 @@ describe('LoanDetailDialogComponent con pagos', () => {
     expect(listMovementsSpy).toHaveBeenCalledWith('prestamo-1');
     expect(component.movements().length).toBe(1);
     expect(component.historyLoading()).toBeFalse();
+  });
+
+  it('carga el cronograma de intereses al abrir el detalle', () => {
+    expect(listPeriodsSpy).toHaveBeenCalledWith('prestamo-1');
+    expect(component.periods().length).toBe(1);
+    expect(component.periodsLoading()).toBeFalse();
+    expect(component.periodsError()).toBeNull();
+  });
+
+  it('carga el desglose por beneficiario al abrir el detalle', () => {
+    expect(listBeneficiariesSpy).toHaveBeenCalledWith('prestamo-1');
+    expect(component.beneficiaries().length).toBe(1);
+    expect(component.beneficiaries()[0].balance).toBe(110);
+    expect(component.beneficiariesLoading()).toBeFalse();
+    expect(component.beneficiariesError()).toBeNull();
   });
 
   it('solo ofrece registrar pago en préstamos activos con saldo', () => {
@@ -93,6 +147,7 @@ describe('LoanDetailDialogComponent con pagos', () => {
     await component.onPaymentSaved();
 
     expect(listMovementsSpy).toHaveBeenCalledTimes(2);
+    expect(listPeriodsSpy).toHaveBeenCalledTimes(2);
     expect(getByIdSpy).toHaveBeenCalledWith('prestamo-1');
     expect(emitted).toEqual([updatedLoan]);
     expect(addSpy).toHaveBeenCalledWith(

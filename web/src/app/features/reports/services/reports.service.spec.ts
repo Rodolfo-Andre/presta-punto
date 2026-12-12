@@ -18,6 +18,7 @@ const FILTERS: ReportFilters = {
   from: '2026-11-01',
   to: '2026-11-30',
   personId: 'persona-1',
+  beneficiaryId: null,
   status: 'current',
 };
 
@@ -26,6 +27,7 @@ const SUMMARY: ReportSummary = {
   total_recovered: 400,
   interest_generated: 100,
   interest_recovered: 100,
+  interest_pending: 50,
   pending_balance: 600,
   current_count: 1,
   overdue_count: 0,
@@ -198,5 +200,48 @@ describe('ReportsService', () => {
     );
 
     expect(from).not.toHaveBeenCalled();
+  });
+
+  it('construye el reporte por beneficiario con sus filtros', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'eq', 'gte', 'lte', 'order', 'range']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    query['range'].and.resolveTo({ data: [], error: null, count: 0 });
+    from.and.returnValue(query);
+
+    const result = await service.listBeneficiaries(
+      { ...FILTERS, beneficiaryId: 'ben-1' },
+      1,
+      10,
+    );
+
+    expect(result).toEqual({ rows: [], total: 0 });
+    expect(from).toHaveBeenCalledWith('v_report_beneficiaries');
+    expect(query['eq']).toHaveBeenCalledWith('currency_code', 'PEN');
+    expect(query['eq']).toHaveBeenCalledWith('loan_person_id', 'persona-1');
+    expect(query['eq']).toHaveBeenCalledWith('person_id', 'ben-1');
+    expect(query['eq']).toHaveBeenCalledWith('financial_status', 'current');
+    expect(query['gte']).toHaveBeenCalledWith('disbursement_date', '2026-11-01');
+    expect(query['lte']).toHaveBeenCalledWith('disbursement_date', '2026-11-30');
+    expect(query['order']).toHaveBeenCalledWith('balance', { ascending: false });
+    expect(query['range']).toHaveBeenCalledWith(0, 9);
+  });
+
+  it('consulta los mayores saldos por beneficiario para el dashboard', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'eq', 'order', 'limit']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    query['limit'].and.resolveTo({ data: [], error: null });
+    from.and.returnValue(query);
+
+    const result = await service.listBeneficiaryPortfolio('PEN', 5);
+
+    expect(result).toEqual([]);
+    expect(from).toHaveBeenCalledWith('v_report_beneficiaries');
+    expect(query['eq']).toHaveBeenCalledWith('currency_code', 'PEN');
+    expect(query['order']).toHaveBeenCalledWith('balance', { ascending: false });
+    expect(query['limit']).toHaveBeenCalledWith(5);
   });
 });

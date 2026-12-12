@@ -1,6 +1,5 @@
 import { FormControl } from '@angular/forms';
 import {
-  isFuturePaymentDate,
   paymentAmountValidator,
   paymentDateValidator,
   toPaymentInput,
@@ -38,16 +37,19 @@ describe('paymentAmountValidator', () => {
 
 describe('paymentDateValidator', () => {
   const disbursement = new Date(2026, 10, 10);
+  const today = new Date(2026, 11, 2);
   const validate = (value: Date | null) =>
-    paymentDateValidator(disbursement)(new FormControl(value));
+    paymentDateValidator(disbursement, today)(new FormControl(value));
 
-  it('acepta la fecha de desembolso y las posteriores', () => {
+  it('acepta la fecha de desembolso y las anteriores a hoy', () => {
     expect(validate(new Date(2026, 10, 10))).toBeNull();
     expect(validate(new Date(2026, 11, 1))).toBeNull();
+    expect(validate(new Date(2026, 11, 2))).toBeNull();
   });
 
-  it('acepta fechas futuras (PA-01)', () => {
-    expect(validate(new Date(2030, 0, 1))).toBeNull();
+  it('rechaza fechas futuras (RN-38)', () => {
+    expect(validate(new Date(2026, 11, 3))).toEqual({ dateAfterToday: true });
+    expect(validate(new Date(2030, 0, 1))).toEqual({ dateAfterToday: true });
   });
 
   it('rechaza una fecha anterior al desembolso', () => {
@@ -56,17 +58,6 @@ describe('paymentDateValidator', () => {
 
   it('deja el vacío al validador de obligatorio', () => {
     expect(validate(null)).toBeNull();
-  });
-});
-
-describe('isFuturePaymentDate', () => {
-  const today = new Date(2026, 11, 2);
-
-  it('marca solo las fechas posteriores a hoy', () => {
-    expect(isFuturePaymentDate(new Date(2026, 11, 3), today)).toBeTrue();
-    expect(isFuturePaymentDate(new Date(2026, 11, 2), today)).toBeFalse();
-    expect(isFuturePaymentDate(new Date(2026, 11, 1), today)).toBeFalse();
-    expect(isFuturePaymentDate(null, today)).toBeFalse();
   });
 });
 

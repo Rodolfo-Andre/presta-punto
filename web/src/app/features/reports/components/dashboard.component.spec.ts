@@ -39,11 +39,28 @@ describe('DashboardComponent', () => {
   let listCurrencies: jasmine.Spy;
   let listPeople: jasmine.Spy;
   let summarySpy: jasmine.Spy;
+  let listAlerts: jasmine.Spy;
+  let listBeneficiaryPortfolio: jasmine.Spy;
 
   beforeEach(async () => {
     listCurrencies = jasmine.createSpy('listCurrencies').and.resolveTo(CURRENCIES);
     listPeople = jasmine.createSpy('listPeople').and.resolveTo(PEOPLE);
     summarySpy = jasmine.createSpy('summary').and.resolveTo(SUMMARY);
+    listAlerts = jasmine.createSpy('listAlerts').and.resolveTo([
+      {
+        loan_id: 'prestamo-1',
+        person_id: 'per-1',
+        person_full_name: 'Ana Pérez',
+        currency_code: 'PEN',
+        alert_type: 'due_soon',
+        alert_date: '2026-12-05',
+        days: 3,
+        interest_outstanding: 10,
+        period_interest: 10,
+        balance: 110,
+      },
+    ]);
+    listBeneficiaryPortfolio = jasmine.createSpy('listBeneficiaryPortfolio').and.resolveTo([]);
 
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
@@ -51,7 +68,13 @@ describe('DashboardComponent', () => {
         ReportFiltersStore,
         {
           provide: ReportsService,
-          useValue: { listCurrencies, listPeople, summary: summarySpy },
+          useValue: {
+            listCurrencies,
+            listPeople,
+            summary: summarySpy,
+            listAlerts,
+            listBeneficiaryPortfolio,
+          },
         },
       ],
     }).compileComponents();
@@ -70,6 +93,8 @@ describe('DashboardComponent', () => {
     expect(component.currencyCode()).toBe('PEN');
     expect(summarySpy).toHaveBeenCalledWith(store.filters());
     expect(component.summary()).toEqual(SUMMARY);
+    expect(component.alerts().length).toBe(1);
+    expect(component.dueSoonCount()).toBe(1);
     expect(component.loading()).toBeFalse();
     expect(component.loadingFilters()).toBeFalse();
   });
@@ -104,6 +129,42 @@ describe('DashboardComponent', () => {
     await component.load();
 
     expect(component.error()).toContain('Revisa tu conexión');
+  });
+
+  it('carga la cartera por beneficiario con los mayores saldos', async () => {
+    store.setCurrency('PEN');
+    listBeneficiaryPortfolio.and.resolveTo([
+      {
+        beneficiary_id: 'ben-1',
+        loan_id: 'prestamo-1',
+        person_id: 'per-1',
+        person_full_name: 'Ana Pérez',
+        amount: 1000,
+        share: 100,
+        interest_accrued: 100,
+        interest_paid: 0,
+        interest_outstanding: 100,
+        capital_outstanding: 1000,
+        paid_amount: 0,
+        balance: 1100,
+        loan_person_id: 'per-1',
+        loan_person_full_name: 'Ana Pérez',
+        currency_id: 'cur-pen',
+        currency_code: 'PEN',
+        currency_name: 'Sol',
+        disbursement_date: '2026-11-01',
+        due_date: null,
+        next_due_date: '2026-12-01',
+        days_to_due: 5,
+        overdue_days: 0,
+        financial_status: 'current',
+      },
+    ]);
+
+    await component.load();
+
+    expect(listBeneficiaryPortfolio).toHaveBeenCalledWith('PEN');
+    expect(component.portfolio().length).toBe(1);
   });
 
   it('deriva los gráficos del resumen de la cartera', () => {

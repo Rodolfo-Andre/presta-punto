@@ -24,6 +24,8 @@ catalogs ──(document_type)───────────────> peo
 
 ## 3. Tablas
 
+> Las columnas de `loans` y las vistas de esta sección y de las secciones 4 a 7 describen el modelo previo a las specs 009 y 010. Los cambios vigentes están en la sección 11.
+
 ### 3.1 `catalog_types` (tipos extensibles)
 
 | Columna | Tipo | Notas |
@@ -209,9 +211,9 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 
 Tipos de catálogo: `currency`, `payment_modality`, `interest_type` y `document_type`. Catálogos de sistema: moneda `PEN` (PA-01) con `metadata = {"symbol":"S/"}`, modalidad `free_payment`, modalidad `single_payment` (inactiva desde la 020, RN-23 v2), tipo de interés `percentage` y `fixed_amount`, y tipo de documento `DNI` (PA-02) con `metadata = {"length":8,"numeric":true}`. Total: 6 registros con `is_system = true` y `owner_id = null`.
 
-## 11. Cambios de las specs 009 y 010 (pendientes)
+## 11. Cambios de las specs 009 y 010 (aplicados)
 
-Documentados en `specs/009-interest-accrual/` y `specs/010-loan-beneficiaries/`. Sustituyen al modelo de esta página cuando se implementen. La spec 008 ya está aplicada (migraciones 020 y 021).
+Documentados en `specs/009-interest-accrual/` y `specs/010-loan-beneficiaries/`. Sustituyen al modelo de las secciones anteriores. Aplicados en desarrollo con las migraciones 020 y 021 (spec 008), 022 (spec 009) y 023 (spec 010).
 
 | Elemento | Cambio |
 |---|---|

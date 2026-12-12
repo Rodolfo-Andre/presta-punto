@@ -22,6 +22,7 @@ describe('ReportFiltersStore', () => {
       from: '2026-11-01',
       to: null,
       personId: 'persona-1',
+      beneficiaryId: null,
       status: 'overdue',
     });
 
@@ -35,6 +36,7 @@ describe('ReportFiltersStore', () => {
       from: '2026-11-01',
       to: '2026-11-30',
       personId: 'persona-1',
+      beneficiaryId: null,
       status: 'paid',
     });
 
@@ -45,6 +47,7 @@ describe('ReportFiltersStore', () => {
       from: null,
       to: null,
       personId: null,
+      beneficiaryId: null,
       status: 'all',
     });
     expect(store.hasFilters()).toBeFalse();

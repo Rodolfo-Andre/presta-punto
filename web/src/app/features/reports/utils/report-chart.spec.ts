@@ -22,6 +22,7 @@ const SUMMARY: ReportSummary = {
   total_recovered: 720,
   interest_generated: 260,
   interest_recovered: 135,
+  interest_pending: 125,
   pending_balance: 2140,
   current_count: 4,
   overdue_count: 1,

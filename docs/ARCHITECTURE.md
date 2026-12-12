@@ -25,7 +25,7 @@ Versiones reales instaladas en `web/package.json` (verificadas el 8 de diciembre
 | tailwindcss-primeui | 0.6.1 | Integra la paleta de PrimeNG como utilidades |
 | @supabase/supabase-js | 2.119.0 | |
 | Supabase CLI | vía `npx supabase` | No es dependencia del repo; el flujo actual aplica migraciones en el SQL Editor |
-| Playwright (`@playwright/test`) | 1.65.2 | Suite e2e en `web/e2e/` (CP-31 a CP-36, CP-63 a CP-68, CP-71 a CP-85 y CP-86 a CP-100) |
+| Playwright (`@playwright/test`) | 1.65.2 | Suite e2e en `web/e2e/` (CP-31 a CP-41, CP-63 a CP-68, CP-71 a CP-85 y CP-86 a CP-100) |
 | SonarQube Cloud | vía `scripts/sonar.mjs` | Análisis manual y cobertura; ver `docs/QUALITY.md` |
 | PostgreSQL (Supabase) | 15 o superior | Necesario para `security_invoker` y `nulls not distinct` |
 
@@ -52,7 +52,7 @@ Angular (web/)  ──supabase-js──>  Supabase Cloud
 ```
 
 ## Backend
-Detalle en `docs/DATA_MODEL.md`. Resumen: tablas `catalogs`, `catalog_types`, `people`, `loans` y `payments`; vistas `v_loan_balances`, `v_loan_movements`, `v_loans_overview`, `v_report_loans` y `v_report_currencies`; funciones `register_payment`, `void_payment`, `void_loan`, `get_report_summary`, `get_catalog_usage` y `today()`.
+Detalle en `docs/DATA_MODEL.md`. Resumen: tablas `catalogs`, `catalog_types`, `people`, `loans`, `loan_beneficiaries` y `payments`; vistas `v_loan_balances`, `v_loan_movements`, `v_loans_overview`, `v_loan_interest_periods`, `v_loan_alerts`, `v_loan_beneficiary_balances`, `v_report_loans`, `v_report_beneficiaries` y `v_report_currencies`; funciones `create_loan`, `update_loan`, `register_payment`, `void_payment`, `void_loan`, `get_report_summary`, `get_catalog_usage`, `fn_loan_interest_core`, `fn_loan_interest_ledger`, `fn_loan_payment_allocations`, `fn_loan_interest_summary`, `fn_loan_balance_at`, `fn_loan_beneficiaries_replace` y `today()`.
 
 ## Frontend
 - Componentes standalone, estado con signals, RxJS solo cuando aporte. Angular 22 usa `OnPush` por defecto; no se declara `ChangeDetectionStrategy` salvo que haga falta `Eager`.

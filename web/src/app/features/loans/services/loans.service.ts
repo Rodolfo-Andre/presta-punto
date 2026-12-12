@@ -9,8 +9,11 @@ import { trimToNull } from '../../../core/utils/text';
 import {
   CatalogOption,
   Loan,
+  LoanBeneficiary,
+  LoanBeneficiaryInput,
   LoanFilters,
   LoanInput,
+  LoanInterestPeriod,
   LoanPage,
   LoanPerson,
   LoanSortField,
@@ -27,10 +30,17 @@ const LOAN_COLUMNS = [
   'interest_type_name',
   'interest_rate',
   'fixed_interest_amount',
-  'interest_amount',
+  'capital_outstanding',
+  'interest_accrued',
+  'interest_paid',
+  'interest_outstanding',
   'total_due',
   'paid_amount',
   'balance',
+  'next_due_date',
+  'days_to_due',
+  'overdue_days',
+  'overdue_since',
   'interest_recovered',
   'principal_recovered',
   'disbursement_date',
@@ -83,29 +93,22 @@ export function loanRange(page: number, pageSize: number): { from: number; to: n
   return pageRange(page, pageSize);
 }
 
+/** Normaliza el reparto de beneficiarios antes de enviarlo a la RPC. */
+export function normalizeBeneficiaries(
+  beneficiaries: readonly LoanBeneficiaryInput[],
+): LoanBeneficiaryInput[] {
+  return beneficiaries.map((beneficiary) => ({
+    person_id: beneficiary.person_id,
+    amount: beneficiary.amount,
+  }));
+}
+
 /** Normaliza el alta completa del préstamo. */
 export function normalizeLoanInput(input: LoanInput): LoanInput {
   return {
     ...input,
     description: trimToNull(input.description),
-  };
-}
-
-/**
- * Campos editables de un préstamo. `person_id` no se envía: es inmutable
- * (RN-20) y revalidarlo dispara las reglas del trigger de propiedad.
- */
-export function normalizeLoanUpdate(input: LoanInput): Omit<LoanInput, 'person_id'> {
-  return {
-    amount: input.amount,
-    currency_id: input.currency_id,
-    interest_type_id: input.interest_type_id,
-    interest_rate: input.interest_rate,
-    fixed_interest_amount: input.fixed_interest_amount,
-    disbursement_date: input.disbursement_date,
-    due_date: input.due_date,
-    payment_modality_id: input.payment_modality_id,
-    description: trimToNull(input.description),
+    beneficiaries: normalizeBeneficiaries(input.beneficiaries),
   };
 }
 
@@ -141,6 +144,11 @@ const LOAN_BUSINESS_RULES: readonly ErrorMessageRule[] = [
   ['RN-20', 'La persona de un préstamo no se puede cambiar.'],
   ['RN-21', 'La fecha límite no puede ser anterior a la fecha de un pago vigente.'],
   ['RN-25', 'El valor del interés no corresponde al tipo elegido.'],
+  ['al menos un beneficiario', 'El préstamo debe tener al menos un beneficiario (RN-41).'],
+  ['suma de los beneficiarios', 'La suma de los beneficiarios debe ser igual al capital (RN-41).'],
+  ['repetir una persona', 'No se puede repetir una persona como beneficiario (RN-42).'],
+  ['persona beneficiaria', 'La persona beneficiaria no está disponible (RN-42).'],
+  ['beneficiarios', 'Con pagos vigentes no se pueden modificar los beneficiarios (RN-43).'],
   ['dada de baja', 'La persona está dada de baja y no puede recibir préstamos.'],
   ['anulado', 'El préstamo está anulado y no se puede modificar.'],
   ['no encontrado', 'El préstamo no existe o no tienes permiso para verlo.'],
@@ -242,8 +250,56 @@ export class LoansService {
     return (data as unknown as Loan | null) ?? null;
   }
 
+  /** Cronograma mensual derivado por la base de datos (spec 009). */
+  async listInterestPeriods(loanId: string): Promise<LoanInterestPeriod[]> {
+    const { data, error } = await this.supabase.client
+      .from('v_loan_interest_periods')
+      .select(
+        'loan_id, period_index, period_start, period_end, base_capital, days, interest, interest_paid, interest_outstanding, status',
+      )
+      .eq('loan_id', loanId)
+      .order('period_index', { ascending: true });
+
+    if (error) {
+      throw new LoansError('No se pudo cargar el cronograma de intereses.');
+    }
+
+    return (data ?? []) as unknown as LoanInterestPeriod[];
+  }
+
+  /** Reparto del préstamo derivado por la base de datos (spec 010). */
+  async listBeneficiaries(loanId: string): Promise<LoanBeneficiary[]> {
+    const { data, error } = await this.supabase.client
+      .from('v_loan_beneficiary_balances')
+      .select(
+        'beneficiary_id, loan_id, person_id, person_full_name, amount, share, interest_accrued, interest_paid, interest_outstanding, capital_outstanding, paid_amount, balance',
+      )
+      .eq('loan_id', loanId)
+      .order('amount', { ascending: false })
+      .order('beneficiary_id', { ascending: true });
+
+    if (error) {
+      throw new LoansError('No se pudieron cargar los beneficiarios.');
+    }
+
+    return (data ?? []) as unknown as LoanBeneficiary[];
+  }
+
   async create(input: LoanInput): Promise<void> {
-    const { error } = await this.supabase.client.from('loans').insert(normalizeLoanInput(input));
+    const normalized = normalizeLoanInput(input);
+    const { error } = await this.supabase.client.rpc('create_loan', {
+      p_person_id: normalized.person_id,
+      p_amount: normalized.amount,
+      p_currency_id: normalized.currency_id,
+      p_interest_type_id: normalized.interest_type_id,
+      p_interest_rate: normalized.interest_rate,
+      p_fixed_interest_amount: normalized.fixed_interest_amount,
+      p_disbursement_date: normalized.disbursement_date,
+      p_due_date: normalized.due_date,
+      p_payment_modality_id: normalized.payment_modality_id,
+      p_description: normalized.description,
+      p_beneficiaries: normalized.beneficiaries,
+    });
 
     if (error) {
       throw new LoansError(translateLoansError(error));
@@ -251,20 +307,23 @@ export class LoansService {
   }
 
   async update(id: string, input: LoanInput): Promise<void> {
-    const { data, error } = await this.supabase.client
-      .from('loans')
-      .update(normalizeLoanUpdate(input))
-      .eq('id', id)
-      .eq('status', 'active')
-      .select('id')
-      .maybeSingle();
+    const normalized = normalizeLoanInput(input);
+    const { error } = await this.supabase.client.rpc('update_loan', {
+      p_loan_id: id,
+      p_amount: normalized.amount,
+      p_currency_id: normalized.currency_id,
+      p_interest_type_id: normalized.interest_type_id,
+      p_interest_rate: normalized.interest_rate,
+      p_fixed_interest_amount: normalized.fixed_interest_amount,
+      p_disbursement_date: normalized.disbursement_date,
+      p_due_date: normalized.due_date,
+      p_payment_modality_id: normalized.payment_modality_id,
+      p_description: normalized.description,
+      p_beneficiaries: normalized.beneficiaries,
+    });
 
     if (error) {
       throw new LoansError(translateLoansError(error));
-    }
-
-    if (!data) {
-      throw new LoansError('El préstamo no existe o está anulado. Recarga el listado.');
     }
   }
 

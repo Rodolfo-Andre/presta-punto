@@ -34,13 +34,14 @@
 | Metadatos del catálogo | `metadata` |
 | Monto | `amount` |
 | Tasa de interés | `interest_rate` |
-| Interés | `interest_amount` |
+| Interés acumulado / pagado / pendiente | `interest_accrued` / `interest_paid` / `interest_outstanding` |
+| Reparto por beneficiario | `loan_beneficiaries` / `beneficiary` |
 | Total a pagar | `total_due` |
 | Pagado | `paid_amount` |
 | Saldo | `balance` |
 | Fecha de desembolso | `disbursement_date` |
 | Fecha límite | `due_date` |
-| Modalidad de pago | `payment_modality` (`free_payment`, `single_payment`) |
+| Modalidad de pago | `payment_modality` (`free_payment`; `single_payment` inactiva) |
 | Moneda | `currency` |
 | Activo / Anulado (estado guardado) | `active` / `voided` |
 | Vigente / Vencido / Cancelado / Anulado (estado financiero) | `current` / `overdue` / `paid` / `voided` |
@@ -49,6 +50,8 @@
 | Hoy | `today()` |
 
 ## 3. Cálculo financiero
+
+> Las reglas de la sección 10.2 (spec 009) sustituyen a RN-01 a RN-04 de esta sección desde la migración 022.
 
 | ID | Regla |
 |---|---|
@@ -110,18 +113,7 @@ Estado guardado del pago: `active` o `voided`.
 
 ## 7. Definiciones de reportes
 
-Todas excluyen préstamos anulados y pagos anulados, y se calculan por moneda.
-
-| Indicador | Cálculo |
-|---|---|
-| Total prestado | Suma de los montos |
-| Total recuperado | Suma de pagos vigentes |
-| Intereses generados | Suma de los intereses |
-| Intereses recuperados | Suma de `min(pagado, interés)` por préstamo |
-| Saldo pendiente | Suma de los saldos |
-| Conteos | Préstamos vigentes, vencidos y cancelados |
-
-Los filtros disponibles son por rango de fechas (de desembolso), persona y estado financiero. El resumen siempre se calcula para una sola moneda elegida: nunca se suman monedas distintas (RN-06).
+Las definiciones vigentes son las de la sección 10.4 (v2, desde la migración 022). Los filtros son moneda obligatoria, rango de desembolso, persona, estado financiero y, en el reporte por beneficiario, beneficiario (spec 010).
 
 ## 8. Seguridad y datos sensibles
 
@@ -131,7 +123,7 @@ Los filtros disponibles son por rango de fechas (de desembolso), persona y estad
 
 ## 9. Pendientes
 
-La spec 008 (términos del préstamo) está implementada: las reglas de la sección 10.1 rigen desde la migración 020. Las specs 009 y 010 (aprobadas el 2026-12-10) cambian el modelo de interés, los estados y los reportes; sus reglas están en las secciones 10.2 y 10.3 y sustituirán a las de las secciones 3 a 7 cuando se implementen.
+La spec 008 (términos del préstamo) está implementada desde la migración 020. Las specs 009 y 010 también están implementadas (migraciones 022 y 023): las secciones 10.2, 10.3 y 10.4 rigen y sustituyen a las secciones 3 a 7.
 
 ## 10. Reglas de las specs 008–010
 
@@ -186,9 +178,11 @@ La spec 008 (términos del préstamo) está implementada: las reglas de la secci
 | Indicador | Cálculo |
 |---|---|
 | Total prestado | Suma de capital |
+| Total recuperado | Suma de pagos vigentes (interés + capital) |
 | Intereses generados | Suma del interés acumulado a la fecha |
 | Intereses recuperados | Suma del interés pagado |
 | Intereses por cobrar | Intereses generados − recuperados |
 | Saldo pendiente | Capital pendiente + interés pendiente |
+| Conteos | Préstamos vigentes, vencidos y cancelados |
 
 Los filtros no cambian: moneda obligatoria, rango de desembolso, persona y estado financiero. Se añade el filtro por beneficiario en la spec 010.

@@ -8,7 +8,7 @@ Se descarta guardar `loan_interest_periods` porque requeriría mantenimiento por
 
 ## Cambios en base de datos (migraciones, RLS, funciones)
 
-Migración `supabase/migrations/20261210000021_021_interest_accrual.sql`:
+Migración `supabase/migrations/20261211000022_022_interest_accrual.sql`:
 
 | Paso | Detalle |
 |---|---|

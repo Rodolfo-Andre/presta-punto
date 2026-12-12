@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -6,13 +7,15 @@ import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import {
+  INTEREST_PERIOD_STATUS_DISPLAY,
   LOAN_STATUS_DISPLAY,
+  dueSoonLabel,
   formatCurrency,
   formatDateOnly,
   formatInterestTerms,
   formatTimestampDate,
 } from '../utils/loan-format';
-import { Loan } from '../models/loan.model';
+import { Loan, LoanBeneficiary, LoanInterestPeriod } from '../models/loan.model';
 import { LoansService } from '../services/loans.service';
 import {
   PAYMENT_MOVEMENT_DISPLAY,
@@ -27,6 +30,7 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
 @Component({
   selector: 'app-loan-detail-dialog',
   imports: [
+    DecimalPipe,
     ButtonModule,
     DialogModule,
     MessageModule,
@@ -53,29 +57,60 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
           <p-tag [severity]="status().severity" [value]="status().label" [icon]="status().icon" />
         </div>
 
+        @if (loan().overdue_days > 0) {
+          <p-message severity="error" styleClass="w-full" aria-live="polite">
+            Vencido hace {{ loan().overdue_days }} días. Interés pendiente:
+            {{ formatCurrency(loan().interest_outstanding, loan().currency_code) }}.
+          </p-message>
+        } @else if (dueSoonLabel(loan().days_to_due); as label) {
+          <p-message severity="info" styleClass="w-full" aria-live="polite">
+            {{ label }}. Próximo cierre:
+            {{ formatDateOnly(loan().next_due_date) }}. Interés del periodo:
+            {{ formatCurrency(loan().interest_accrued, loan().currency_code) }}.
+          </p-message>
+        }
+
         <div class="grid grid-cols-2 gap-3">
           <div class="app-card app-card-pad-sm">
-            <p class="app-stat-label">Monto</p>
+            <p class="app-stat-label">Capital</p>
             <p class="app-stat-value-sm text-right">
               {{ formatCurrency(loan().amount, loan().currency_code) }}
             </p>
           </div>
           <div class="app-card app-card-pad-sm">
-            <p class="app-stat-label">Interés</p>
+            <p class="app-stat-label">Tasa mensual</p>
             <p class="app-stat-value-sm text-right">
-              {{ formatCurrency(loan().interest_amount, loan().currency_code) }}
+              {{
+                formatInterestTerms(
+                  loan().interest_rate,
+                  loan().fixed_interest_amount,
+                  loan().currency_code
+                )
+              }}
             </p>
           </div>
           <div class="app-card app-card-pad-sm">
-            <p class="app-stat-label">Total a pagar</p>
+            <p class="app-stat-label">Interés acumulado</p>
             <p class="app-stat-value-sm text-right">
-              {{ formatCurrency(loan().total_due, loan().currency_code) }}
+              {{ formatCurrency(loan().interest_accrued, loan().currency_code) }}
             </p>
           </div>
           <div class="app-card app-card-pad-sm">
-            <p class="app-stat-label">Pagado</p>
+            <p class="app-stat-label">Interés pagado</p>
             <p class="app-stat-value-sm text-right">
-              {{ formatCurrency(loan().paid_amount, loan().currency_code) }}
+              {{ formatCurrency(loan().interest_paid, loan().currency_code) }}
+            </p>
+          </div>
+          <div class="app-card app-card-pad-sm">
+            <p class="app-stat-label">Interés pendiente</p>
+            <p class="app-stat-value-sm text-right">
+              {{ formatCurrency(loan().interest_outstanding, loan().currency_code) }}
+            </p>
+          </div>
+          <div class="app-card app-card-pad-sm">
+            <p class="app-stat-label">Capital pendiente</p>
+            <p class="app-stat-value-sm text-right">
+              {{ formatCurrency(loan().capital_outstanding, loan().currency_code) }}
             </p>
           </div>
           <div
@@ -133,6 +168,84 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
           </div>
         </dl>
 
+        <div class="app-divider space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="app-heading">Beneficiarios</h4>
+            <p-button
+              icon="pi pi-refresh"
+              severity="secondary"
+              [text]="true"
+              aria-label="Recargar beneficiarios"
+              [loading]="beneficiariesLoading()"
+              (onClick)="loadBeneficiaries()"
+            />
+          </div>
+
+          @if (beneficiariesLoading()) {
+            <div class="space-y-2" aria-hidden="true">
+              @for (row of [1, 2]; track row) {
+                <p-skeleton height="2.5rem" />
+              }
+            </div>
+          } @else if (beneficiariesError()) {
+            <div class="flex flex-col gap-2" role="alert" aria-live="assertive">
+              <p-message severity="error" styleClass="w-full">{{ beneficiariesError() }}</p-message>
+              <p-button
+                label="Reintentar"
+                icon="pi pi-refresh"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="loadBeneficiaries()"
+              />
+            </div>
+          } @else if (beneficiaries().length === 0) {
+            <p-message severity="info" styleClass="w-full">Sin beneficiarios.</p-message>
+          } @else {
+            <div class="app-table-scroll">
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="text-left app-text-muted">
+                    <th scope="col" class="py-2 pr-3 font-medium">Persona</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Monto</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">% capital</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Interés acumulado</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Interés pagado</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Capital pendiente</th>
+                    <th scope="col" class="py-2 text-right font-medium">Saldo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (beneficiary of beneficiaries(); track beneficiary.beneficiary_id) {
+                    <tr class="app-border border-t">
+                      <td class="py-2 pr-3 whitespace-nowrap font-medium app-text">
+                        {{ beneficiary.person_full_name }}
+                      </td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ formatCurrency(beneficiary.amount, loan().currency_code) }}
+                      </td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ beneficiary.share | number: '1.0-2' }} %
+                      </td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ formatCurrency(beneficiary.interest_accrued, loan().currency_code) }}
+                      </td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ formatCurrency(beneficiary.interest_paid, loan().currency_code) }}
+                      </td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ formatCurrency(beneficiary.capital_outstanding, loan().currency_code) }}
+                      </td>
+                      <td class="py-2 text-right tabular-nums font-semibold app-text">
+                        {{ formatCurrency(beneficiary.balance, loan().currency_code) }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+
         @if (isVoided()) {
           <div class="app-divider space-y-2 text-sm">
             <h4 class="app-heading">Anulación</h4>
@@ -146,6 +259,86 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
             </p>
           </div>
         }
+
+        <div class="app-divider space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="app-heading">Cronograma de intereses</h4>
+            <p-button
+              icon="pi pi-refresh"
+              severity="secondary"
+              [text]="true"
+              aria-label="Recargar cronograma"
+              [loading]="periodsLoading()"
+              (onClick)="loadPeriods()"
+            />
+          </div>
+
+          @if (periodsLoading()) {
+            <div class="space-y-2" aria-hidden="true">
+              @for (row of [1, 2, 3]; track row) {
+                <p-skeleton height="2.5rem" />
+              }
+            </div>
+          } @else if (periodsError()) {
+            <div class="flex flex-col gap-2" role="alert" aria-live="assertive">
+              <p-message severity="error" styleClass="w-full">{{ periodsError() }}</p-message>
+              <p-button
+                label="Reintentar"
+                icon="pi pi-refresh"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="loadPeriods()"
+              />
+            </div>
+          } @else if (periods().length === 0) {
+            <p-message severity="info" styleClass="w-full">
+              Todavía no hay intereses devengados.
+            </p-message>
+          } @else {
+            <div class="app-table-scroll">
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="text-left app-text-muted">
+                    <th scope="col" class="py-2 pr-3 font-medium">Periodo</th>
+                    <th scope="col" class="py-2 pr-3 font-medium">Días</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Interés</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Pagado</th>
+                    <th scope="col" class="py-2 pr-3 text-right font-medium">Pendiente</th>
+                    <th scope="col" class="py-2 text-left font-medium">Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (period of periods(); track period.period_index) {
+                    @let periodStatus = periodStatusOf(period);
+                    <tr class="app-border border-t">
+                      <td class="py-2 pr-3 whitespace-nowrap">
+                        {{ formatDateOnly(period.period_start) }} –
+                        {{ formatDateOnly(period.period_end) }}
+                      </td>
+                      <td class="py-2 pr-3 tabular-nums">{{ period.days }}</td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ formatCurrency(period.interest, loan().currency_code) }}
+                      </td>
+                      <td class="py-2 pr-3 text-right tabular-nums">
+                        {{ formatCurrency(period.interest_paid, loan().currency_code) }}
+                      </td>
+                      <td class="py-2 pr-3 text-right tabular-nums font-medium">
+                        {{ formatCurrency(period.interest_outstanding, loan().currency_code) }}
+                      </td>
+                      <td class="py-2">
+                        <p-tag
+                          [severity]="periodStatus.severity"
+                          [value]="periodStatus.label"
+                          [icon]="periodStatus.icon"
+                        />
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
 
         <div class="app-divider space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -320,13 +513,22 @@ export class LoanDetailDialogComponent implements OnInit {
   readonly movements = signal<PaymentMovement[]>([]);
   readonly historyLoading = signal<boolean>(true);
   readonly historyError = signal<string | null>(null);
+  readonly periods = signal<LoanInterestPeriod[]>([]);
+  readonly periodsLoading = signal<boolean>(true);
+  readonly periodsError = signal<string | null>(null);
+  readonly beneficiaries = signal<LoanBeneficiary[]>([]);
+  readonly beneficiariesLoading = signal<boolean>(true);
+  readonly beneficiariesError = signal<string | null>(null);
   readonly paymentFormVisible = signal<boolean>(false);
   readonly voidPayment = signal<PaymentMovement | null>(null);
 
+  readonly dueSoonLabel = dueSoonLabel;
   readonly formatCurrency = formatCurrency;
   readonly formatDateOnly = formatDateOnly;
   readonly formatInterestTerms = formatInterestTerms;
   readonly formatTimestampDate = formatTimestampDate;
+  readonly periodStatusOf = (period: LoanInterestPeriod) =>
+    INTEREST_PERIOD_STATUS_DISPLAY[period.status];
   readonly movementDisplay = (movement: PaymentMovement) =>
     PAYMENT_MOVEMENT_DISPLAY[movement.movement_type];
   readonly movementStatus = movementStatusDisplay;
@@ -342,6 +544,8 @@ export class LoanDetailDialogComponent implements OnInit {
 
   ngOnInit(): void {
     void this.loadMovements();
+    void this.loadPeriods();
+    void this.loadBeneficiaries();
   }
 
   display(value: string | null): string {
@@ -367,6 +571,42 @@ export class LoanDetailDialogComponent implements OnInit {
       );
     } finally {
       this.historyLoading.set(false);
+    }
+  }
+
+  async loadBeneficiaries(): Promise<void> {
+    this.beneficiariesLoading.set(true);
+    this.beneficiariesError.set(null);
+
+    try {
+      this.beneficiaries.set(await this.loansService.listBeneficiaries(this.loan().id));
+    } catch (error) {
+      this.beneficiaries.set([]);
+      this.beneficiariesError.set(
+        error instanceof Error
+          ? error.message
+          : 'No se pudieron cargar los beneficiarios. Inténtalo de nuevo.',
+      );
+    } finally {
+      this.beneficiariesLoading.set(false);
+    }
+  }
+
+  async loadPeriods(): Promise<void> {
+    this.periodsLoading.set(true);
+    this.periodsError.set(null);
+
+    try {
+      this.periods.set(await this.loansService.listInterestPeriods(this.loan().id));
+    } catch (error) {
+      this.periods.set([]);
+      this.periodsError.set(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo cargar el cronograma de intereses. Inténtalo de nuevo.',
+      );
+    } finally {
+      this.periodsLoading.set(false);
     }
   }
 
@@ -396,6 +636,8 @@ export class LoanDetailDialogComponent implements OnInit {
   private async afterPaymentChange(summary: string, detail: string): Promise<void> {
     const loanId = this.loan().id;
     const movements = this.loadMovements();
+    const periods = this.loadPeriods();
+    const beneficiaries = this.loadBeneficiaries();
     let updated: Loan | null = null;
 
     try {
@@ -404,7 +646,7 @@ export class LoanDetailDialogComponent implements OnInit {
       updated = null;
     }
 
-    await movements;
+    await Promise.all([movements, periods, beneficiaries]);
 
     if (updated) {
       this.loanUpdated.emit(updated);

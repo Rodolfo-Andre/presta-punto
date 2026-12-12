@@ -8,7 +8,6 @@ import {
   buildLoanSearch,
   loanRange,
   normalizeLoanInput,
-  normalizeLoanUpdate,
   translateLoansError,
 } from './loans.service';
 
@@ -27,6 +26,7 @@ const LOAN_INPUT: LoanInput = {
   due_date: '2026-12-10',
   payment_modality_id: 'libre',
   description: 'Préstamo personal',
+  beneficiaries: [{ person_id: 'persona-1', amount: 1000 }],
 };
 
 describe('buildLoanSearch', () => {
@@ -76,15 +76,6 @@ describe('normalizeLoanInput', () => {
         description: '   ',
       }).description,
     ).toBeNull();
-  });
-});
-
-describe('normalizeLoanUpdate', () => {
-  it('no envía person_id y normaliza la descripción', () => {
-    const update = normalizeLoanUpdate({ ...LOAN_INPUT, description: '  Edición  ' });
-
-    expect(Object.keys(update)).not.toContain('person_id');
-    expect(update.description).toBe('Edición');
   });
 });
 
@@ -241,27 +232,35 @@ describe('LoansService', () => {
     );
   });
 
-  it('crea el préstamo con la descripción normalizada', async () => {
-    const insert = jasmine.createSpy('insert').and.resolveTo({ error: null });
-    from.and.returnValue({ insert });
+  it('crea el préstamo y los beneficiarios con una sola RPC', async () => {
+    rpc.and.resolveTo({ data: null, error: null });
 
     await service.create({ ...LOAN_INPUT, description: '  Préstamo personal  ' });
 
-    expect(from).toHaveBeenCalledWith('loans');
-    expect(insert).toHaveBeenCalledWith({
-      ...LOAN_INPUT,
-      description: 'Préstamo personal',
+    expect(rpc).toHaveBeenCalledWith('create_loan', {
+      p_person_id: 'persona-1',
+      p_amount: 1000,
+      p_currency_id: 'pen',
+      p_interest_type_id: 'percentage',
+      p_interest_rate: 10,
+      p_fixed_interest_amount: null,
+      p_disbursement_date: '2026-11-10',
+      p_due_date: '2026-12-10',
+      p_payment_modality_id: 'libre',
+      p_description: 'Préstamo personal',
+      p_beneficiaries: [{ person_id: 'persona-1', amount: 1000 }],
     });
+    expect(from).not.toHaveBeenCalled();
   });
 
   it('informa cuando el alta es rechazada por la base de datos', async () => {
-    const insert = jasmine.createSpy('insert').and.resolveTo({
+    rpc.and.resolveTo({
+      data: null,
       error: postgrestError(
         'P0001',
         'La persona está dada de baja y no puede recibir préstamos (RN-15)',
       ),
     });
-    from.and.returnValue({ insert });
 
     await expectAsync(service.create(LOAN_INPUT)).toBeRejectedWithError(
       LoansError,
@@ -269,37 +268,59 @@ describe('LoansService', () => {
     );
   });
 
-  it('actualiza solo préstamos activos y falla si no afecta filas', async () => {
-    const maybeSingle = jasmine.createSpy('maybeSingle').and.resolveTo({
-      data: null,
-      error: null,
+  it('actualiza el préstamo y el reparto con una sola RPC', async () => {
+    rpc.and.resolveTo({ data: null, error: null });
+
+    await service.update('prestamo-1', { ...LOAN_INPUT, description: '  Edición  ' });
+
+    expect(rpc).toHaveBeenCalledWith('update_loan', {
+      p_loan_id: 'prestamo-1',
+      p_amount: 1000,
+      p_currency_id: 'pen',
+      p_interest_type_id: 'percentage',
+      p_interest_rate: 10,
+      p_fixed_interest_amount: null,
+      p_disbursement_date: '2026-11-10',
+      p_due_date: '2026-12-10',
+      p_payment_modality_id: 'libre',
+      p_description: 'Edición',
+      p_beneficiaries: [{ person_id: 'persona-1', amount: 1000 }],
     });
-    const select = jasmine.createSpy('select').and.returnValue({ maybeSingle });
-    const eqStatus = jasmine.createSpy('eqStatus').and.returnValue({ select });
-    const eqId = jasmine.createSpy('eqId').and.returnValue({ eq: eqStatus });
-    const update = jasmine.createSpy('update').and.returnValue({ eq: eqId });
-    from.and.returnValue({ update });
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it('traduce el rechazo de la RPC por pagos vigentes al editar beneficiarios', async () => {
+    rpc.and.resolveTo({
+      data: null,
+      error: postgrestError(
+        'P0001',
+        'Con pagos vigentes no se pueden modificar los beneficiarios (RN-43)',
+      ),
+    });
 
     await expectAsync(service.update('prestamo-1', LOAN_INPUT)).toBeRejectedWithError(
       LoansError,
-      'El préstamo no existe o está anulado. Recarga el listado.',
+      'Con pagos vigentes no se pueden modificar los beneficiarios (RN-43).',
     );
+  });
 
-    expect(update).toHaveBeenCalledWith({
-      amount: LOAN_INPUT.amount,
-      currency_id: LOAN_INPUT.currency_id,
-      interest_type_id: LOAN_INPUT.interest_type_id,
-      interest_rate: LOAN_INPUT.interest_rate,
-      fixed_interest_amount: LOAN_INPUT.fixed_interest_amount,
-      disbursement_date: LOAN_INPUT.disbursement_date,
-      due_date: LOAN_INPUT.due_date,
-      payment_modality_id: LOAN_INPUT.payment_modality_id,
-      description: LOAN_INPUT.description,
+  it('lista los beneficiarios del préstamo con los saldos derivados', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'eq', 'order']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    let orderCalls = 0;
+    query['order'].and.callFake(() => {
+      orderCalls += 1;
+      return orderCalls < 2 ? query : Promise.resolve({ data: [{ amount: 1000 }], error: null });
     });
-    const payload = update.calls.mostRecent().args[0] as Record<string, unknown>;
-    expect(Object.keys(payload)).not.toContain('person_id');
-    expect(eqId).toHaveBeenCalledWith('id', 'prestamo-1');
-    expect(eqStatus).toHaveBeenCalledWith('status', 'active');
+    from.and.returnValue(query);
+
+    const rows = await service.listBeneficiaries('prestamo-1');
+
+    expect(from).toHaveBeenCalledWith('v_loan_beneficiary_balances');
+    expect(query['eq']).toHaveBeenCalledWith('loan_id', 'prestamo-1');
+    expect(rows.length).toBe(1);
   });
 
   it('construye el listado con filtros, orden y rango', async () => {

@@ -1,5 +1,9 @@
 import { DatePipe } from '@angular/common';
-import type { LoanFinancialStatus, LoanPerson } from '../models/loan.model';
+import type {
+  LoanFinancialStatus,
+  LoanInterestPeriodStatus,
+  LoanPerson,
+} from '../models/loan.model';
 
 export { startOfDay } from '../../../core/utils/date';
 
@@ -9,12 +13,32 @@ export interface LoanStatusDisplay {
   icon: string;
 }
 
+/** Aviso «por vencer» dentro de los próximos 7 días (RN-37, spec 009). */
+export function dueSoonLabel(daysToDue: number | null): string | null {
+  if (daysToDue === null || daysToDue < 0 || daysToDue > 7) {
+    return null;
+  }
+
+  return daysToDue === 0 ? 'Vence hoy' : `Vence en ${daysToDue} d`;
+}
+
 /** Etiqueta, color e icono del estado financiero según docs/UI_GUIDELINES.md. */
 export const LOAN_STATUS_DISPLAY: Record<LoanFinancialStatus, LoanStatusDisplay> = {
   current: { label: 'Vigente', severity: 'info', icon: 'pi pi-clock' },
   overdue: { label: 'Vencido', severity: 'danger', icon: 'pi pi-exclamation-triangle' },
   paid: { label: 'Cancelado', severity: 'success', icon: 'pi pi-check-circle' },
   voided: { label: 'Anulado', severity: 'secondary', icon: 'pi pi-ban' },
+};
+
+/** Estado de un periodo de interés del cronograma (spec 009). */
+export const INTEREST_PERIOD_STATUS_DISPLAY: Record<
+  LoanInterestPeriodStatus,
+  LoanStatusDisplay
+> = {
+  pending: { label: 'Pendiente', severity: 'secondary', icon: 'pi pi-hourglass' },
+  paid: { label: 'Pagado', severity: 'success', icon: 'pi pi-check-circle' },
+  due: { label: 'Vencido', severity: 'danger', icon: 'pi pi-exclamation-triangle' },
+  partial: { label: 'Parcial', severity: 'info', icon: 'pi pi-clock' },
 };
 
 const CURRENCY_FORMATTERS = new Map<string, Intl.NumberFormat>();

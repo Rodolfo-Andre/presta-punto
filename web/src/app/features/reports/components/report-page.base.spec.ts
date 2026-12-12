@@ -105,6 +105,7 @@ describe('ReportPageBase', () => {
       from: '2026-01-01',
       to: null,
       personId: 'per-1',
+      beneficiaryId: null,
       status: 'current',
     };
 
@@ -123,6 +124,7 @@ describe('ReportPageBase', () => {
       from: '2026-01-01',
       to: '2026-02-01',
       personId: 'per-1',
+      beneficiaryId: null,
       status: 'overdue',
     });
 
