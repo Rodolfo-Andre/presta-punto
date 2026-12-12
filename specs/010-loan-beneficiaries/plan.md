@@ -10,7 +10,7 @@ El reparto por beneficiario es una vista derivada sobre `v_loan_balances` y `fn_
 
 ## Cambios en base de datos (migraciones, RLS, funciones)
 
-Migración `supabase/migrations/20261210000022_022_loan_beneficiaries.sql`:
+Migración `supabase/migrations/20261211000023_023_loan_beneficiaries.sql`:
 
 | Paso | Detalle |
 |---|---|

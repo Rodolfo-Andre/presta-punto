@@ -33,18 +33,20 @@ $$;
 
 -- 2. Limpieza (solo desarrollo), en orden de claves foráneas.
 delete from public.payments where owner_id = current_setting('qa.owner_id')::uuid;
+delete from public.loan_beneficiaries where owner_id = current_setting('qa.owner_id')::uuid;
 delete from public.loans where owner_id = current_setting('qa.owner_id')::uuid;
 delete from public.people where owner_id = current_setting('qa.owner_id')::uuid;
 -- Catálogos propios creados por la suite de catálogos; los del sistema se conservan.
 delete from public.catalogs where owner_id = current_setting('qa.owner_id')::uuid;
 
--- 3. Sesión simulada del prestamista para respetar RLS y auth.uid().
+-- 3. Sesión simulada del prestamista para respetar RLS y auth.uid(). Las
+-- escrituras se hacen como `postgres` porque `authenticated` ya no tiene
+-- INSERT/UPDATE directo sobre `loans` (RN-46); los triggers fijan el dueño.
 select set_config(
   'request.jwt.claims',
   json_build_object('sub', current_setting('qa.owner_id'), 'role', 'authenticated')::text,
   true
 );
-set local role authenticated;
 
 -- 4. Personas.
 insert into public.people (
@@ -149,16 +151,43 @@ values
    (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
    'QA · Anulado');
 
--- 6. Pagos que dejan dos préstamos cancelados.
---    800.00 + 20 % = 960.00; 900.00 + 0 % = 900.00.
+-- 6. Beneficiarios (spec 010). Por defecto cada préstamo conserva al deudor
+--    como único beneficiario por el capital total; el préstamo 003 reparte el
+--    capital entre las dos personas QA para probar el reporte por beneficiario.
+insert into public.loan_beneficiaries (loan_id, person_id, amount)
+select l.id, l.person_id, l.amount
+from public.loans l
+where l.owner_id = current_setting('qa.owner_id')::uuid
+on conflict (loan_id, person_id) do nothing;
+
+update public.loan_beneficiaries
+set amount = 617.28
+where loan_id = '22222222-2222-4222-8222-000000000003'
+  and person_id = '11111111-1111-4111-8111-000000000002';
+
+insert into public.loan_beneficiaries (loan_id, person_id, amount)
+values (
+  '22222222-2222-4222-8222-000000000003',
+  '11111111-1111-4111-8111-000000000001',
+  617.28
+);
+
+-- 7. Pagos que dejan dos préstamos cancelados.
+--    Se paga el saldo derivado a hoy: capital + interés devengado.
 select public.register_payment(
-  '22222222-2222-4222-8222-000000000007', 960.00, public.today() - 5, 'QA · Pago total'
+  '22222222-2222-4222-8222-000000000007',
+  (
+    select s.capital_outstanding + s.interest_outstanding
+    from public.fn_loan_interest_summary('22222222-2222-4222-8222-000000000007') s
+  ),
+  public.today(),
+  'QA · Pago total'
 );
 select public.register_payment(
   '22222222-2222-4222-8222-000000000008', 900.00, public.today() - 10, 'QA · Pago total'
 );
 
--- 7. Pago anulado: deja el pago original y su anulación en el historial del préstamo 001.
+-- 8. Pago anulado: deja el pago original y su anulación en el historial del préstamo 001.
 select public.register_payment(
   '22222222-2222-4222-8222-000000000001', 100.00, public.today() - 2, 'QA · Pago anulado'
 );
@@ -174,11 +203,13 @@ select public.void_payment(
   'QA · Pago registrado por error'
 );
 
--- 8. Anulación de dos préstamos sin pagos.
+-- 9. Anulación de dos préstamos sin pagos.
 select public.void_loan('22222222-2222-4222-8222-000000000009', 'QA · Anulación de prueba');
 select public.void_loan('22222222-2222-4222-8222-000000000010', 'QA · Anulación de prueba');
 
--- 9. Comprobación: totales por estado (debe devolver 6/3/2/2 y 13 en total).
+-- 10. Comprobación: totales por estado (debe devolver 6/3/2/2 y 13 en total).
+set local role authenticated;
+
 select
   count(*) as loans_total,
   count(*) filter (where financial_status = 'current') as current,

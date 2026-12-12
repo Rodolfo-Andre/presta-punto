@@ -1,6 +1,6 @@
 # Spec 010: Beneficiarios del préstamo
 
-**Estado:** Aprobada (2026-12-10)
+**Estado:** Hecha (2026-12-12)
 
 ---
 
@@ -113,7 +113,7 @@ Se retiran a `authenticated` los permisos de `INSERT` y `UPDATE` directos sobre 
 
 ## Diseño técnico
 
-Migración `022_loan_beneficiaries.sql`:
+Migración `023_loan_beneficiaries.sql`:
 
 1. Crear `loan_beneficiaries`, índices, RLS y `grant select`.
 2. Backfill: un beneficiario por préstamo existente (el deudor, monto total).
