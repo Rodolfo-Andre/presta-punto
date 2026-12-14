@@ -219,6 +219,14 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
                     <tr class="app-border border-t">
                       <td class="py-2 pr-3 whitespace-nowrap font-medium app-text">
                         {{ beneficiary.person_full_name }}
+                        @if (beneficiary.is_implicit) {
+                          <p-tag
+                            class="ml-2"
+                            severity="secondary"
+                            value="Deudor"
+                            icon="pi pi-user"
+                          />
+                        }
                       </td>
                       <td class="py-2 pr-3 text-right tabular-nums">
                         {{ formatCurrency(beneficiary.amount, loan().currency_code) }}
@@ -399,6 +407,9 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
                           [value]="status.label"
                           [icon]="status.icon"
                         />
+                      }
+                      @if (movement.payment_type_name) {
+                        <p-tag severity="info" [value]="movement.payment_type_name" />
                       }
                     </div>
                     <p class="app-stat-label">

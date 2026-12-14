@@ -16,8 +16,10 @@ import {
 function beneficiariesGroup(
   amount: number | null,
   rows: { person_id: string | null; amount: number | null }[],
+  debtorId: string | null = null,
 ) {
   return new FormGroup({
+    person_id: new FormControl<string | null>(debtorId),
     amount: new FormControl<number | null>(amount),
     beneficiaries: new FormArray(
       rows.map(
@@ -233,10 +235,21 @@ describe('beneficiariesValidator', () => {
     expect(beneficiariesValidator(group)).toBeNull();
   });
 
-  it('exige al menos un beneficiario', () => {
-    expect(beneficiariesValidator(beneficiariesGroup(1000, []))).toEqual({
-      beneficiariesRequired: true,
-    });
+  it('acepta un préstamo sin beneficiarios (RN-41 v2)', () => {
+    expect(beneficiariesValidator(beneficiariesGroup(1000, []))).toBeNull();
+  });
+
+  it('rechaza al deudor como beneficiario (RN-42 v2)', () => {
+    const group = beneficiariesGroup(
+      1000,
+      [
+        { person_id: 'ana', amount: 500 },
+        { person_id: 'beto', amount: 500 },
+      ],
+      'ana',
+    );
+
+    expect(beneficiariesValidator(group)).toEqual({ beneficiariesDebtor: true });
   });
 
   it('rechaza filas incompletas o con monto no positivo', () => {

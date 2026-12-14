@@ -54,6 +54,9 @@ Formato basado en Keep a Changelog.
 - pgTAP de las specs 009 y 010: `loans.sql` 76/76, `payments.sql` 58/58, `reports.sql` 58/58 y `beneficiaries.sql` 27/27 (CP-140 a CP-152). Regresión completa de las seis suites en verde.
 - e2e ampliado con CP-39 (reparto incompleto y envío de dos beneficiarios), CP-40 (desglose en el detalle), CP-41 (bloqueo tras pago y anulación), CP-84 (reporte y cartera por beneficiario) y ajustes de la 009 en CP-34, CP-63 a CP-65 y CP-81/CP-82. Suite completa **39/39** el 2026-12-12, con 333/333 unitarias, `lint` y `ng build` correctos.
 - `supabase/seed/qa_seed.sql` actualizado con beneficiarios (préstamo compartido 617.28/617.28) y saldos con interés acumulado; termina con `13 | 6 | 3 | 2 | 2`.
+- Spec 011 (`optional-beneficiaries`) implementada: migración 024 con beneficiarios opcionales, deudor excluido como beneficiario y fila implícita del deudor (`is_implicit`) en `v_loan_beneficiary_balances` y `v_report_beneficiaries`; formulario, detalle, reportes y cartera adaptados; CP-101 a CP-103 en la suite e2e.
+- Spec 012 (`payment-type`) implementada: migración 025 con el catálogo de sistema `payment_type`, `payments.payment_type_id` obligatorio, asignación estricta por componente en el motor de intereses, `register_payment` v4 y tipo en `v_loan_movements`; desplegable obligatorio, disponible por tipo y columna «Tipo» en el historial; CP-104 a CP-107 en la suite e2e.
+- Spec 013 (`ui-rule-labels`) implementada: `stripRuleReferences` en `core/utils/postgrest-error.ts`, saneo de los mensajes de los servicios y eliminación de las referencias `RN-XX` de las plantillas visibles; trazabilidad conservada en `docs/`, especificaciones, comentarios y pruebas.
 
 ### Cambiado
 - Nombres de tablas, columnas, funciones, archivos y código a inglés (ADR 0006); `docs/DATA_MODEL.md` reescrito.

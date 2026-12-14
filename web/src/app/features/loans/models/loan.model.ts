@@ -86,6 +86,7 @@ export interface LoanBeneficiary {
   capital_outstanding: number;
   paid_amount: number;
   balance: number;
+  is_implicit: boolean;
 }
 
 export interface LoanFilters {

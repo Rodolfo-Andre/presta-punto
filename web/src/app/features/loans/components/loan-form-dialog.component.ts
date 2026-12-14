@@ -132,7 +132,7 @@ interface LoanFormControls {
         @if (isLockedByPayments()) {
           <p-message severity="info" styleClass="w-full">
             Este préstamo tiene pagos vigentes: monto, interés, moneda y fecha de desembolso no se
-            pueden modificar (RN-13).
+            pueden modificar.
           </p-message>
         }
 
@@ -150,7 +150,7 @@ interface LoanFormControls {
                 aria-readonly="true"
               />
               <small class="app-help">
-                La persona no se puede cambiar en un préstamo existente (RN-20).
+                La persona no se puede cambiar en un préstamo existente.
               </small>
             } @else {
               <p-select
@@ -256,7 +256,7 @@ interface LoanFormControls {
             }
             <small class="app-help">
               El porcentaje se calcula sobre el monto; el monto fijo es un interés en la moneda del
-              préstamo (RN-25).
+              préstamo.
             </small>
           </div>
 
@@ -354,7 +354,7 @@ interface LoanFormControls {
               </small>
             }
             <small class="app-help">
-              Es informativa: no altera el vencimiento ni los pagos (RN-23).
+              Es informativa: no altera el vencimiento ni los pagos.
             </small>
           </div>
 
@@ -413,7 +413,7 @@ interface LoanFormControls {
               </small>
             } @else {
               <small class="app-help">
-                Sin fecha límite el préstamo no vence por calendario (RN-26).
+                Sin fecha límite el préstamo no vence por calendario.
               </small>
             }
           </div>
@@ -433,7 +433,7 @@ interface LoanFormControls {
 
         <div class="app-divider space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h4 class="app-heading">Beneficiarios</h4>
+            <h4 class="app-heading">Beneficiarios (opcional)</h4>
             @if (!isLockedByPayments()) {
               <p-button
                 type="button"
@@ -447,13 +447,13 @@ interface LoanFormControls {
           </div>
 
           <p class="app-help">
-            Reparte el capital entre las personas. La suma debe ser igual al monto del préstamo
-            (RN-41).
+            Si no agregas beneficiarios, el capital corresponde al deudor. Si agregas, la suma debe
+            ser igual al monto del préstamo.
           </p>
 
           @if (isLockedByPayments()) {
             <p-message severity="info" styleClass="w-full">
-              Los beneficiarios y sus montos no se pueden modificar con pagos vigentes (RN-43).
+              Los beneficiarios y sus montos no se pueden modificar con pagos vigentes.
             </p-message>
           }
 
@@ -465,7 +465,7 @@ interface LoanFormControls {
                   <p-select
                     [inputId]="'beneficiary_person_' + i"
                     formControlName="person_id"
-                    [options]="personOptions()"
+                    [options]="beneficiaryOptions()"
                     optionLabel="label"
                     optionValue="value"
                     [filter]="true"
@@ -499,7 +499,6 @@ interface LoanFormControls {
                       icon="pi pi-trash"
                       severity="danger"
                       [text]="true"
-                      [disabled]="beneficiaries.length === 1"
                       (onClick)="removeBeneficiary(i)"
                     />
                   }
@@ -508,30 +507,34 @@ interface LoanFormControls {
             }
           </div>
 
-          <p class="app-help" aria-live="polite">
-            Total asignado:
-            <span class="font-medium app-text tabular-nums">
-              {{ formatAmount(assignedTotal()) }}
-            </span>
-            de
-            <span class="font-medium app-text tabular-nums">
-              {{ formatAmount(form.controls.amount.value ?? 0) }}
-            </span>.
-            @if (beneficiaryDifference() > 0.004) {
-              Faltan {{ formatAmount(beneficiaryDifference()) }}.
-            } @else if (beneficiaryDifference() < -0.004) {
-              Sobran {{ formatAmount(-beneficiaryDifference()) }}.
-            } @else {
-              Reparto completo.
-            }
-          </p>
+          @if (beneficiaries.length === 0) {
+            <p class="app-help">Sin beneficiarios: el capital corresponde al deudor.</p>
+          } @else {
+            <p class="app-help" aria-live="polite">
+              Total asignado:
+              <span class="font-medium app-text tabular-nums">
+                {{ formatAmount(assignedTotal()) }}
+              </span>
+              de
+              <span class="font-medium app-text tabular-nums">
+                {{ formatAmount(form.controls.amount.value ?? 0) }}
+              </span>.
+              @if (beneficiaryDifference() > 0.004) {
+                Faltan {{ formatAmount(beneficiaryDifference()) }}.
+              } @else if (beneficiaryDifference() < -0.004) {
+                Sobran {{ formatAmount(-beneficiaryDifference()) }}.
+              } @else {
+                Reparto completo.
+              }
+            </p>
+          }
 
           @if (showBeneficiaryError()) {
             <small id="beneficiaries-error" class="app-error" aria-live="polite">
-              @if (form.hasError('beneficiariesRequired')) {
-                Agrega al menos un beneficiario.
-              } @else if (form.hasError('beneficiariesIncomplete')) {
+              @if (form.hasError('beneficiariesIncomplete')) {
                 Indica la persona y un monto mayor a 0 en cada beneficiario.
+              } @else if (form.hasError('beneficiariesDebtor')) {
+                El deudor no puede ser beneficiario de su propio préstamo.
               } @else if (form.hasError('beneficiariesDuplicate')) {
                 No se puede repetir una persona como beneficiario.
               } @else if (form.hasError('beneficiariesMismatch')) {
@@ -596,6 +599,11 @@ export class LoanFormDialogComponent implements OnInit {
   readonly personOptions = computed(() =>
     this.people().map((person) => ({ label: personLabel(person), value: person.id })),
   );
+  beneficiaryOptions(): { label: string; value: string }[] {
+    const debtorId =
+      (this.form?.controls.person_id.getRawValue() as string | null) ?? this.loan()?.person_id ?? null;
+    return this.personOptions().filter((option) => option.value !== debtorId);
+  }
   readonly currencyOptions = computed(() =>
     this.currencies().map((currency) => ({
       label: `${currency.code} — ${currency.name}`,
@@ -682,8 +690,6 @@ export class LoanFormDialogComponent implements OnInit {
       }
 
       void this.loadBeneficiaries(loan.id);
-    } else {
-      this.addBeneficiary();
     }
 
     this.form.controls.interest_type_id.valueChanges
@@ -811,10 +817,6 @@ export class LoanFormDialogComponent implements OnInit {
   }
 
   removeBeneficiary(index: number): void {
-    if (this.beneficiaries.length <= 1) {
-      return;
-    }
-
     this.beneficiaries.removeAt(index);
   }
 
@@ -825,12 +827,9 @@ export class LoanFormDialogComponent implements OnInit {
       const rows: LoanBeneficiary[] = await this.loansService.listBeneficiaries(loanId);
       this.beneficiaries.clear();
 
-      for (const row of rows) {
+      // El reparto implícito del deudor no se edita como beneficiario explícito.
+      for (const row of rows.filter((item) => !item.is_implicit)) {
         this.addBeneficiary(row.person_id, row.amount);
-      }
-
-      if (rows.length === 0) {
-        this.addBeneficiary();
       }
 
       if (this.isLockedByPayments()) {
@@ -840,10 +839,6 @@ export class LoanFormDialogComponent implements OnInit {
       this.beneficiaries.markAsPristine();
     } catch {
       this.optionsError.set(true);
-
-      if (this.beneficiaries.length === 0) {
-        this.addBeneficiary();
-      }
     } finally {
       this.beneficiariesLoading.set(false);
     }
@@ -870,8 +865,8 @@ export class LoanFormDialogComponent implements OnInit {
     }
 
     return (
-      this.form.hasError('beneficiariesRequired') ||
       this.form.hasError('beneficiariesIncomplete') ||
+      this.form.hasError('beneficiariesDebtor') ||
       this.form.hasError('beneficiariesDuplicate') ||
       this.form.hasError('beneficiariesMismatch')
     );

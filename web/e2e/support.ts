@@ -120,7 +120,13 @@ export async function pickOption(
   name: string | RegExp,
 ): Promise<void> {
   const select = await openSelect(page, inputId);
-  const option = page.getByRole('option', { name });
+
+  // El panel de otro desplegable puede seguir visible durante su animación;
+  // se elige la opción dentro del panel que controla este control.
+  const controls = await select.getAttribute('aria-controls');
+  const option = controls
+    ? page.locator(`#${controls}`).getByRole('option', { name })
+    : page.locator('.p-select-overlay:visible').getByRole('option', { name });
   await option.click();
   await expect(select).toHaveAttribute('aria-expanded', 'false');
 }

@@ -111,6 +111,8 @@ Una persona puede tener varios préstamos activos (RN-22); no hay restricción d
 | owner_id | uuid | RLS |
 | loan_id | uuid | FK a `loans` |
 | amount | numeric(14,2) | `> 0` (RN-07) |
+| payment_type_id | uuid | FK compuesta a `catalogs (id, type)`; obligatorio (RN-47) |
+| payment_type_catalog_type | text | `not null default 'payment_type'`, CHECK `= 'payment_type'` |
 | payment_date | date | No anterior al desembolso (RN-11); puede ser futura (PA-01 de la spec 004) |
 | notes | text null | |
 | status | text | `active` o `voided` |
@@ -157,7 +159,7 @@ Vista `security_invoker = true` para el listado de préstamos. Parte de `v_loan_
 
 ## 6. Vista de movimientos
 
-`v_loan_movements` une, por préstamo: el desembolso (desde `loans`), cada pago con su fecha original y estado (desde `payments`), cada anulación de pago con su fecha y motivo y la anulación del préstamo si existe. Un pago anulado aparece como dos movimientos: el pago original con estado `voided` y la anulación. Incluye `movement_id` (id del pago o del préstamo), `movement_type`, `movement_date`, `amount`, `notes`, `void_reason`, `payment_status` y `created_at`. No requiere tabla propia y se ordena del más reciente al más antiguo.
+`v_loan_movements` une, por préstamo: el desembolso (desde `loans`), cada pago con su fecha original, estado y tipo (desde `payments`), cada anulación de pago con su fecha y motivo y la anulación del préstamo si existe. Un pago anulado aparece como dos movimientos: el pago original con estado `voided` y la anulación. Incluye `movement_id` (id del pago o del préstamo), `movement_type`, `movement_date`, `amount`, `notes`, `void_reason`, `payment_status`, `payment_type_id`, `payment_type_name` y `created_at`. El desembolso y la anulación del préstamo llevan el tipo en `null`. No requiere tabla propia y se ordena del más reciente al más antiguo.
 
 ## 6. Vistas de reportes
 
@@ -173,7 +175,7 @@ Vista `security_invoker = true` con las monedas que tienen al menos un préstamo
 
 | Función | Qué hace |
 |---|---|
-| `register_payment(p_loan_id, p_amount, p_payment_date, p_notes)` | Bloquea la fila del préstamo, valida RN-07, RN-08 y RN-11, normaliza notas vacías a `null` e inserta el pago. No limita la fecha superior: se permiten fechas futuras (PA-01 de la spec 004) |
+| `register_payment(p_loan_id, p_amount, p_payment_date, p_payment_type_id, p_notes)` | Bloquea la fila del préstamo, valida RN-07, RN-08, RN-11, RN-38 y RN-47 a RN-49, normaliza notas vacías a `null` e inserta el pago. Rechaza fechas futuras. |
 | `void_payment(p_payment_id, p_reason)` | Marca el pago como anulado con motivo (RN-09) |
 | `void_loan(p_loan_id, p_reason)` | Valida RN-14 y anula el préstamo |
 | `get_report_summary(p_currency_code, p_from, p_to, p_person_id, p_status)` | Resumen de cartera para una moneda obligatoria y filtros opcionales: total prestado, recuperado, intereses generados y recuperados, saldo pendiente y conteos por estado. `security invoker` |
@@ -209,7 +211,7 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 
 ## 10. Datos iniciales (seed)
 
-Tipos de catálogo: `currency`, `payment_modality`, `interest_type` y `document_type`. Catálogos de sistema: moneda `PEN` (PA-01) con `metadata = {"symbol":"S/"}`, modalidad `free_payment`, modalidad `single_payment` (inactiva desde la 020, RN-23 v2), tipo de interés `percentage` y `fixed_amount`, y tipo de documento `DNI` (PA-02) con `metadata = {"length":8,"numeric":true}`. Total: 6 registros con `is_system = true` y `owner_id = null`.
+Tipos de catálogo: `currency`, `payment_modality`, `interest_type`, `document_type` y `payment_type`. Catálogos de sistema: moneda `PEN` (PA-01) con `metadata = {"symbol":"S/"}`, modalidad `free_payment`, modalidad `single_payment` (inactiva desde la 020, RN-23 v2), tipo de interés `percentage` y `fixed_amount`, tipo de documento `DNI` (PA-02) con `metadata = {"length":8,"numeric":true}` y tipo de pago `capital` e `interest` (RN-47). Total: 8 registros con `is_system = true` y `owner_id = null`.
 
 ## 11. Cambios de las specs 009 y 010 (aplicados)
 
@@ -223,3 +225,16 @@ Documentados en `specs/009-interest-accrual/` y `specs/010-loan-beneficiaries/`.
 | Funciones | `fn_loan_interest_ledger`, `fn_loan_payment_allocations`, `fn_loan_interest_summary`, `create_loan`, `update_loan` |
 | Vistas | `v_loan_interest_periods`, `v_loan_alerts`, `v_loan_beneficiary_balances`, `v_report_beneficiaries`; `v_loan_balances`, `v_loans_overview` y `v_report_loans` redefinidas |
 | Escrituras | `loans` y `loan_beneficiaries` pasan a escribirse solo por RPC; sin `INSERT` ni `UPDATE` directos para `authenticated` |
+
+## 12. Cambios de las specs 011 y 012 (aplicados)
+
+Documentados en `specs/011-optional-beneficiaries/` y `specs/012-payment-type/`. Aplicados en desarrollo con las migraciones 024 (spec 011) y 025 (spec 012).
+
+| Elemento | Cambio |
+|---|---|
+| `loan_beneficiaries` | Cero filas es válido; el deudor no puede figurar como beneficiario; si hay filas, la suma sigue siendo el capital (RN-41 v2, RN-42 v2) |
+| `v_loan_beneficiary_balances` / `v_report_beneficiaries` | Agregan `is_implicit`; los préstamos sin reparto exponen al deudor al 100 % con `beneficiary_id = loan.id` (RN-45 v2) |
+| `payments` | `payment_type_id` obligatorio con FK compuesta a `catalogs` y CHECK del tipo `payment_type` (RN-47) |
+| Catálogos | Tipo `payment_type` con `capital` e `interest`, ambos de sistema |
+| Funciones | `fn_loan_interest_core` asigna por tipo; `register_payment` v4 recibe `p_payment_type_id` y valida el componente (RN-07 v3, RN-47 a RN-49) |
+| `v_loan_movements` | Expone `payment_type_id` y `payment_type_name` |

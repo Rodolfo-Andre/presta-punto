@@ -36,7 +36,9 @@ create temp table loans_test_ids (
   pen uuid not null,
   free_payment uuid not null,
   single_payment uuid not null,
-  dni uuid not null
+  dni uuid not null,
+  payment_capital uuid not null,
+  payment_interest uuid not null
 ) on commit drop;
 
 insert into loans_test_ids
@@ -46,7 +48,9 @@ select
   (select id from public.catalogs where type = 'currency' and code = 'PEN' and owner_id is null),
   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment' and owner_id is null),
   (select id from public.catalogs where type = 'payment_modality' and code = 'single_payment' and owner_id is null),
-  (select id from public.catalogs where type = 'document_type' and code = 'DNI' and owner_id is null);
+  (select id from public.catalogs where type = 'document_type' and code = 'DNI' and owner_id is null),
+  (select id from public.catalogs where type = 'payment_type' and code = 'capital' and owner_id is null),
+  (select id from public.catalogs where type = 'payment_type' and code = 'interest' and owner_id is null);
 
 -- Catálogos propios del usuario 2, para comprobar que no se pueden usar.
 insert into public.catalogs (owner_id, type, code, name, sort_order, is_active, is_system, metadata)
@@ -539,6 +543,7 @@ select public.register_payment(
   (select id from loans_test where key = 'rules'),
   100,
   public.today() - 1,
+  (select payment_capital from loans_test_ids),
   'Pago parcial para pruebas'
 );
 
@@ -709,6 +714,7 @@ select public.register_payment(
   (select id from loans_test where key = 'voidpay'),
   40,
   public.today(),
+  (select payment_capital from loans_test_ids),
   'Pago parcial para pruebas de anulación'
 );
 
@@ -797,11 +803,23 @@ insert into loans_test select 'paid', id from ins;
 select public.register_payment(
   (select id from loans_test where key = 'paid'),
   (
-    select s.capital_outstanding + s.interest_outstanding
+    select s.interest_outstanding
     from public.fn_loan_interest_summary((select id from loans_test where key = 'paid')) s
   ),
   public.today(),
-  'Pago total'
+  (select payment_interest from loans_test_ids),
+  'Pago de interés'
+);
+
+select public.register_payment(
+  (select id from loans_test where key = 'paid'),
+  (
+    select s.capital_outstanding
+    from public.fn_loan_interest_summary((select id from loans_test where key = 'paid')) s
+  ),
+  public.today(),
+  (select payment_capital from loans_test_ids),
+  'Pago de capital'
 );
 
 select is(
@@ -1301,6 +1319,7 @@ select public.register_payment(
   (select id from loans_test where key = 'same_day'),
   1000,
   public.today() - 10,
+  (select payment_capital from loans_test_ids),
   'Pago el mismo día'
 );
 
@@ -1335,6 +1354,7 @@ select public.register_payment(
   (select id from loans_test where key = 'close_day'),
   100,
   public.today(),
+  (select payment_interest from loans_test_ids),
   'Pago de solo interés'
 );
 

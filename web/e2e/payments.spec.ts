@@ -6,6 +6,7 @@ import {
   openFirstDetail,
   paymentDialog,
   pickDate,
+  pickOption,
   toast,
   voidPaymentDialog,
 } from './support';
@@ -38,6 +39,7 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await expect(form).toBeVisible();
 
     await form.getByRole('button', { name: 'Registrar pago' }).click();
+    await expect(form).toContainText('El tipo de pago es obligatorio.');
     await expect(form).toContainText('El monto es obligatorio.');
     expect(posts).toHaveLength(0);
 
@@ -84,6 +86,7 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await expect(form).toContainText('S/ 602.00');
 
     await page.locator('#payment_amount').fill('60');
+    await pickOption(page, '#payment_type', 'Capital');
     await form.getByRole('button', { name: 'Registrar pago' }).click();
 
     await expect(toast(page, 'Pago registrado')).toBeVisible();
@@ -187,9 +190,11 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     const form = paymentDialog(page);
     await expect(form).toBeVisible();
     await expect(form).not.toContainText('El monto es obligatorio.');
-    // El diálogo enfoca automáticamente el monto al terminar de abrirse; se
-    // espera ese enfoque para que no robe el foco durante la navegación.
-    await expect(page.locator('#payment_amount')).toBeFocused();
+    // El diálogo enfoca automáticamente el primer control: el tipo de pago.
+    await expect(page.locator('#payment_type')).toBeFocused();
+
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('payment_amount');
 
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => document.activeElement?.id)).toBe('payment_date');
@@ -230,5 +235,99 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await expect(detail).toBeVisible();
 
     await page.setViewportSize({ width: 1280, height: 800 });
+  });
+
+  test('CP-104 registra un pago de interés sin amortizar capital', async ({ page }) => {
+    const posts = paymentPosts(page);
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+
+    await expect(detail).toContainText('S/ 602.00');
+    await detail.getByRole('button', { name: 'Registrar pago' }).click();
+
+    const form = paymentDialog(page);
+    await pickOption(page, '#payment_type', 'Interés');
+    await expect(form).toContainText('Disponible: S/ 2.00');
+
+    await page.locator('#payment_amount').fill('2');
+    await form.getByRole('button', { name: 'Registrar pago' }).click();
+
+    await expect(toast(page, 'Pago registrado')).toBeVisible();
+    await expect(form).toBeHidden();
+    await expect(detail).toContainText('S/ 600.00');
+    expect(posts.length).toBe(1);
+
+    await detail.getByRole('button', { name: 'Anular pago' }).first().click();
+    const voidForm = voidPaymentDialog(page);
+    await page.locator('#void_payment_reason').fill('QA · Interés de prueba');
+    await voidForm.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(toast(page, 'Pago anulado')).toBeVisible();
+    await expect(detail).toContainText('S/ 602.00');
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-105 registra un pago de capital y reduce el saldo', async ({ page }) => {
+    const posts = paymentPosts(page);
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+
+    await expect(detail).toContainText('S/ 602.00');
+    await detail.getByRole('button', { name: 'Registrar pago' }).click();
+
+    const form = paymentDialog(page);
+    await pickOption(page, '#payment_type', 'Capital');
+    await expect(form).toContainText('Disponible: S/ 600.00');
+
+    await page.locator('#payment_amount').fill('5');
+    await form.getByRole('button', { name: 'Registrar pago' }).click();
+
+    await expect(toast(page, 'Pago registrado')).toBeVisible();
+    await expect(detail).toContainText('S/ 597.00');
+    expect(posts.length).toBe(1);
+
+    await detail.getByRole('button', { name: 'Anular pago' }).first().click();
+    const voidForm = voidPaymentDialog(page);
+    await page.locator('#void_payment_reason').fill('QA · Capital de prueba');
+    await voidForm.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(toast(page, 'Pago anulado')).toBeVisible();
+    await expect(detail).toContainText('S/ 602.00');
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-106 rechaza un interés mayor al pendiente', async ({ page }) => {
+    const posts = paymentPosts(page);
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+
+    await detail.getByRole('button', { name: 'Registrar pago' }).click();
+    const form = paymentDialog(page);
+
+    await pickOption(page, '#payment_type', 'Interés');
+    await page.locator('#payment_amount').fill('50');
+    await form.getByRole('button', { name: 'Registrar pago' }).click();
+
+    await expect(form).toContainText('El monto no puede superar el interés pendiente.');
+    expect(posts).toHaveLength(0);
+
+    await form.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(form).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-107 el historial muestra el tipo de cada pago', async ({ page }) => {
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+
+    const history = detail.locator('ul.divide-y');
+    await expect(history.locator('p-tag').filter({ hasText: 'Interés' }).first()).toBeVisible();
+    await expect(history.locator('p-tag').filter({ hasText: 'Capital' }).first()).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(detail).toBeHidden();
   });
 });

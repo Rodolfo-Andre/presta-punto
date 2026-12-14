@@ -138,9 +138,10 @@ export interface LoanFormRawValue {
 const TOTAL_TOLERANCE = 0.005;
 
 /**
- * Valida la sección de beneficiarios (RN-41, RN-42): al menos una fila,
- * personas y montos completos, sin personas repetidas y suma igual al capital.
- * Se aplica al grupo del formulario porque depende del control `amount`.
+ * Valida la sección de beneficiarios (RN-41 v2, RN-42 v2): es opcional; si hay
+ * filas, exige personas y montos completos, sin personas repetidas, sin el
+ * deudor y con suma igual al capital. Se aplica al grupo del formulario porque
+ * depende del control `person_id` y de `amount`.
  */
 export function beneficiariesValidator(group: AbstractControl): ValidationErrors | null {
   const array = group.get('beneficiaries');
@@ -150,9 +151,10 @@ export function beneficiariesValidator(group: AbstractControl): ValidationErrors
 
   const rows = array.controls;
   if (rows.length === 0) {
-    return { beneficiariesRequired: true };
+    return null;
   }
 
+  const debtorId = group.get('person_id')?.getRawValue() as string | null;
   const people = new Set<string>();
   let total = 0;
 
@@ -165,6 +167,9 @@ export function beneficiariesValidator(group: AbstractControl): ValidationErrors
     }
     if (amount <= 0 || !hasMaxTwoDecimals(amount)) {
       return { beneficiariesIncomplete: true };
+    }
+    if (debtorId && personId === debtorId) {
+      return { beneficiariesDebtor: true };
     }
     if (people.has(personId)) {
       return { beneficiariesDuplicate: true };

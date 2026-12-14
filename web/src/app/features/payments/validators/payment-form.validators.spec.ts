@@ -6,15 +6,17 @@ import {
 } from './payment-form.validators';
 
 describe('paymentAmountValidator', () => {
-  const validate = (value: number | null, balance = 100) =>
-    paymentAmountValidator(balance)(new FormControl(value));
+  const validate = (value: number | null, available = 100) =>
+    paymentAmountValidator(available)(new FormControl(value));
 
-  it('acepta un monto mayor que 0 y hasta el saldo', () => {
+  it('acepta un monto mayor que 0 y hasta el disponible del tipo', () => {
     expect(validate(50)).toBeNull();
+    expect(validate(40, 40)).toBeNull();
   });
 
-  it('acepta un pago igual al saldo', () => {
+  it('acepta un pago igual al disponible', () => {
     expect(validate(100)).toBeNull();
+    expect(validate(40, 40)).toBeNull();
   });
 
   it('rechaza el monto 0 y los negativos', () => {
@@ -22,8 +24,12 @@ describe('paymentAmountValidator', () => {
     expect(validate(-10)).toEqual({ amountPositive: true });
   });
 
-  it('rechaza un monto mayor al saldo pendiente', () => {
-    expect(validate(100.01)).toEqual({ amountAboveBalance: true });
+  it('rechaza un monto mayor al capital pendiente', () => {
+    expect(validate(100.01)).toEqual({ amountAboveAvailable: true });
+  });
+
+  it('rechaza un monto mayor al interés pendiente', () => {
+    expect(validate(40.01, 40)).toEqual({ amountAboveAvailable: true });
   });
 
   it('rechaza más de 2 decimales', () => {
@@ -62,13 +68,33 @@ describe('paymentDateValidator', () => {
 });
 
 describe('toPaymentInput', () => {
-  it('recorta las notas y convierte el vacío en null', () => {
+  it('recorta las notas, convierte el vacío en null y conserva el tipo', () => {
     expect(
-      toPaymentInput({ amount: 50, payment_date: new Date(2026, 11, 2), notes: '  Nota  ' }),
-    ).toEqual({ amount: 50, payment_date: '2026-12-02', notes: 'Nota' });
+      toPaymentInput({
+        amount: 50,
+        payment_date: new Date(2026, 11, 2),
+        payment_type_id: 'tipo-capital',
+        notes: '  Nota  ',
+      }),
+    ).toEqual({
+      amount: 50,
+      payment_date: '2026-12-02',
+      payment_type_id: 'tipo-capital',
+      notes: 'Nota',
+    });
 
     expect(
-      toPaymentInput({ amount: 50, payment_date: new Date(2026, 11, 2), notes: '   ' }),
-    ).toEqual({ amount: 50, payment_date: '2026-12-02', notes: null });
+      toPaymentInput({
+        amount: 50,
+        payment_date: new Date(2026, 11, 2),
+        payment_type_id: 'tipo-interes',
+        notes: '   ',
+      }),
+    ).toEqual({
+      amount: 50,
+      payment_date: '2026-12-02',
+      payment_type_id: 'tipo-interes',
+      notes: null,
+    });
   });
 });

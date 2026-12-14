@@ -180,15 +180,15 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 
 - El tipo de interés es un desplegable obligatorio («Porcentaje» o «Monto fijo»). Con «Porcentaje» se muestra la tasa mensual (%) y con «Monto fijo» el importe mensual en la moneda del préstamo; solo se envía el valor del tipo elegido.
 - La fecha límite es opcional; sin ella el préstamo no vence por calendario y el listado y los reportes muestran `—`.
-- La sección «Beneficiarios» reparte el capital entre personas con «Agregar beneficiario» y «Quitar». Al menos debe haber uno, sin repetir personas, y la suma debe ser exactamente el monto; el total asignado y los avisos «Faltan», «Sobran» o «Reparto completo» se actualizan al escribir. El deudor puede ser beneficiario.
-- Con pagos vigentes, monto, tipo y valor del interés, moneda y fecha de desembolso quedan bloqueados con una explicación (RN-13); el reparto de beneficiarios pasa a solo lectura con su propio aviso (RN-43).
+- La sección «Beneficiarios (opcional)» reparte el capital entre personas con «Agregar beneficiario» y «Quitar». Sin filas, el capital corresponde al deudor. Si hay filas, no se repite ninguna persona y la suma debe ser exactamente el monto; el total asignado y los avisos «Faltan», «Sobran» o «Reparto completo» se actualizan al escribir. El deudor nunca aparece como beneficiario.
+- Con pagos vigentes, monto, tipo y valor del interés, moneda y fecha de desembolso quedan bloqueados con una explicación; el reparto de beneficiarios pasa a solo lectura con su propio aviso.
 
 ### Detalle de préstamo
 
 - Resumen superior con capital, tasa o interés fijo mensual, interés acumulado, interés pagado, interés pendiente, capital pendiente y **saldo pendiente** (el saldo se destaca).
 - Alerta de vencimiento cuando corresponde («Por vencer» o «Vencido» con los días transcurridos) y próximo cierre del periodo.
 - Cronograma de periodos mensuales con capital base, días, interés, pagado, pendiente y estado.
-- Tabla «Beneficiarios» con persona, monto, porcentaje del capital, interés acumulado, interés pendiente, capital pendiente y saldo.
+- Tabla «Beneficiarios» con persona, monto, porcentaje del capital, interés acumulado, interés pendiente, capital pendiente y saldo. Sin reparto explícito se muestra una fila del deudor al 100 % con la etiqueta «Deudor».
 - Estado del préstamo visible junto al título.
 - Botón primario "Registrar pago" si el préstamo está activo y tiene saldo; si está cancelado se deshabilita con una explicación breve, y si está anulado no se muestra.
 - Historial de movimientos debajo del resumen y de los datos del préstamo (ver "Pagos").
@@ -197,8 +197,8 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 ### Pagos
 
 - Se registran y anulan desde el detalle del préstamo; no hay una pantalla global de pagos.
-- Formulario de registro con monto, fecha y notas opcionales. Muestra el interés pendiente y el saldo, y advierte que el pago se aplica primero al interés. El monto no puede superar el saldo a la fecha; la fecha no puede ser anterior al desembolso ni futura (RN-38).
-- El historial muestra fecha, movimiento, monto, estado y detalle o motivo, del más reciente al más antiguo. Un pago anulado aparece como pago original con estado "Anulado" y como movimiento de anulación con su fecha y motivo.
+- Formulario de registro con tipo de pago obligatorio («Capital» o «Interés»), monto, fecha y notas opcionales. Muestra el disponible del componente elegido y advierte que el pago se aplica solo a ese componente; para pagar ambos se registran dos pagos. El monto no puede superar el componente pendiente a la fecha; la fecha no puede ser anterior al desembolso ni futura.
+- El historial muestra fecha, movimiento, tipo, monto, estado y detalle o motivo, del más reciente al más antiguo. Un pago anulado aparece como pago original con estado "Anulado" y como movimiento de anulación con su fecha y motivo; el desembolso y la anulación del préstamo muestran «—» en el tipo.
 - Estados del pago: Vigente (verde/success) y Anulado (gris/secondary), siempre con texto e icono.
 - La anulación exige confirmación y motivo obligatorio. Si el préstamo estaba cancelado, se advierte que volverá a vigente o vencido.
 - "Anular pago" solo se muestra en pagos vigentes; un pago anulado es de solo lectura.

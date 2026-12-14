@@ -4,7 +4,7 @@ import { SupabaseService } from '../../../core/supabase/supabase.service';
 import { matchErrorMessage, PERMISSION_ERROR_MESSAGE } from '../../../core/utils/postgrest-error';
 import type { ErrorMessageRule } from '../../../core/utils/postgrest-error';
 import { trimToNull } from '../../../core/utils/text';
-import { PaymentInput, PaymentMovement } from '../models/payment.model';
+import { PaymentInput, PaymentMovement, PaymentTypeOption } from '../models/payment.model';
 
 const MOVEMENT_COLUMNS = [
   'movement_id',
@@ -15,6 +15,8 @@ const MOVEMENT_COLUMNS = [
   'notes',
   'void_reason',
   'payment_status',
+  'payment_type_id',
+  'payment_type_name',
   'created_at',
 ].join(',');
 
@@ -34,6 +36,9 @@ const PAYMENT_BUSINESS_RULES: readonly ErrorMessageRule[] = [
   ['motivo de anulación', 'El motivo de anulación es obligatorio.'],
   ['ya se encuentra anulado', 'El pago ya está anulado.'],
   ['ya anulado', 'El pago ya está anulado.'],
+  ['tipo de pago válido', 'Selecciona un tipo de pago válido.'],
+  ['supera el interés pendiente', 'El monto no puede superar el interés pendiente.'],
+  ['supera el capital pendiente', 'El monto no puede superar el capital pendiente.'],
   ['superar el saldo pendiente', 'El monto no puede superar el saldo pendiente.'],
   ['mayor a 0', 'El monto debe ser mayor que 0.'],
   ['RN-08', 'El préstamo no está disponible para recibir pagos.'],
@@ -96,12 +101,29 @@ export class PaymentsService {
       p_loan_id: loanId,
       p_amount: input.amount,
       p_payment_date: input.payment_date,
+      p_payment_type_id: input.payment_type_id,
       p_notes: normalizePaymentNotes(input.notes),
     });
 
     if (error) {
       throw new PaymentsError(translatePaymentsError(error));
     }
+  }
+
+  /** Tipos de pago activos del catálogo de sistema (RN-47). */
+  async listPaymentTypes(): Promise<PaymentTypeOption[]> {
+    const { data, error } = await this.supabase.client
+      .from('catalogs')
+      .select('id, code, name')
+      .eq('type', 'payment_type')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true });
+
+    if (error) {
+      throw new PaymentsError('No se pudieron cargar los tipos de pago.');
+    }
+
+    return (data ?? []) as unknown as PaymentTypeOption[];
   }
 
   async void(paymentId: string, reason: string): Promise<void> {

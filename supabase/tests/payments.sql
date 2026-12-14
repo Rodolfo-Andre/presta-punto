@@ -18,7 +18,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(58);
+select plan(73);
 
 -- ==============================================================================
 -- Preparación: usuarios sintéticos, catálogos y tablas temporales
@@ -35,7 +35,9 @@ create temp table payments_test_ids (
   pen uuid not null,
   free_payment uuid not null,
   single_payment uuid not null,
-  dni uuid not null
+  dni uuid not null,
+  payment_capital uuid not null,
+  payment_interest uuid not null
 ) on commit drop;
 
 insert into payments_test_ids
@@ -45,7 +47,9 @@ select
   (select id from public.catalogs where type = 'currency' and code = 'PEN' and owner_id is null),
   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment' and owner_id is null),
   (select id from public.catalogs where type = 'payment_modality' and code = 'single_payment' and owner_id is null),
-  (select id from public.catalogs where type = 'document_type' and code = 'DNI' and owner_id is null);
+  (select id from public.catalogs where type = 'document_type' and code = 'DNI' and owner_id is null),
+  (select id from public.catalogs where type = 'payment_type' and code = 'capital' and owner_id is null),
+  (select id from public.catalogs where type = 'payment_type' and code = 'interest' and owner_id is null);
 
 create temp table payments_test_people (
   key text primary key,
@@ -98,6 +102,7 @@ with ins as (
     (select id from payments_test_loans where key = 'other'),
     10,
     public.today(),
+    (select payment_capital from payments_test_ids),
     'Pago de otro usuario'
   ) as id
 )
@@ -264,6 +269,7 @@ with ins as (
     (select id from payments_test_loans where key = 'voidpay'),
     200,
     public.today() - 5,
+    (select payment_capital from payments_test_ids),
     'Pago a anular'
   ) as id
 )
@@ -340,6 +346,7 @@ with ins as (
     (select id from payments_test_loans where key = 'partial'),
     100,
     public.today() - 1,
+    (select payment_capital from payments_test_ids),
     'Pago parcial'
   ) as id
 )
@@ -357,24 +364,39 @@ select is(
   (select total_due::text || '|' || paid_amount::text || '|' || balance::text || '|' || financial_status
    from public.v_loan_balances
    where id = (select id from payments_test_loans where key = 'partial')),
-  '1033.10|100.00|933.10|current',
+  '1033.00|100.00|933.00|current',
   'CP-44: el saldo y el estado se recalculan en la base de datos'
 );
 
 -- ==============================================================================
 -- CP-45: pago igual al saldo
 -- ==============================================================================
+-- CP-45: dos pagos (interés y capital) cancelan el préstamo.
+select public.register_payment(
+  (select id from payments_test_loans where key = 'full'),
+  (
+    select s.interest_outstanding
+    from public.fn_loan_interest_summary(
+      (select id from payments_test_loans where key = 'full')
+    ) s
+  ),
+  public.today(),
+  (select payment_interest from payments_test_ids),
+  'Pago de interés'
+);
+
 with ins as (
   select public.register_payment(
     (select id from payments_test_loans where key = 'full'),
     (
-      select s.capital_outstanding + s.interest_outstanding
+      select s.capital_outstanding
       from public.fn_loan_interest_summary(
         (select id from payments_test_loans where key = 'full')
       ) s
     ),
     public.today(),
-    'Pago total'
+    (select payment_capital from payments_test_ids),
+    'Pago de capital'
   ) as id
 )
 insert into payments_test_payments select 'full', id from ins;
@@ -392,12 +414,13 @@ select is(
 -- ==============================================================================
 select throws_ok(
   format(
-    $sql$ select public.register_payment(%L, 301, public.today(), null) $sql$,
-    (select id from payments_test_loans where key = 'over')
+    $sql$ select public.register_payment(%L, 301, public.today(), %L, null) $sql$,
+    (select id from payments_test_loans where key = 'over'),
+    (select payment_capital from payments_test_ids)
   ),
   'P0001',
-  'El monto del pago no puede superar el saldo pendiente a la fecha del pago (RN-07)',
-  'CP-46: un pago mayor al saldo se rechaza'
+  'El monto supera el capital pendiente a la fecha del pago (RN-07)',
+  'CP-46: un pago mayor al saldo del componente se rechaza'
 );
 
 select is(
@@ -413,8 +436,9 @@ select is(
 -- ==============================================================================
 select throws_ok(
   format(
-    $sql$ select public.register_payment(%L, 0, public.today(), null) $sql$,
-    (select id from payments_test_loans where key = 'invalid')
+    $sql$ select public.register_payment(%L, 0, public.today(), %L, null) $sql$,
+    (select id from payments_test_loans where key = 'invalid'),
+    (select payment_capital from payments_test_ids)
   ),
   'P0001',
   'El monto del pago debe ser mayor a 0 (RN-07)',
@@ -423,8 +447,9 @@ select throws_ok(
 
 select throws_ok(
   format(
-    $sql$ select public.register_payment(%L, -10, public.today(), null) $sql$,
-    (select id from payments_test_loans where key = 'invalid')
+    $sql$ select public.register_payment(%L, -10, public.today(), %L, null) $sql$,
+    (select id from payments_test_loans where key = 'invalid'),
+    (select payment_capital from payments_test_ids)
   ),
   'P0001',
   'El monto del pago debe ser mayor a 0 (RN-07)',
@@ -433,10 +458,11 @@ select throws_ok(
 
 select throws_ok(
   format(
-    $sql$ insert into public.payments (owner_id, loan_id, amount, payment_date, status)
-          values (%L, %L, 0, public.today(), 'active') $sql$,
+    $sql$ insert into public.payments (owner_id, loan_id, amount, payment_date, status, payment_type_id)
+          values (%L, %L, 0, public.today(), 'active', %L) $sql$,
     (select u1 from payments_test_ids),
-    (select id from payments_test_loans where key = 'invalid')
+    (select id from payments_test_loans where key = 'invalid'),
+    (select payment_capital from payments_test_ids)
   ),
   '23514',
   null::text,
@@ -445,10 +471,11 @@ select throws_ok(
 
 select throws_ok(
   format(
-    $sql$ insert into public.payments (owner_id, loan_id, amount, payment_date, status)
-          values (%L, %L, -10, public.today(), 'active') $sql$,
+    $sql$ insert into public.payments (owner_id, loan_id, amount, payment_date, status, payment_type_id)
+          values (%L, %L, -10, public.today(), 'active', %L) $sql$,
     (select u1 from payments_test_ids),
-    (select id from payments_test_loans where key = 'invalid')
+    (select id from payments_test_loans where key = 'invalid'),
+    (select payment_capital from payments_test_ids)
   ),
   '23514',
   null::text,
@@ -460,8 +487,9 @@ select throws_ok(
 -- ==============================================================================
 select throws_ok(
   format(
-    $sql$ select public.register_payment(%L, 10, public.today() - 6, null) $sql$,
-    (select id from payments_test_loans where key = 'date')
+    $sql$ select public.register_payment(%L, 10, public.today() - 6, %L, null) $sql$,
+    (select id from payments_test_loans where key = 'date'),
+    (select payment_capital from payments_test_ids)
   ),
   'P0001',
   'La fecha de pago no puede ser anterior a la fecha de desembolso (RN-11)',
@@ -473,8 +501,9 @@ select throws_ok(
 -- ==============================================================================
 select throws_ok(
   format(
-    $sql$ select public.register_payment(%L, 50, public.today() + 3, %L) $sql$,
+    $sql$ select public.register_payment(%L, 50, public.today() + 3, %L, %L) $sql$,
     (select id from payments_test_loans where key = 'future'),
+    (select payment_capital from payments_test_ids),
     'Pago futuro'
   ),
   'P0001',
@@ -514,6 +543,7 @@ with ins as (
     (select id from payments_test_loans where key = 'interest_only'),
     100,
     public.today(),
+    (select payment_interest from payments_test_ids),
     'Solo interés'
   ) as id
 )
@@ -525,7 +555,7 @@ select is(
      (select id from payments_test_loans where key = 'interest_only')
    ) a),
   '100.00|0.00',
-  'CP-71: el pago cubre primero el interés y no amortiza capital'
+  'CP-71: el pago de interés no amortiza capital'
 );
 
 select is(
@@ -560,6 +590,7 @@ with ins as (
     (select id from payments_test_loans where key = 'amortize'),
     200,
     public.today(),
+    (select payment_capital from payments_test_ids),
     'Amortiza capital'
   ) as id
 )
@@ -570,8 +601,8 @@ select is(
    from public.fn_loan_payment_allocations(
      (select id from payments_test_loans where key = 'amortize')
    ) a),
-  '33.33|166.67',
-  'CP-72: el excedente del pago se aplica al capital'
+  '0.00|200.00',
+  'CP-72: el pago de capital no paga interés'
 );
 
 select is(
@@ -579,8 +610,179 @@ select is(
    from public.fn_loan_interest_summary(
      (select id from payments_test_loans where key = 'amortize')
    ) s),
-  '833.33|0.00',
-  'CP-72: el capital pendiente baja y el interés queda cubierto'
+  '800.00|33.33',
+  'CP-72: el capital pendiente baja y el interés sigue pendiente'
+);
+
+-- ==============================================================================
+-- CP-159 a CP-168: tipo de pago (spec 012)
+-- ==============================================================================
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, payment_modality_id, description
+  )
+  values (
+    (select id from payments_test_people where key = 'ana'),
+    1000, (select pen from payments_test_ids), 10,
+    public.today() - 30,
+    (select free_payment from payments_test_ids), 'Tipo de pago'
+  )
+  returning id
+)
+insert into payments_test_loans select 'typed', id from ins;
+
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, payment_modality_id, description
+  )
+  values (
+    (select id from payments_test_people where key = 'ana'),
+    1000, (select pen from payments_test_ids), 10,
+    public.today() - 30,
+    (select free_payment from payments_test_ids), 'Retroactivo tipado'
+  )
+  returning id
+)
+insert into payments_test_loans select 'typed_back', id from ins;
+
+select throws_ok(
+  format(
+    $sql$ select public.register_payment(%L, 10, public.today(), null, null) $sql$,
+    (select id from payments_test_loans where key = 'typed')
+  ),
+  'P0001',
+  'Selecciona un tipo de pago válido (RN-47)',
+  'CP-159: un pago sin tipo se rechaza'
+);
+
+select lives_ok(
+  format(
+    'select public.register_payment(%L, 40, public.today(), %L, %L)',
+    (select id from payments_test_loans where key = 'typed'),
+    (select payment_interest from payments_test_ids),
+    'Interés tipado'
+  ),
+  'CP-160: el pago de interés se registra'
+);
+
+select is(
+  (select s.capital_outstanding::text || '|' || s.interest_outstanding::text
+   from public.fn_loan_interest_summary(
+     (select id from payments_test_loans where key = 'typed')
+   ) s),
+  '1000.00|60.00',
+  'CP-160: el interés baja y el capital no cambia'
+);
+
+select lives_ok(
+  format(
+    'select public.register_payment(%L, 100, public.today(), %L, %L)',
+    (select id from payments_test_loans where key = 'typed'),
+    (select payment_capital from payments_test_ids),
+    'Capital tipado'
+  ),
+  'CP-161: el pago de capital se registra'
+);
+
+select is(
+  (select s.capital_outstanding::text || '|' || s.interest_outstanding::text
+   from public.fn_loan_interest_summary(
+     (select id from payments_test_loans where key = 'typed')
+   ) s),
+  '900.00|60.00',
+  'CP-161: el capital baja y el interés pendiente no cambia'
+);
+
+select throws_ok(
+  format(
+    'select public.register_payment(%L, 61, public.today(), %L, null)',
+    (select id from payments_test_loans where key = 'typed'),
+    (select payment_interest from payments_test_ids)
+  ),
+  'P0001',
+  'El monto supera el interés pendiente a la fecha del pago (RN-07)',
+  'CP-162: un pago de interés que supera el pendiente se rechaza'
+);
+
+select throws_ok(
+  format(
+    'select public.register_payment(%L, 901, public.today(), %L, null)',
+    (select id from payments_test_loans where key = 'typed'),
+    (select payment_capital from payments_test_ids)
+  ),
+  'P0001',
+  'El monto supera el capital pendiente a la fecha del pago (RN-07)',
+  'CP-163: un pago de capital que supera el pendiente se rechaza'
+);
+
+select throws_ok(
+  format(
+    'select public.register_payment(%L, 10, public.today(), %L, null)',
+    (select id from payments_test_loans where key = 'typed'),
+    (select pen from payments_test_ids)
+  ),
+  'P0001',
+  'Selecciona un tipo de pago válido (RN-47)',
+  'CP-164: un catálogo que no es de tipo de pago se rechaza'
+);
+
+select lives_ok(
+  format(
+    $sql$ select public.void_payment(
+      (select id from public.payments
+       where loan_id = %L and notes = 'Interés tipado' and status = 'active'),
+      'Anulación tipada'
+    ) $sql$,
+    (select id from payments_test_loans where key = 'typed')
+  ),
+  'CP-165: anular un pago conserva el historial'
+);
+
+select is(
+  (select s.capital_outstanding::text || '|' || s.interest_outstanding::text
+   from public.fn_loan_interest_summary(
+     (select id from payments_test_loans where key = 'typed')
+   ) s),
+  '900.00|100.00',
+  'CP-165: la anulación restaura el interés pendiente'
+);
+
+select public.register_payment(
+  (select id from payments_test_loans where key = 'typed_back'),
+  100,
+  public.today(),
+  (select payment_interest from payments_test_ids),
+  'Interés completo'
+);
+
+select throws_ok(
+  format(
+    'select public.register_payment(%L, 1, public.today() - 10, %L, null)',
+    (select id from payments_test_loans where key = 'typed_back'),
+    (select payment_interest from payments_test_ids)
+  ),
+  'P0001',
+  'El pago deja sin cobertura el interés de un pago posterior (RN-49)',
+  'CP-166: un pago retroactivo que deja sin cobertura a otro se rechaza'
+);
+
+select is(
+  (select string_agg(coalesce(payment_type_name, '-'), ',' order by amount desc)
+   from public.v_loan_movements
+   where loan_id = (select id from payments_test_loans where key = 'typed')
+     and movement_type = 'payment'),
+  'Capital,Interés',
+  'CP-167: el historial expone el tipo de cada pago'
+);
+
+select is(
+  (select count(*)::bigint
+   from public.catalogs
+   where type = 'payment_type' and is_system and owner_id is null),
+  2::bigint,
+  'CP-168: el catálogo de tipo de pago es de sistema y tiene dos valores'
 );
 
 -- ==============================================================================
@@ -588,8 +790,9 @@ select is(
 -- ==============================================================================
 select throws_ok(
   format(
-    $sql$ select public.register_payment(%L, 10, public.today(), null) $sql$,
-    (select id from payments_test_loans where key = 'voidloan')
+    $sql$ select public.register_payment(%L, 10, public.today(), %L, null) $sql$,
+    (select id from payments_test_loans where key = 'voidloan'),
+    (select payment_capital from payments_test_ids)
   ),
   'P0001',
   'Solo se pueden registrar pagos en préstamos activos (RN-08)',
@@ -601,11 +804,12 @@ select throws_ok(
 -- ==============================================================================
 select throws_ok(
   format(
-    $sql$ select public.register_payment(%L, 10, public.today(), null) $sql$,
-    (select id from payments_test_loans where key = 'full')
+    $sql$ select public.register_payment(%L, 10, public.today(), %L, null) $sql$,
+    (select id from payments_test_loans where key = 'full'),
+    (select payment_capital from payments_test_ids)
   ),
   'P0001',
-  'El préstamo ya no tiene saldo pendiente (RN-08)',
+  'El monto supera el capital pendiente a la fecha del pago (RN-07)',
   'CP-51: no se registra un pago en un préstamo cancelado'
 );
 
@@ -709,6 +913,7 @@ with ins as (
     (select id from payments_test_loans where key = 'reopencurrent'),
     400,
     public.today(),
+    (select payment_capital from payments_test_ids),
     'Pago total'
   ) as id
 )
@@ -744,6 +949,7 @@ with ins as (
     (select id from payments_test_loans where key = 'reopenoverdue'),
     400,
     public.today(),
+    (select payment_capital from payments_test_ids),
     'Pago total'
   ) as id
 )
@@ -782,6 +988,7 @@ with ins as (
     (select id from payments_test_loans where key = 'history'),
     100,
     public.today() - 10,
+    (select payment_capital from payments_test_ids),
     'Cuota uno'
   ) as id
 )
@@ -792,6 +999,7 @@ with ins as (
     (select id from payments_test_loans where key = 'history'),
     50,
     public.today() - 5,
+    (select payment_capital from payments_test_ids),
     '   '
   ) as id
 )
@@ -940,6 +1148,7 @@ with ins as (
     (select id from payments_test_loans where key = 'blockloan'),
     10,
     public.today(),
+    (select payment_capital from payments_test_ids),
     'Pago vigente'
   ) as id
 )
@@ -990,6 +1199,16 @@ select has_column(
 select has_column(
   'public', 'v_loan_movements', 'payment_status',
   'Migración 017: v_loan_movements expone payment_status'
+);
+
+select has_column(
+  'public', 'payments', 'payment_type_id',
+  'Migración 025: payments expone payment_type_id'
+);
+
+select has_column(
+  'public', 'v_loan_movements', 'payment_type_name',
+  'Migración 025: v_loan_movements expone payment_type_name'
 );
 
 select ok(

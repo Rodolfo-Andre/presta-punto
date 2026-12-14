@@ -15,8 +15,11 @@ Estados: Pendiente, Borrador, Aprobada, En implementación, Hecha.
 | 008-loan-terms | Tipo de interés (% o monto fijo), vencimiento opcional y modalidad única | Hecha |
 | 009-interest-accrual | Interés mensual sobre capital pendiente, interés acumulado, alertas y reportes | Hecha |
 | 010-loan-beneficiaries | Beneficiarios, reparto proporcional y reporte por beneficiario | Hecha |
+| 011-optional-beneficiaries | Beneficiarios opcionales, deudor excluido y fila implícita en reportes | Hecha |
+| 012-payment-type | Tipo de pago (capital o interés) con asignación estricta | Hecha |
+| 013-ui-rule-labels | Limpieza de referencias RN-XX en la interfaz | Hecha |
 
-**Orden de implementación:** 008 → 009 → 010. La 009 cambia la semántica de los términos definidos en la 008 (de interés único a mensual); la 010 depende de los importes derivados de la 009.
+**Orden de implementación:** 008 → 009 → 010 → 011 → 012 → 013. La 011 ajusta la semántica de la 010; la 012 depende de los saldos por componente de la 009 y la 011; la 013 es transversal y se aplica al final.
 
 **Prerrequisitos de 001 (completados):** proyecto de desarrollo en Supabase, pgTAP habilitado y `psql` instalado. Monedas y tipos de documento decididos: solo PEN y solo DNI (PA-01 y PA-02 de la spec 001).
 

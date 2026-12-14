@@ -34,7 +34,9 @@ create temp table reports_test_ids (
   u2 uuid not null,
   pen uuid not null,
   free_payment uuid not null,
-  dni uuid not null
+  dni uuid not null,
+  payment_capital uuid not null,
+  payment_interest uuid not null
 ) on commit drop;
 
 insert into reports_test_ids
@@ -43,7 +45,9 @@ select
   '00000000-0000-4000-8000-000000000022',
   (select id from public.catalogs where type = 'currency' and code = 'PEN' and owner_id is null),
   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment' and owner_id is null),
-  (select id from public.catalogs where type = 'document_type' and code = 'DNI' and owner_id is null);
+  (select id from public.catalogs where type = 'document_type' and code = 'DNI' and owner_id is null),
+  (select id from public.catalogs where type = 'payment_type' and code = 'capital' and owner_id is null),
+  (select id from public.catalogs where type = 'payment_type' and code = 'interest' and owner_id is null);
 
 create temp table reports_test_people (
   key text primary key,
@@ -257,20 +261,39 @@ with ins as (
     (select id from reports_test_loans where key = 'current'),
     400,
     public.today() - 10,
+    (select payment_capital from reports_test_ids),
     'Pago parcial'
   ) as id
 )
 insert into reports_test_payments select 'current', id from ins;
 
+select public.register_payment(
+  (select id from reports_test_loans where key = 'paid'),
+  (
+    select coalesce(sum(c.interest), 0)
+    from public.fn_loan_interest_core(
+      (select id from reports_test_loans where key = 'paid'),
+      public.today() - 4
+    ) c
+    where c.kind = 'segment'
+  ),
+  public.today() - 4,
+  (select payment_interest from reports_test_ids),
+  'Pago de interés'
+);
+
 with ins as (
   select public.register_payment(
     (select id from reports_test_loans where key = 'paid'),
-    public.fn_loan_balance_at(
-      (select id from reports_test_loans where key = 'paid'),
-      public.today() - 4
+    (
+      select s.capital_outstanding
+      from public.fn_loan_interest_summary(
+        (select id from reports_test_loans where key = 'paid')
+      ) s
     ),
     public.today() - 4,
-    'Pago total'
+    (select payment_capital from reports_test_ids),
+    'Pago de capital'
   ) as id
 )
 insert into reports_test_payments select 'paid', id from ins;
@@ -280,6 +303,7 @@ with ins as (
     (select id from reports_test_loans where key = 'voidpay'),
     100,
     public.today() - 1,
+    (select payment_capital from reports_test_ids),
     'Pago vigente'
   ) as id
 )
@@ -290,6 +314,7 @@ with ins as (
     (select id from reports_test_loans where key = 'voidpay'),
     50,
     public.today(),
+    (select payment_capital from reports_test_ids),
     'Pago anulado'
   ) as id
 )
@@ -387,19 +412,19 @@ select is(
 
 select is(
   (select interest_generated::text from public.get_report_summary('PEN')),
-  '619.90',
+  '617.68',
   'CP-71: intereses generados'
 );
 
 select is(
   (select interest_recovered::text from public.get_report_summary('PEN')),
-  '67.34',
+  '0.67',
   'CP-71: intereses recuperados con min(pagado, interés)'
 );
 
 select is(
   (select pending_balance::text from public.get_report_summary('PEN')),
-  '2519.23',
+  '2517.01',
   'CP-71: saldo pendiente'
 );
 
@@ -435,7 +460,7 @@ select is(
     select (total_recovered + pending_balance)::text
     from public.get_report_summary('PEN')
   ),
-  '3219.90',
+  '3217.68',
   'CP-73: recuperado más pendiente coincide con el total a pagar'
 );
 
@@ -519,7 +544,7 @@ select is(
       'PEN', null, null, current_setting('test.reports_ana_id')::uuid
     )
   ),
-  '1515.56',
+  '1513.34',
   'CP-75: el saldo pendiente por persona'
 );
 
@@ -545,7 +570,7 @@ select is(
 
 select is(
   (select pending_balance::text from public.get_report_summary('PEN', null, null, null, 'current')),
-  '739.06',
+  '736.84',
   'CP-76: saldo pendiente de los préstamos vigentes'
 );
 
@@ -667,7 +692,7 @@ select is(
     select (interest_generated - interest_recovered)::text
     from public.get_report_summary('PEN')
   ),
-  '552.56',
+  '617.01',
   'CP-120: el interés por cobrar es la diferencia entre generado y recuperado'
 );
 
@@ -691,7 +716,7 @@ select is(
     from public.v_loan_alerts a
     where a.loan_id = current_setting('test.reports_current_loan_id')::uuid
   ),
-  'due_soon|0|88.89',
+  'due_soon|0|86.67',
   'CP-122: la alerta por vencer muestra el interés del periodo'
 );
 

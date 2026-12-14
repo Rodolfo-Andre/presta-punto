@@ -5,12 +5,16 @@
 -- Es destructivo: borra los pagos, préstamos, personas y catálogos propios del
 -- único usuario y los recrea. Nunca ejecutarlo en producción.
 --
--- Deja 2 personas activas y 13 préstamos con estados Vigente, Vencido, Cancelado
+-- Deja 3 personas activas y 13 préstamos con estados Vigente, Vencido, Cancelado
 -- y Anulado, tasa 0, montos con miles y decimales, descripciones vacías, dos
 -- préstamos con la misma fecha de desembolso (desempate por id), un pago
 -- anulado con su motivo y fechas relativas a `public.today()` para que el
 -- dataset no caduque. Todos usan interés porcentual; el tipo lo deduce el
 -- trigger de la migración 021 a partir de la tasa informada (RN-25).
+--
+-- Desde la spec 011 los beneficiarios son opcionales y el deudor no puede ser
+-- beneficiario. Solo el préstamo 003 tiene reparto explícito, entre dos
+-- personas distintas del deudor; el resto usa el beneficiario implícito.
 --
 -- Prefijo «QA» en nombres y descripciones para distinguir los datos de prueba.
 
@@ -69,6 +73,15 @@ values
     (select id from public.catalogs where type = 'document_type' and code = 'DNI'),
     '99990002',
     '912345678',
+    'QA · Persona de pruebas'
+  ),
+  (
+    '11111111-1111-4111-8111-000000000003',
+    'QA Rosa',
+    'Vega',
+    (select id from public.catalogs where type = 'document_type' and code = 'DNI'),
+    '99990003',
+    '923456789',
     'QA · Persona de pruebas'
   );
 
@@ -151,45 +164,59 @@ values
    (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
    'QA · Anulado');
 
--- 6. Beneficiarios (spec 010). Por defecto cada préstamo conserva al deudor
---    como único beneficiario por el capital total; el préstamo 003 reparte el
---    capital entre las dos personas QA para probar el reporte por beneficiario.
+-- 6. Beneficiarios (spec 011). El reparto es opcional y el deudor no puede ser
+--    beneficiario. El préstamo 003 (deudor Luis) reparte el capital entre Ana y
+--    Rosa para probar el reporte; el resto queda con beneficiario implícito.
 insert into public.loan_beneficiaries (loan_id, person_id, amount)
-select l.id, l.person_id, l.amount
-from public.loans l
-where l.owner_id = current_setting('qa.owner_id')::uuid
-on conflict (loan_id, person_id) do nothing;
+values
+  (
+    '22222222-2222-4222-8222-000000000003',
+    '11111111-1111-4111-8111-000000000001',
+    617.28
+  ),
+  (
+    '22222222-2222-4222-8222-000000000003',
+    '11111111-1111-4111-8111-000000000003',
+    617.28
+  );
 
-update public.loan_beneficiaries
-set amount = 617.28
-where loan_id = '22222222-2222-4222-8222-000000000003'
-  and person_id = '11111111-1111-4111-8111-000000000002';
-
-insert into public.loan_beneficiaries (loan_id, person_id, amount)
-values (
-  '22222222-2222-4222-8222-000000000003',
-  '11111111-1111-4111-8111-000000000001',
-  617.28
-);
-
--- 7. Pagos que dejan dos préstamos cancelados.
---    Se paga el saldo derivado a hoy: capital + interés devengado.
+-- 7. Pagos que dejan dos préstamos cancelados (spec 012). Un pago solo cubre
+--    un componente: primero se paga el interés pendiente y luego el capital.
 select public.register_payment(
   '22222222-2222-4222-8222-000000000007',
   (
-    select s.capital_outstanding + s.interest_outstanding
+    select s.interest_outstanding
     from public.fn_loan_interest_summary('22222222-2222-4222-8222-000000000007') s
   ),
   public.today(),
-  'QA · Pago total'
+  (select id from public.catalogs where type = 'payment_type' and code = 'interest'),
+  'QA · Pago de interés'
 );
 select public.register_payment(
-  '22222222-2222-4222-8222-000000000008', 900.00, public.today() - 10, 'QA · Pago total'
+  '22222222-2222-4222-8222-000000000007',
+  (
+    select s.capital_outstanding
+    from public.fn_loan_interest_summary('22222222-2222-4222-8222-000000000007') s
+  ),
+  public.today(),
+  (select id from public.catalogs where type = 'payment_type' and code = 'capital'),
+  'QA · Pago de capital'
+);
+select public.register_payment(
+  '22222222-2222-4222-8222-000000000008',
+  900.00,
+  public.today() - 10,
+  (select id from public.catalogs where type = 'payment_type' and code = 'capital'),
+  'QA · Pago total'
 );
 
 -- 8. Pago anulado: deja el pago original y su anulación en el historial del préstamo 001.
 select public.register_payment(
-  '22222222-2222-4222-8222-000000000001', 100.00, public.today() - 2, 'QA · Pago anulado'
+  '22222222-2222-4222-8222-000000000001',
+  100.00,
+  public.today() - 2,
+  (select id from public.catalogs where type = 'payment_type' and code = 'capital'),
+  'QA · Pago anulado'
 );
 select public.void_payment(
   (

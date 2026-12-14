@@ -62,7 +62,13 @@ async function pickOption(page: Page, inputId: string, name: string | RegExp): P
     await page.waitForTimeout(100);
   }
   await expect(select).toHaveAttribute('aria-expanded', 'true');
-  const option = page.getByRole('option', { name });
+
+  // El panel de otro desplegable puede seguir visible durante su animación;
+  // se elige la opción dentro del panel que controla este control.
+  const controls = await select.getAttribute('aria-controls');
+  const option = controls
+    ? page.locator(`#${controls}`).getByRole('option', { name })
+    : page.locator('.p-select-overlay:visible').getByRole('option', { name });
   await option.click();
   await expect(select).toHaveAttribute('aria-expanded', 'false');
 }
@@ -308,9 +314,6 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await expect(dialog).toContainText('La tasa es obligatoria.');
     await expect(dialog).toContainText('Selecciona la modalidad de pago.');
     await expect(dialog).toContainText('La fecha de desembolso es obligatoria.');
-    await expect(dialog).toContainText(
-      'Indica la persona y un monto mayor a 0 en cada beneficiario.',
-    );
     expect(posts).toHaveLength(0);
 
     await page.locator('#amount').fill('0');
@@ -391,7 +394,8 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await pickDate(page, '#disbursement_date', 0);
     await pickOption(page, '#payment_modality_id', 'Pago libre');
 
-    await pickOption(page, '#beneficiary_person_0', /Torres, QA Ana/);
+    await dialog.getByRole('button', { name: 'Agregar beneficiario' }).click();
+    await pickOption(page, '#beneficiary_person_0', /Ramos, QA Luis/);
     await page.locator('#beneficiary_amount_0').fill('1000');
     await page.locator('#beneficiary_amount_0').blur();
     await expect(dialog).toContainText('Reparto completo.');
@@ -440,11 +444,12 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await pickDate(page, '#disbursement_date', 0);
     await pickOption(page, '#payment_modality_id', 'Pago libre');
 
-    await pickOption(page, '#beneficiary_person_0', /Torres, QA Ana/);
+    await dialog.getByRole('button', { name: 'Agregar beneficiario' }).click();
+    await pickOption(page, '#beneficiary_person_0', /Ramos, QA Luis/);
     await page.locator('#beneficiary_amount_0').fill('600');
     await page.locator('#beneficiary_amount_0').blur();
     await dialog.getByRole('button', { name: 'Agregar beneficiario' }).click();
-    await pickOption(page, '#beneficiary_person_1', /Ramos, QA Luis/);
+    await pickOption(page, '#beneficiary_person_1', /Vega, QA Rosa/);
     await page.locator('#beneficiary_amount_1').fill('300');
     await page.locator('#beneficiary_amount_1').blur();
 
@@ -467,6 +472,59 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await page.unroute('**/rest/v1/rpc/create_loan');
   });
 
+  test('CP-101 registra un préstamo sin beneficiarios', async ({ page }) => {
+    let payload: Record<string, unknown> | null = null;
+
+    await page.route('**/rest/v1/rpc/create_loan', async (route) => {
+      payload = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '"22222222-2222-4222-8222-000000000097"',
+      });
+    });
+
+    await gotoLoans(page);
+    await page.getByRole('button', { name: 'Registrar préstamo' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    await pickOption(page, '#person_id', /Torres, QA Ana/);
+    await page.locator('#amount').fill('1000');
+    await page.locator('#interest_rate').fill('10');
+    await pickDate(page, '#disbursement_date', 0);
+    await pickOption(page, '#payment_modality_id', 'Pago libre');
+
+    // Los beneficiarios son opcionales (RN-41 v2).
+    await expect(dialog).toContainText('Sin beneficiarios: el capital corresponde al deudor.');
+    await page.getByRole('button', { name: 'Guardar' }).click();
+    await expect(dialog).toBeHidden();
+
+    expect(payload).not.toBeNull();
+    expect(payload?.['p_beneficiaries']).toEqual([]);
+    await page.unroute('**/rest/v1/rpc/create_loan');
+  });
+
+  test('CP-102 no ofrece al deudor como beneficiario', async ({ page }) => {
+    await gotoLoans(page);
+    await page.getByRole('button', { name: 'Registrar préstamo' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    await pickOption(page, '#person_id', /Torres, QA Ana/);
+    await dialog.getByRole('button', { name: 'Agregar beneficiario' }).click();
+
+    await openSelect(page, '#beneficiary_person_0');
+    const options = page.locator('.p-select-overlay:visible').getByRole('option');
+    await expect(options.filter({ hasText: 'Torres, QA Ana' })).toHaveCount(0);
+    await expect(options.filter({ hasText: 'Ramos, QA Luis' })).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.p-select-overlay:visible')).toHaveCount(0);
+
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toBeHidden();
+  });
+
   test('CP-40 muestra el desglose por beneficiario en el detalle', async ({ page }) => {
     await gotoLoans(page);
 
@@ -482,7 +540,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     const table = dialog.locator('table').first();
     await expect(table.locator('tbody tr')).toHaveCount(2);
     await expect(table).toContainText('Torres, QA Ana');
-    await expect(table).toContainText('Ramos, QA Luis');
+    await expect(table).toContainText('Vega, QA Rosa');
     await expect(table).toContainText('50 %');
     await expect(table).toContainText('S/ 617.28');
 
@@ -501,6 +559,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await detail.getByRole('button', { name: 'Registrar pago' }).click();
     const payment = paymentDialog(page);
     await expect(payment).toBeVisible();
+    await pickOption(page, '#payment_type', 'Capital');
     await page.locator('#payment_amount').fill('1');
     await payment.getByRole('button', { name: 'Registrar pago' }).click();
     await expect(toast(page, 'Pago registrado')).toBeVisible();
@@ -521,7 +580,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     const form = page.getByRole('dialog').filter({ hasText: 'Editar préstamo' });
     await expect(form).toBeVisible();
     await expect(form).toContainText(
-      'Los beneficiarios y sus montos no se pueden modificar con pagos vigentes (RN-43).',
+      'Los beneficiarios y sus montos no se pueden modificar con pagos vigentes.',
     );
     await expect(page.locator('#beneficiary_person_0')).toBeDisabled();
     await expect(page.locator('#beneficiary_amount_0')).toBeDisabled();

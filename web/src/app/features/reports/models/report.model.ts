@@ -73,6 +73,7 @@ export interface BeneficiaryReportRow {
   capital_outstanding: number;
   paid_amount: number;
   balance: number;
+  is_implicit: boolean;
   loan_person_id: string;
   loan_person_full_name: string;
   currency_id: string;

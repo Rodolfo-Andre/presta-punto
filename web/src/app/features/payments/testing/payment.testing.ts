@@ -57,6 +57,8 @@ export function makeMovement(overrides: Partial<PaymentMovement> = {}): PaymentM
     notes: null,
     void_reason: null,
     payment_status: 'active',
+    payment_type_id: 'tipo-capital',
+    payment_type_name: 'Capital',
     created_at: '2026-12-01T10:00:00Z',
     ...overrides,
   };

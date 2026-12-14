@@ -4,28 +4,46 @@ import { PaymentFormDialogComponent } from './payment-form-dialog.component';
 import { makeLoan } from '../testing/payment.testing';
 import { PaymentsService } from '../services/payments.service';
 
+const PAYMENT_TYPES = [
+  { id: 'tipo-capital', code: 'capital' as const, name: 'Capital' },
+  { id: 'tipo-interes', code: 'interest' as const, name: 'Interés' },
+];
+
 describe('PaymentFormDialogComponent', () => {
   let fixture: ComponentFixture<PaymentFormDialogComponent>;
   let component: PaymentFormDialogComponent;
   let registerSpy: jasmine.Spy;
+  let listTypesSpy: jasmine.Spy;
 
   beforeEach(async () => {
     registerSpy = jasmine.createSpy('register').and.resolveTo();
+    listTypesSpy = jasmine.createSpy('listPaymentTypes').and.resolveTo(PAYMENT_TYPES);
 
     await TestBed.configureTestingModule({
       imports: [PaymentFormDialogComponent],
       providers: [
         provideNoopAnimations(),
-        { provide: PaymentsService, useValue: { register: registerSpy } },
+        {
+          provide: PaymentsService,
+          useValue: { register: registerSpy, listPaymentTypes: listTypesSpy },
+        },
       ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(PaymentFormDialogComponent);
-    fixture.componentRef.setInput('loan', makeLoan());
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({ capital_outstanding: 100, interest_outstanding: 30, balance: 130 }),
+    );
     component = fixture.componentInstance;
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
+  });
+
+  it('carga los tipos de pago al abrir el diálogo', () => {
+    expect(listTypesSpy).toHaveBeenCalled();
+    expect(component.paymentTypes().length).toBe(2);
   });
 
   it('inicia con la fecha de hoy y sin error de fecha', () => {
@@ -33,22 +51,45 @@ describe('PaymentFormDialogComponent', () => {
     expect(component.form.controls.payment_date.hasError('dateAfterToday')).toBeFalse();
   });
 
+  it('no registra el pago sin tipo', async () => {
+    component.form.controls.amount.setValue(40);
+    await component.onSubmit();
+
+    expect(component.form.controls.payment_type_id.hasError('required')).toBeTrue();
+    expect(registerSpy).not.toHaveBeenCalled();
+  });
+
   it('no registra el pago si el monto está vacío', async () => {
+    component.form.controls.payment_type_id.setValue('tipo-capital');
     await component.onSubmit();
 
     expect(component.form.invalid).toBeTrue();
     expect(registerSpy).not.toHaveBeenCalled();
   });
 
-  it('no registra un monto mayor al saldo', async () => {
+  it('no registra un monto mayor al disponible del tipo', async () => {
+    component.form.controls.payment_type_id.setValue('tipo-capital');
     component.form.controls.amount.setValue(150);
     await component.onSubmit();
 
-    expect(component.form.controls.amount.hasError('amountAboveBalance')).toBeTrue();
+    expect(component.form.controls.amount.hasError('amountAboveAvailable')).toBeTrue();
     expect(registerSpy).not.toHaveBeenCalled();
   });
 
+  it('valida el monto contra el interés pendiente al cambiar de tipo', () => {
+    component.form.controls.amount.setValue(50);
+    expect(component.form.controls.amount.valid).toBeTrue();
+
+    component.form.controls.payment_type_id.setValue('tipo-interes');
+
+    expect(component.form.controls.amount.hasError('amountAboveAvailable')).toBeTrue();
+    expect(component.amountAvailableError()).toBe(
+      'El monto no puede superar el interés pendiente.',
+    );
+  });
+
   it('no registra una fecha anterior al desembolso', async () => {
+    component.form.controls.payment_type_id.setValue('tipo-capital');
     component.form.controls.amount.setValue(50);
     component.form.controls.payment_date.setValue(new Date(2026, 9, 31));
     await component.onSubmit();
@@ -57,9 +98,10 @@ describe('PaymentFormDialogComponent', () => {
     expect(registerSpy).not.toHaveBeenCalled();
   });
 
-  it('registra un pago válido con las notas recortadas', async () => {
+  it('registra un pago válido con el tipo y las notas recortadas', async () => {
     component.form.controls.amount.setValue(40);
     component.form.controls.payment_date.setValue(new Date(2026, 11, 2));
+    component.form.controls.payment_type_id.setValue('tipo-capital');
     component.form.controls.notes.setValue('  Pago parcial  ');
 
     await component.onSubmit();
@@ -67,11 +109,13 @@ describe('PaymentFormDialogComponent', () => {
     expect(registerSpy).toHaveBeenCalledWith('prestamo-1', {
       amount: 40,
       payment_date: '2026-12-02',
+      payment_type_id: 'tipo-capital',
       notes: 'Pago parcial',
     });
   });
 
   it('no registra un pago con fecha futura (RN-38)', async () => {
+    component.form.controls.payment_type_id.setValue('tipo-capital');
     component.form.controls.amount.setValue(50);
     component.form.controls.payment_date.setValue(new Date(2030, 0, 1));
     await component.onSubmit();

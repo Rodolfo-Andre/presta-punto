@@ -50,16 +50,20 @@ La 022 reemplaza el modelo de interés único por un devengo mensual prorrateado
 
 La 023 crea `loan_beneficiaries` con RLS e índices, valida el reparto con triggers diferidos, hace backfill de los préstamos existentes, añade las RPC transaccionales `create_loan` y `update_loan`, crea `v_loan_beneficiary_balances` y `v_report_beneficiaries` y revoca las escrituras directas de `authenticated` sobre `loans` y `loan_beneficiaries`. Es idempotente, se aplica después de la 022 y termina con `notify pgrst, 'reload schema';`. Después de aplicarla, ejecuta `tests/beneficiaries.sql` y toda la regresión.
 
+La 024 hace opcionales los beneficiarios: permite cero filas, rechaza al deudor como beneficiario, retira los repartos inválidos que lo incluían y recrea `v_loan_beneficiary_balances` y `v_report_beneficiaries` con `is_implicit` y el deudor al 100 % cuando no hay reparto. Es idempotente, se aplica después de la 023 y termina con `notify pgrst, 'reload schema';`. Después de aplicarla, ejecuta `tests/beneficiaries.sql`, `tests/loans.sql` y `tests/reports.sql`.
+
+La 025 incorpora el tipo de pago: si existen pagos, aborta con un mensaje claro (los pagos de prueba se vacían antes), crea el catálogo de sistema `payment_type` (`capital`, `interest`), agrega `payments.payment_type_id` obligatorio, reescribe el motor `fn_loan_interest_core` con asignación estricta por componente, publica `register_payment` v4 con `p_payment_type_id` y agrega el tipo a `v_loan_movements`. Es idempotente, se aplica después de la 024 y termina con `notify pgrst, 'reload schema';`. Después de aplicarla, ejecuta la regresión completa y recarga `seed/qa_seed.sql`.
+
 ## Pruebas
 
 | Archivo | Contenido | Cómo ejecutarlo |
 |---|---|---|
 | `tests/people.sql` | pgTAP de personas (spec 002): alta, documento, normalización, RN-15, inmutabilidad, formatos, permisos y RLS | `psql "$SUPABASE_DB_URL" -f supabase/tests/people.sql` |
 | `tests/loans.sql` | pgTAP de préstamos (specs 003, 008 y 009): CP-01 a CP-28, CP-37 a CP-39, CP-41 a CP-43 y CP-110 a CP-124 (reglas de alta y edición, términos, devengo, anulación, estados, vistas y permisos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/loans.sql` |
-| `tests/payments.sql` | pgTAP de pagos (specs 004 y 009): CP-44 a CP-61, CP-69/CP-70 y CP-71/CP-72 (registro, asignación a interés y capital, anulación, reapertura, historial, notas, permisos y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/payments.sql` |
+| `tests/payments.sql` | pgTAP de pagos (specs 004, 009 y 012): CP-44 a CP-61, CP-69/CP-70, CP-71/CP-72 y CP-159 a CP-168 (registro, asignación a interés y capital, tipo de pago, anulación, reapertura, historial, notas, permisos y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/payments.sql` |
 | `tests/reports.sql` | pgTAP de reportes (specs 005, 008 y 009): CP-71 a CP-77, CP-80, CP-84 y CP-120 a CP-122 (resumen, filtros, exclusión de anulados, moneda, interés y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/reports.sql` |
 | `tests/catalogs.sql` | pgTAP de catálogos (spec 006): CP-86 a CP-94 y CP-96 a CP-99 (listado, alta por tipo, edición, estado, inmutabilidad, código, sin borrado, RLS, uso, `catalog_types`, metadatos y validación de documentos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/catalogs.sql` |
-| `tests/beneficiaries.sql` | pgTAP de beneficiarios (spec 010): CP-140 a CP-152 (reparto, suma exacta, bloqueo tras pago, RPC transaccionales, proporción de intereses y pagos, vistas y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/beneficiaries.sql` |
+| `tests/beneficiaries.sql` | pgTAP de beneficiarios (specs 010 y 011): CP-140 a CP-152 más los casos de cero beneficiarios, deudor rechazado y fila implícita (reparto, suma exacta, bloqueo tras pago, RPC transaccionales, proporción de intereses y pagos, vistas y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/beneficiaries.sql` |
 
 Cada archivo se ejecuta dentro de `begin; ... rollback;`, así que no deja datos. Requiere `pgtap` instalado en el esquema `extensions`. Se puede ejecutar con `psql` contra el proyecto de **desarrollo** o pegar el archivo completo en el SQL Editor (no usa metacomandos de `psql`). Si alguna aserción falla, `finish(true)` corta la ejecución con el detalle. En PowerShell, usa `psql $env:SUPABASE_DB_URL -f ...`; en bash, `psql "$SUPABASE_DB_URL" -f ...`.
 

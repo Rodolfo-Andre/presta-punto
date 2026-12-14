@@ -23,6 +23,8 @@ const MOVEMENTS: PaymentMovement[] = [
     notes: 'Pago parcial',
     void_reason: null,
     payment_status: 'active',
+    payment_type_id: 'tipo-capital',
+    payment_type_name: 'Capital',
     created_at: '2026-12-01T10:00:00Z',
   },
   {
@@ -34,6 +36,8 @@ const MOVEMENTS: PaymentMovement[] = [
     notes: null,
     void_reason: null,
     payment_status: null,
+    payment_type_id: null,
+    payment_type_name: null,
     created_at: '2026-11-01T10:00:00Z',
   },
 ];
@@ -68,6 +72,25 @@ describe('translatePaymentsError', () => {
         postgrestError('P0001', 'El monto del pago no puede superar el saldo pendiente (RN-07)'),
       ),
     ).toBe('El monto no puede superar el saldo pendiente.');
+  });
+
+  it('traduce el exceso sobre el componente elegido (RN-07 v3)', () => {
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'El monto supera el interés pendiente a la fecha del pago (RN-07)'),
+      ),
+    ).toBe('El monto no puede superar el interés pendiente.');
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'El monto supera el capital pendiente a la fecha del pago (RN-07)'),
+      ),
+    ).toBe('El monto no puede superar el capital pendiente.');
+  });
+
+  it('traduce el tipo de pago obligatorio (RN-47)', () => {
+    expect(
+      translatePaymentsError(postgrestError('P0001', 'Selecciona un tipo de pago válido (RN-47)')),
+    ).toBe('Selecciona un tipo de pago válido.');
   });
 
   it('traduce el monto no positivo antes que RN-07', () => {
@@ -189,6 +212,7 @@ describe('PaymentsService', () => {
     await service.register('prestamo-1', {
       amount: 50,
       payment_date: '2026-12-01',
+      payment_type_id: 'tipo-capital',
       notes: '  Pago parcial  ',
     });
 
@@ -196,6 +220,7 @@ describe('PaymentsService', () => {
       p_loan_id: 'prestamo-1',
       p_amount: 50,
       p_payment_date: '2026-12-01',
+      p_payment_type_id: 'tipo-capital',
       p_notes: 'Pago parcial',
     });
   });
@@ -206,6 +231,7 @@ describe('PaymentsService', () => {
     await service.register('prestamo-1', {
       amount: 50,
       payment_date: '2026-12-01',
+      payment_type_id: 'tipo-interes',
       notes: '   ',
     });
 
@@ -213,6 +239,7 @@ describe('PaymentsService', () => {
       p_loan_id: 'prestamo-1',
       p_amount: 50,
       p_payment_date: '2026-12-01',
+      p_payment_type_id: 'tipo-interes',
       p_notes: null,
     });
   });
@@ -230,9 +257,40 @@ describe('PaymentsService', () => {
       service.register('prestamo-1', {
         amount: 500,
         payment_date: '2026-12-01',
+        payment_type_id: 'tipo-capital',
         notes: null,
       }),
     ).toBeRejectedWithError(PaymentsError, 'El monto no puede superar el saldo pendiente.');
+  });
+
+  it('carga los tipos de pago activos del catálogo', async () => {
+    const query = thenableQuery({
+      data: [
+        { id: 'tipo-capital', code: 'capital', name: 'Capital' },
+        { id: 'tipo-interes', code: 'interest', name: 'Interés' },
+      ],
+      error: null,
+    });
+    from.and.returnValue(query);
+
+    const types = await service.listPaymentTypes();
+
+    expect(from).toHaveBeenCalledWith('catalogs');
+    expect(query.eq.calls.allArgs()).toEqual([
+      ['type', 'payment_type'],
+      ['is_active', true],
+    ]);
+    expect(query.order).toHaveBeenCalledWith('sort_order', { ascending: true });
+    expect(types.length).toBe(2);
+  });
+
+  it('informa cuando no se pueden cargar los tipos de pago', async () => {
+    from.and.returnValue(thenableQuery({ data: null, error: postgrestError('XX000', 'boom') }));
+
+    await expectAsync(service.listPaymentTypes()).toBeRejectedWithError(
+      PaymentsError,
+      'No se pudieron cargar los tipos de pago.',
+    );
   });
 
   it('anula mediante la RPC void_payment con el motivo recortado', async () => {

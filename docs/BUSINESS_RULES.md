@@ -42,6 +42,8 @@
 | Fecha de desembolso | `disbursement_date` |
 | Fecha límite | `due_date` |
 | Modalidad de pago | `payment_modality` (`free_payment`; `single_payment` inactiva) |
+| Tipo de pago | `payment_type` (`capital`, `interest`) |
+| Beneficiario implícito | `is_implicit` (fila del deudor al 100 %) |
 | Moneda | `currency` |
 | Activo / Anulado (estado guardado) | `active` / `voided` |
 | Vigente / Vencido / Cancelado / Anulado (estado financiero) | `current` / `overdue` / `paid` / `voided` |
@@ -51,7 +53,7 @@
 
 ## 3. Cálculo financiero
 
-> Las reglas de la sección 10.2 (spec 009) sustituyen a RN-01 a RN-04 de esta sección desde la migración 022.
+> Las reglas de la sección 10.2 (spec 009) y 10.5 (spec 012) sustituyen a RN-01 a RN-04 y RN-07 de esta sección desde las migraciones 022 y 025.
 
 | ID | Regla |
 |---|---|
@@ -64,20 +66,21 @@
 | RN-17 | La fecha "hoy" para calcular vencimientos sale de una única función `today()`, que usa la zona horaria de negocio definida en un solo lugar. La zona horaria de negocio es `America/Lima` (D19). |
 
 **Ejemplo:** monto 1,000.00, tasa 10 → interés 100.00, total 1,100.00.
-Tras pagar 60 → interés recuperado 60, capital recuperado 0, saldo 1,040.
-Tras pagar 140 más (pagado 200) → interés recuperado 100, capital recuperado 100, saldo 900.
+Un pago de interés de 60 → interés pagado 60, capital pendiente 1,000, saldo 1,040.
+Otro pago de interés de 40 → interés pagado 100, capital pendiente 1,000, saldo 1,000.
+Un pago de capital de 100 → capital pendiente 900, interés pagado 100, saldo 900.
 
 ## 4. Pagos
 
 | ID | Regla |
 |---|---|
-| RN-07 | El monto de un pago debe ser mayor que 0 y no puede superar el saldo pendiente. |
+| RN-07 | El monto de un pago debe ser mayor que 0 y no puede superar el componente pendiente del tipo elegido (RN-07 v3 de la sección 10.2). |
 | RN-08 | Solo se registran pagos en préstamos activos (no anulados) con saldo mayor que 0. |
 | RN-09 | Los pagos no se editan ni se borran. Se **anulan** con un motivo obligatorio y el registro se conserva. Una anulación no se revierte: se registra un pago nuevo. |
 | RN-10 | Registrar y anular pagos se hace mediante funciones transaccionales en la base de datos (`register_payment`, `void_payment`, `void_loan`), que bloquean el préstamo para evitar pagos simultáneos que superen el saldo. No hay inserciones directas desde el cliente. |
 | RN-11 | La fecha de pago no puede ser anterior a la fecha de desembolso del préstamo. |
 
-**Fecha de pago (PA-01 de la spec 004):** RN-11 fija solo el límite inferior. Se permiten fechas futuras; el pago se contabiliza al registrarse y reduce el saldo. El formulario avisa cuando la fecha es futura. Anular un pago puede reabrir un préstamo cancelado; el saldo y el estado se recalculan en la base de datos (PA-04).
+**Fecha de pago:** RN-11 fija el límite inferior y RN-38 el superior; no se permiten pagos con fecha futura. Anular un pago puede reabrir un préstamo cancelado; el saldo y el estado se recalculan en la base de datos (PA-04).
 
 ## 5. Estados
 
@@ -125,7 +128,7 @@ Las definiciones vigentes son las de la sección 10.4 (v2, desde la migración 0
 
 La spec 008 (términos del préstamo) está implementada desde la migración 020. Las specs 009 y 010 también están implementadas (migraciones 022 y 023): las secciones 10.2, 10.3 y 10.4 rigen y sustituyen a las secciones 3 a 7.
 
-## 10. Reglas de las specs 008–010
+## 10. Reglas de las specs 008–012
 
 ### 10.1 Términos (spec 008, implementada)
 
@@ -145,8 +148,8 @@ La spec 008 (términos del préstamo) está implementada desde la migración 020
 |---|---|
 | RN-02 (v2) | `total devengado = capital + interés acumulado a la fecha`. |
 | RN-03 (v2) | `saldo = capital pendiente + interés pendiente`. |
-| RN-04 (v2) | Cada pago se aplica primero al interés pendiente y luego al capital; se deriva del historial. |
-| RN-07 (v2) | El monto del pago no puede superar el saldo a la fecha del pago (capital pendiente + interés pendiente de esa fecha). |
+| RN-04 (v3) | Cada pago se aplica al componente indicado por su tipo: «Interés» paga solo interés y «Capital» reduce solo capital. No hay aplicación cruzada. |
+| RN-07 (v3) | El monto del pago no puede superar el componente pendiente del tipo elegido a la fecha del pago: interés pendiente o capital pendiente. |
 | RN-27 | Tasa mensual sobre el capital pendiente al inicio de cada tramo. |
 | RN-28 | Periodos mensuales desde el desembolso, con cierre en el último día del mes si el día no existe. |
 | RN-29 | Prorrateo por días con base de 30 días por mes. |
@@ -166,11 +169,11 @@ La spec 008 (términos del préstamo) está implementada desde la migración 020
 
 | ID | Regla |
 |---|---|
-| RN-41 | Todo préstamo tiene al menos un beneficiario y sus montos suman exactamente el capital. |
-| RN-42 | Beneficiarios: personas activas del mismo usuario, sin repetir; el deudor puede ser beneficiario. |
+| RN-41 (v2) | Los beneficiarios son opcionales. Si hay reparto, sus montos suman exactamente el capital; sin reparto, el deudor es beneficiario implícito al 100 %. |
+| RN-42 (v2) | Beneficiarios: personas activas del mismo usuario, sin repetir y distintas del deudor, tanto al crear como al editar. |
 | RN-43 | Beneficiarios y montos son inmutables desde el primer pago vigente. |
 | RN-44 | Reparto proporcional al monto aportado; el residuo de redondeo va al mayor monto. |
-| RN-45 | Los reportes por beneficiario suman exactamente los totales del préstamo. |
+| RN-45 (v2) | Los reportes de beneficiarios y cartera incluyen al deudor implícito cuando no hay reparto y suman exactamente los totales del préstamo. |
 | RN-46 | Alta y edición con beneficiarios son atómicas (RPC transaccional). |
 
 ### 10.4 Definiciones de reportes (v2)
@@ -186,3 +189,11 @@ La spec 008 (términos del préstamo) está implementada desde la migración 020
 | Conteos | Préstamos vigentes, vencidos y cancelados |
 
 Los filtros no cambian: moneda obligatoria, rango de desembolso, persona y estado financiero. Se añade el filtro por beneficiario en la spec 010.
+
+### 10.5 Tipo de pago (spec 012)
+
+| ID | Regla |
+|---|---|
+| RN-47 | Todo pago indica un tipo activo del catálogo de sistema `payment_type`: `capital` o `interest`. El tipo es obligatorio y no se edita después. |
+| RN-48 | Un pago de interés no amortiza capital y un pago de capital no paga interés. El interés pendiente se acumula sin generar interés (RN-34). |
+| RN-49 | Un pago retroactivo o una anulación no pueden dejar pagos existentes sin cobertura en su componente; la operación se rechaza y se revierte. |

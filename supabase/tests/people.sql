@@ -274,13 +274,14 @@ with ins as (
 )
 insert into loans_test (key, id) select 'elena', id from ins;
 
-insert into public.payments (owner_id, loan_id, amount, payment_date, status)
+insert into public.payments (owner_id, loan_id, amount, payment_date, status, payment_type_id)
 values (
   (select u1 from people_test_ids),
   (select id from loans_test where key = 'elena'),
   100,
   public.today(),
-  'active'
+  'active',
+  (select id from public.catalogs where type = 'payment_type' and code = 'capital' and owner_id is null)
 );
 
 -- Préstamo anulado para Fabio.

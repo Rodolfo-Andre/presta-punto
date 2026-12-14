@@ -144,11 +144,11 @@ const LOAN_BUSINESS_RULES: readonly ErrorMessageRule[] = [
   ['RN-20', 'La persona de un préstamo no se puede cambiar.'],
   ['RN-21', 'La fecha límite no puede ser anterior a la fecha de un pago vigente.'],
   ['RN-25', 'El valor del interés no corresponde al tipo elegido.'],
-  ['al menos un beneficiario', 'El préstamo debe tener al menos un beneficiario (RN-41).'],
-  ['suma de los beneficiarios', 'La suma de los beneficiarios debe ser igual al capital (RN-41).'],
-  ['repetir una persona', 'No se puede repetir una persona como beneficiario (RN-42).'],
-  ['persona beneficiaria', 'La persona beneficiaria no está disponible (RN-42).'],
-  ['beneficiarios', 'Con pagos vigentes no se pueden modificar los beneficiarios (RN-43).'],
+  ['deudor no puede ser beneficiario', 'El deudor no puede ser beneficiario de su propio préstamo.'],
+  ['suma de los beneficiarios', 'La suma de los beneficiarios debe ser igual al capital.'],
+  ['repetir una persona', 'No se puede repetir una persona como beneficiario.'],
+  ['persona beneficiaria', 'La persona beneficiaria no está disponible.'],
+  ['beneficiarios', 'Con pagos vigentes no se pueden modificar los beneficiarios.'],
   ['dada de baja', 'La persona está dada de baja y no puede recibir préstamos.'],
   ['anulado', 'El préstamo está anulado y no se puede modificar.'],
   ['no encontrado', 'El préstamo no existe o no tienes permiso para verlo.'],
@@ -272,7 +272,7 @@ export class LoansService {
     const { data, error } = await this.supabase.client
       .from('v_loan_beneficiary_balances')
       .select(
-        'beneficiary_id, loan_id, person_id, person_full_name, amount, share, interest_accrued, interest_paid, interest_outstanding, capital_outstanding, paid_amount, balance',
+        'beneficiary_id, loan_id, person_id, person_full_name, amount, share, interest_accrued, interest_paid, interest_outstanding, capital_outstanding, paid_amount, balance, is_implicit',
       )
       .eq('loan_id', loanId)
       .order('amount', { ascending: false })

@@ -6,8 +6,12 @@ import { PaymentInput } from '../models/payment.model';
 /** Límite de la columna `numeric(14,2)`. */
 export const MAX_PAYMENT_AMOUNT = 999_999_999_999.99;
 
-/** Monto mayor que 0, hasta el saldo pendiente y con un máximo de 2 decimales. */
-export function paymentAmountValidator(maxBalance: number): ValidatorFn {
+/**
+ * Monto mayor que 0, hasta el disponible del tipo elegido y con un máximo de
+ * 2 decimales. El diálogo vuelve a aplicar el validador con el disponible del
+ * tipo cuando el usuario lo cambia (RN-47, RN-48).
+ */
+export function paymentAmountValidator(maxAvailable: number): ValidatorFn {
   return (control: AbstractControl): ValidationErrors | null => {
     const value = numberValue(control);
     if (value === null) {
@@ -19,12 +23,13 @@ export function paymentAmountValidator(maxBalance: number): ValidatorFn {
     if (value > MAX_PAYMENT_AMOUNT) {
       return { amountMax: true };
     }
-    if (value > maxBalance) {
-      return { amountAboveBalance: true };
-    }
     if (!hasMaxTwoDecimals(value)) {
       return { amountDecimals: true };
     }
+    if (value > maxAvailable) {
+      return { amountAboveAvailable: true };
+    }
+
     return null;
   };
 }
@@ -57,6 +62,7 @@ export function paymentDateValidator(
 export interface PaymentFormRawValue {
   amount: number | null;
   payment_date: Date | null;
+  payment_type_id: string | null;
   notes: string;
 }
 
@@ -67,6 +73,7 @@ export function toPaymentInput(value: PaymentFormRawValue): PaymentInput {
   return {
     amount: value.amount ?? 0,
     payment_date: toDateOnly(value.payment_date) ?? '',
+    payment_type_id: value.payment_type_id ?? '',
     notes: notes.length > 0 ? notes : null,
   };
 }

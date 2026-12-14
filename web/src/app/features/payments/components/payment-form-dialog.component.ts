@@ -15,11 +15,21 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
+import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
 import { canCloseDialog, isControlInvalid } from '../../../shared/forms/dialog-state';
 import { formatCurrency, parseDateOnly, startOfToday } from '../../loans/utils/loan-format';
-import { requiredDate, requiredNumber } from '../../loans/validators/loan-form.validators';
+import {
+  requiredDate,
+  requiredNumber,
+  requiredTrimmed,
+} from '../../loans/validators/loan-form.validators';
 import { Loan } from '../../loans/models/loan.model';
+import {
+  PAYMENT_TYPE_CAPITAL,
+  PAYMENT_TYPE_INTEREST,
+  PaymentTypeOption,
+} from '../models/payment.model';
 import {
   PaymentFormRawValue,
   paymentAmountValidator,
@@ -31,6 +41,7 @@ import { PaymentsError, PaymentsService } from '../services/payments.service';
 interface PaymentFormControls {
   amount: FormControl<number | null>;
   payment_date: FormControl<Date | null>;
+  payment_type_id: FormControl<string | null>;
   notes: FormControl<string>;
 }
 
@@ -43,6 +54,7 @@ interface PaymentFormControls {
     DialogModule,
     InputNumberModule,
     MessageModule,
+    SelectModule,
     TextareaModule,
   ],
   template: `
@@ -71,6 +83,12 @@ interface PaymentFormControls {
             <span class="app-text font-medium text-right">{{ loan().person_full_name }}</span>
           </div>
           <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <span class="app-text-muted">Capital pendiente</span>
+            <span class="app-text tabular-nums text-right">
+              {{ formatCurrency(loan().capital_outstanding, loan().currency_code) }}
+            </span>
+          </div>
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
             <span class="app-text-muted">Interés pendiente</span>
             <span class="app-text tabular-nums text-right">
               {{ formatCurrency(loan().interest_outstanding, loan().currency_code) }}
@@ -85,6 +103,31 @@ interface PaymentFormControls {
         </div>
 
         <div class="app-form-grid">
+          <div class="app-field app-span-2">
+            <label for="payment_type" class="app-label">Tipo de pago</label>
+            <p-select
+              inputId="payment_type"
+              formControlName="payment_type_id"
+              [options]="paymentTypes()"
+              optionLabel="name"
+              optionValue="id"
+              placeholder="Selecciona capital o interés"
+              [fluid]="true"
+              [invalid]="isInvalid('payment_type_id')"
+              [attr.aria-invalid]="isInvalid('payment_type_id')"
+              [attr.aria-describedby]="isInvalid('payment_type_id') ? 'payment_type-error' : null"
+            />
+            @if (isInvalid('payment_type_id')) {
+              <small id="payment_type-error" class="app-error" aria-live="polite">
+                El tipo de pago es obligatorio.
+              </small>
+            } @else if (selectedAvailable(); as available) {
+              <small class="app-text-muted">
+                Disponible: {{ formatCurrency(available, loan().currency_code) }}
+              </small>
+            }
+          </div>
+
           <div class="app-field">
             <label for="payment_amount" class="app-label">
               Monto ({{ loan().currency_code ?? 'PEN' }})
@@ -94,7 +137,6 @@ interface PaymentFormControls {
               formControlName="amount"
               mode="decimal"
               [min]="0"
-              [max]="loan().balance"
               [minFractionDigits]="0"
               [maxFractionDigits]="2"
               [useGrouping]="false"
@@ -109,8 +151,8 @@ interface PaymentFormControls {
                   El monto es obligatorio.
                 } @else if (form.controls.amount.hasError('amountPositive')) {
                   El monto debe ser mayor que 0.
-                } @else if (form.controls.amount.hasError('amountAboveBalance')) {
-                  El monto no puede superar el saldo pendiente.
+                } @else if (form.controls.amount.hasError('amountAboveAvailable')) {
+                  {{ amountAvailableError() }}
                 } @else if (form.controls.amount.hasError('amountMax')) {
                   El monto no puede superar 999,999,999,999.99.
                 } @else if (form.controls.amount.hasError('amountDecimals')) {
@@ -167,8 +209,8 @@ interface PaymentFormControls {
         </div>
 
         <p-message severity="info" styleClass="w-full">
-          El pago se aplica primero al interés pendiente y luego al capital. El saldo lo calcula la
-          base de datos.
+          El pago se aplica solo al componente del tipo elegido: capital o interés. El saldo lo
+          calcula la base de datos.
         </p-message>
 
         <div class="app-actions">
@@ -203,11 +245,33 @@ export class PaymentFormDialogComponent implements OnInit {
   readonly visible = signal<boolean>(true);
   readonly isSaving = signal<boolean>(false);
   readonly formError = signal<string | null>(null);
+  readonly paymentTypes = signal<PaymentTypeOption[]>([]);
+  readonly selectedTypeCode = signal<string | null>(null);
   readonly formatCurrency = formatCurrency;
   readonly today = startOfToday();
   readonly disbursementDate = computed<Date | null>(() =>
     parseDateOnly(this.loan().disbursement_date),
   );
+  readonly availability = computed<{ capital: number; interest: number }>(() => ({
+    capital: Math.max(this.loan().capital_outstanding, 0),
+    interest: Math.max(this.loan().interest_outstanding, 0),
+  }));
+  readonly selectedAvailable = computed<number | null>(() => {
+    const code = this.selectedTypeCode();
+    if (code === PAYMENT_TYPE_CAPITAL) {
+      return this.availability().capital;
+    }
+    if (code === PAYMENT_TYPE_INTEREST) {
+      return this.availability().interest;
+    }
+    return null;
+  });
+  readonly maxAvailable = computed<number>(() => {
+    const available = this.availability();
+    return this.selectedTypeCode() === null
+      ? Math.max(available.capital, available.interest)
+      : (this.selectedAvailable() ?? 0);
+  });
 
   form!: FormGroup<PaymentFormControls>;
 
@@ -216,7 +280,7 @@ export class PaymentFormDialogComponent implements OnInit {
 
     this.form = new FormGroup<PaymentFormControls>({
       amount: new FormControl<number | null>(null, {
-        validators: [requiredNumber, paymentAmountValidator(loan.balance)],
+        validators: [requiredNumber, paymentAmountValidator(this.maxAvailable())],
       }),
       payment_date: new FormControl<Date | null>(this.today, {
         validators: [
@@ -224,18 +288,42 @@ export class PaymentFormDialogComponent implements OnInit {
           paymentDateValidator(parseDateOnly(loan.disbursement_date), this.today),
         ],
       }),
+      payment_type_id: new FormControl<string | null>(null, {
+        validators: [requiredTrimmed],
+      }),
       notes: new FormControl('', { nonNullable: true }),
     });
+
+    this.form.controls.payment_type_id.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((id) => {
+        this.selectedTypeCode.set(this.typeCodeFor(id));
+        const amount = this.form.controls.amount;
+        amount.setValidators([requiredNumber, paymentAmountValidator(this.maxAvailable())]);
+        amount.updateValueAndValidity({ emitEvent: false });
+      });
 
     this.form.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       if (this.formError()) {
         this.formError.set(null);
       }
     });
+
+    void this.loadPaymentTypes();
   }
 
   isInvalid(field: keyof PaymentFormControls): boolean {
     return isControlInvalid(this.form.controls[field]);
+  }
+
+  amountAvailableError(): string {
+    if (this.selectedTypeCode() === PAYMENT_TYPE_INTEREST) {
+      return 'El monto no puede superar el interés pendiente.';
+    }
+    if (this.selectedTypeCode() === PAYMENT_TYPE_CAPITAL) {
+      return 'El monto no puede superar el capital pendiente.';
+    }
+    return 'El monto no puede superar el disponible del préstamo.';
   }
 
   onVisibleChange(value: boolean): void {
@@ -265,6 +353,22 @@ export class PaymentFormDialogComponent implements OnInit {
       );
     } finally {
       this.isSaving.set(false);
+    }
+  }
+
+  private typeCodeFor(id: string | null): string | null {
+    return this.paymentTypes().find((type) => type.id === id)?.code ?? null;
+  }
+
+  private async loadPaymentTypes(): Promise<void> {
+    try {
+      this.paymentTypes.set(await this.paymentsService.listPaymentTypes());
+    } catch (error) {
+      this.formError.set(
+        error instanceof PaymentsError
+          ? error.message
+          : 'No se pudieron cargar los tipos de pago.',
+      );
     }
   }
 }

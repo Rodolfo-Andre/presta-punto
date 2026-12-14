@@ -300,7 +300,7 @@ describe('LoansService', () => {
 
     await expectAsync(service.update('prestamo-1', LOAN_INPUT)).toBeRejectedWithError(
       LoansError,
-      'Con pagos vigentes no se pueden modificar los beneficiarios (RN-43).',
+      'Con pagos vigentes no se pueden modificar los beneficiarios.',
     );
   });
 

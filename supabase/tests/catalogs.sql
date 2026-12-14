@@ -61,14 +61,14 @@ select set_config(
 -- ==============================================================================
 select is(
   (select count(*) from public.catalogs where owner_id is null),
-  6::bigint,
-  'CP-86: existen los seis catálogos del sistema'
+  8::bigint,
+  'CP-86: existen los ocho catálogos del sistema'
 );
 
 select is(
   (select count(*) from public.catalog_types),
-  4::bigint,
-  'CP-86: catalog_types contiene los cuatro tipos'
+  5::bigint,
+  'CP-86: catalog_types contiene los cinco tipos'
 );
 
 select is(

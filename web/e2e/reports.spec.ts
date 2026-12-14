@@ -291,6 +291,21 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await expect(portfolioSection(page)).toContainText('Torres, QA Ana');
   });
 
+  test('CP-103 marca al deudor como beneficiario implícito', async ({ page }) => {
+    await gotoReports(page);
+
+    const section = beneficiarySection(page);
+    await pickOption(page, '#reports-beneficiary', /Torres, QA Ana/);
+
+    // Sin reparto explícito, el deudor aparece con la etiqueta «Deudor» (RN-45 v2).
+    await expect(section.locator('tbody tr').filter({ hasText: 'Deudor' }).first()).toBeVisible();
+
+    // El préstamo compartido de Luis tiene reparto explícito: Ana no es implícita.
+    const sharedLoan = section.locator('tbody tr').filter({ hasText: 'S/ 617.28' });
+    await expect(sharedLoan).toHaveCount(1);
+    await expect(sharedLoan).not.toContainText('Deudor');
+  });
+
   test('CP-85 solo ofrece las monedas con datos', async ({ page }) => {
     await gotoDashboard(page);
 

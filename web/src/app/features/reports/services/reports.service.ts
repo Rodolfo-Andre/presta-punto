@@ -53,6 +53,7 @@ const BENEFICIARY_COLUMNS = [
   'capital_outstanding',
   'paid_amount',
   'balance',
+  'is_implicit',
   'loan_person_id',
   'loan_person_full_name',
   'currency_id',

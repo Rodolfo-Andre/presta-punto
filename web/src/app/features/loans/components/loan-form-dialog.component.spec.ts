@@ -26,6 +26,7 @@ describe('LoanFormDialogComponent', () => {
               .createSpy('listPeople')
               .and.resolveTo([
                 { id: 'person-1', first_name: 'Ana', last_name: 'Torres', document_number: '1' },
+                { id: 'person-2', first_name: 'Beto', last_name: 'Ramos', document_number: '2' },
               ]),
             listCurrencies: jasmine
               .createSpy('listCurrencies')
@@ -85,7 +86,7 @@ describe('LoanFormDialogComponent', () => {
       due_date: null,
       payment_modality_id: 'free',
     });
-    component.beneficiaries.at(0).patchValue({ person_id: 'person-1', amount: 1000 });
+    component.addBeneficiary('person-2', 1000);
 
     await component.onSubmit();
 
@@ -94,10 +95,30 @@ describe('LoanFormDialogComponent', () => {
     expect(payload['fixed_interest_amount']).toBe(60);
     expect(payload['interest_rate']).toBeNull();
     expect(payload['due_date']).toBeNull();
-    expect(payload['beneficiaries']).toEqual([{ person_id: 'person-1', amount: 1000 }]);
+    expect(payload['beneficiaries']).toEqual([{ person_id: 'person-2', amount: 1000 }]);
   });
 
-  it('agrega y quita filas de beneficiarios sin dejarla vacía', () => {
+  it('acepta guardar un préstamo sin beneficiarios (RN-41 v2)', async () => {
+    component.form.patchValue({
+      person_id: 'person-1',
+      amount: 1000,
+      disbursement_date: new Date(),
+      payment_modality_id: 'free',
+    });
+    component.form.controls.interest_type_id.setValue('percentage');
+    component.form.controls.interest_rate.setValue(10);
+
+    await component.onSubmit();
+
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    const payload = createSpy.calls.mostRecent().args[0] as Record<string, unknown>;
+    expect(payload['beneficiaries']).toEqual([]);
+  });
+
+  it('agrega y quita filas de beneficiarios hasta dejarla vacía', () => {
+    expect(component.beneficiaries.length).toBe(0);
+
+    component.addBeneficiary();
     expect(component.beneficiaries.length).toBe(1);
 
     component.addBeneficiary();
@@ -107,7 +128,7 @@ describe('LoanFormDialogComponent', () => {
     expect(component.beneficiaries.length).toBe(1);
 
     component.removeBeneficiary(0);
-    expect(component.beneficiaries.length).toBe(1);
+    expect(component.beneficiaries.length).toBe(0);
   });
 
   it('bloquea el guardado mientras el reparto no suma el capital (RN-41)', async () => {
@@ -119,7 +140,7 @@ describe('LoanFormDialogComponent', () => {
     });
     component.form.controls.interest_type_id.setValue('percentage');
     component.form.controls.interest_rate.setValue(10);
-    component.beneficiaries.at(0).patchValue({ person_id: 'person-1', amount: 900 });
+    component.addBeneficiary('person-2', 900);
 
     await component.onSubmit();
 
