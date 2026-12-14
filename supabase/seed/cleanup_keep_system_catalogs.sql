@@ -7,6 +7,7 @@
 --   * las cuentas de auth.users, para no perder el acceso a la aplicación
 --
 -- Borra:
+--   * public.loan_beneficiaries
 --   * public.payments
 --   * public.loans
 --   * public.people
@@ -28,8 +29,11 @@ begin
 end
 $$;
 
--- Orden de claves foráneas: pagos -> préstamos -> personas -> catálogos propios.
+-- Orden de claves foráneas: pagos -> beneficiarios -> préstamos -> personas ->
+-- catálogos propios. Los pagos se borran antes que los beneficiarios porque
+-- RN-43 bloquea el cambio de reparto mientras existan pagos vigentes.
 delete from public.payments;
+delete from public.loan_beneficiaries;
 delete from public.loans;
 delete from public.people;
 delete from public.catalogs where not is_system;
@@ -41,7 +45,8 @@ declare
   custom_catalogs integer;
 begin
   select
-    (select count(*) from public.payments)
+    (select count(*) from public.loan_beneficiaries)
+    + (select count(*) from public.payments)
     + (select count(*) from public.loans)
     + (select count(*) from public.people)
   into business_rows;
@@ -59,6 +64,7 @@ $$;
 
 -- Resumen para la persona que ejecuta el script.
 select
+  (select count(*) from public.loan_beneficiaries) as loan_beneficiaries,
   (select count(*) from public.payments) as payments,
   (select count(*) from public.loans) as loans,
   (select count(*) from public.people) as people,

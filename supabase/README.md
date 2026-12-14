@@ -183,7 +183,7 @@ El resultado debe ser `paid = 60`, `balance = 40` y `active_payments = 1`. Repit
 
 ## Limpieza de datos
 
-`seed/cleanup_keep_system_catalogs.sql` no es una migración: borra todos los pagos, préstamos, personas y catálogos propios del proyecto de **desarrollo**, y conserva las cuentas de `auth.users`, `catalog_types` y los catálogos con `is_system = true`.
+`seed/cleanup_keep_system_catalogs.sql` no es una migración: borra beneficiarios, pagos, préstamos, personas y catálogos propios del proyecto de **desarrollo**, y conserva las cuentas de `auth.users`, `catalog_types` y los catálogos con `is_system = true`.
 
 `seed/reset_test_loans.sql` no es una migración: borra **todos** los pagos y préstamos del proyecto de **desarrollo** y conserva personas y catálogos. Se ejecutó antes de la migración 020 (spec 008) para retirar los datos de prueba; los préstamos reales nunca se borran, se anulan (RN-09, RN-14).
 
