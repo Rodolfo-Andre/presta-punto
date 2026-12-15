@@ -228,7 +228,7 @@ Documentados en `specs/009-interest-accrual/` y `specs/010-loan-beneficiaries/`.
 
 ## 12. Cambios de las specs 011 y 012 (aplicados)
 
-Documentados en `specs/011-optional-beneficiaries/` y `specs/012-payment-type/`. Aplicados en desarrollo con las migraciones 024 (spec 011) y 025 (spec 012).
+Documentados en `specs/011-optional-beneficiaries/` y `specs/012-payment-type/`. Aplicados en desarrollo con las migraciones 024 (spec 011) y 025 (spec 012). La semántica de beneficiarios de esta sección se corrige con la spec 014 (sección 13).
 
 | Elemento | Cambio |
 |---|---|
@@ -238,3 +238,14 @@ Documentados en `specs/011-optional-beneficiaries/` y `specs/012-payment-type/`.
 | Catálogos | Tipo `payment_type` con `capital` e `interest`, ambos de sistema |
 | Funciones | `fn_loan_interest_core` asigna por tipo; `register_payment` v4 recibe `p_payment_type_id` y valida el componente (RN-07 v3, RN-47 a RN-49) |
 | `v_loan_movements` | Expone `payment_type_id` y `payment_type_name` |
+
+## 13. Cambios de la spec 014 (aplicados)
+
+Documentados en `specs/014-beneficiary-capital-provider/`. Aplicados en desarrollo con la migración 026. Corrigen la semántica de las specs 010 y 011: el beneficiario aporta el capital y el deudor nunca es beneficiario.
+
+| Elemento | Cambio |
+|---|---|
+| `loan_beneficiaries` | Sin cambios estructurales; `amount` representa el capital aportado y la suma, si hay filas, sigue siendo el capital (RN-41 v3) |
+| `v_loan_beneficiary_balances` | La fila implícita pasa a ser el prestamista: `person_id = null`, `person_full_name = 'Prestamista'`, `beneficiary_id = loan.id`, `amount = capital`, `share = 100`, `is_implicit = true`. El deudor nunca aparece como beneficiario (RN-42 v3, RN-45 v3) |
+| `v_report_beneficiaries` | Conserva `is_implicit`; expone la fila del prestamista en préstamos no anulados sin aportantes explícitos. El filtro «Prestamista» usa `is_implicit = true` |
+| Reportes | El filtro por una persona solo devuelve los préstamos donde esa persona aportó capital |

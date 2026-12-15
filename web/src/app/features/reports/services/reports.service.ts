@@ -8,6 +8,7 @@ import {
   BeneficiaryReportPage,
   BeneficiaryReportRow,
   EMPTY_REPORT_SUMMARY,
+  OWNER_BENEFICIARY_ID,
   ReportAlert,
   ReportCurrency,
   ReportFilters,
@@ -245,7 +246,10 @@ export class ReportsService {
       query = query.eq('loan_person_id', filters.personId);
     }
     if (filters.beneficiaryId) {
-      query = query.eq('person_id', filters.beneficiaryId);
+      query =
+        filters.beneficiaryId === OWNER_BENEFICIARY_ID
+          ? query.eq('is_implicit', true)
+          : query.eq('person_id', filters.beneficiaryId);
     }
     if (filters.status !== 'all') {
       query = query.eq('financial_status', filters.status);

@@ -98,7 +98,7 @@ describe('LoanFormDialogComponent', () => {
     expect(payload['beneficiaries']).toEqual([{ person_id: 'person-2', amount: 1000 }]);
   });
 
-  it('acepta guardar un préstamo sin beneficiarios (RN-41 v2)', async () => {
+  it('acepta guardar un préstamo sin beneficiarios (RN-41 v3)', async () => {
     component.form.patchValue({
       person_id: 'person-1',
       amount: 1000,
@@ -146,5 +146,13 @@ describe('LoanFormDialogComponent', () => {
 
     expect(component.form.hasError('beneficiariesMismatch')).toBeTrue();
     expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('explica que los beneficiarios aportan el capital (spec 014)', () => {
+    const text = fixture.nativeElement.textContent as string;
+
+    expect(text).toContain('aportan el capital del préstamo');
+    expect(text).toContain('Sin beneficiarios: el capital lo aporta el prestamista.');
+    expect(text).not.toContain('corresponde al deudor');
   });
 });

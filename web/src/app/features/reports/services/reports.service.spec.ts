@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { PostgrestError } from '@supabase/supabase-js';
 import { SupabaseService } from '../../../core/supabase/supabase.service';
-import { EMPTY_REPORT_SUMMARY, ReportFilters, ReportSummary } from '../models/report.model';
+import {
+  EMPTY_REPORT_SUMMARY,
+  OWNER_BENEFICIARY_ID,
+  ReportFilters,
+  ReportSummary,
+} from '../models/report.model';
 import {
   ReportsError,
   ReportsService,
@@ -226,6 +231,20 @@ describe('ReportsService', () => {
     expect(query['lte']).toHaveBeenCalledWith('disbursement_date', '2026-11-30');
     expect(query['order']).toHaveBeenCalledWith('balance', { ascending: false });
     expect(query['range']).toHaveBeenCalledWith(0, 9);
+  });
+
+  it('filtra por aportantes implícitos cuando se elige «Prestamista»', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'eq', 'gte', 'lte', 'order', 'range']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    query['range'].and.resolveTo({ data: [], error: null, count: 0 });
+    from.and.returnValue(query);
+
+    await service.listBeneficiaries({ ...FILTERS, beneficiaryId: OWNER_BENEFICIARY_ID }, 1, 10);
+
+    expect(query['eq']).toHaveBeenCalledWith('is_implicit', true);
+    expect(query['eq']).not.toHaveBeenCalledWith('person_id', OWNER_BENEFICIARY_ID);
   });
 
   it('consulta los mayores saldos por beneficiario para el dashboard', async () => {

@@ -13,7 +13,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(40);
+select plan(47);
 
 -- ==============================================================================
 -- Preparación
@@ -188,7 +188,7 @@ select throws_ok(
   'CP-141: la base rechaza un reparto que no suma el capital'
 );
 
--- Sin beneficiarios: el préstamo queda con el deudor implícito (RN-41 v2).
+-- Sin beneficiarios: el capital lo aporta el prestamista (RN-41 v3).
 select lives_ok(
   format(
     $sql$
@@ -234,8 +234,26 @@ select is(
    from public.v_loan_beneficiary_balances
    where loan_id = (select id from beneficiaries_test where key = 'implicit')
      and is_implicit),
-  (select id from beneficiaries_test_people where key = 'ana'),
-  'CP-142: la fila implícita es el deudor'
+  null::uuid,
+  'CP-142: la fila implícita no es una persona registrada'
+);
+
+select is(
+  (select person_full_name
+   from public.v_loan_beneficiary_balances
+   where loan_id = (select id from beneficiaries_test where key = 'implicit')
+     and is_implicit),
+  'Prestamista',
+  'CP-142: la fila implícita es el prestamista'
+);
+
+select is(
+  (select count(*)::bigint
+   from public.v_loan_beneficiary_balances
+   where loan_id = (select id from beneficiaries_test where key = 'implicit')
+     and person_id = (select id from beneficiaries_test_people where key = 'ana')),
+  0::bigint,
+  'CP-142: el deudor no aparece como beneficiario'
 );
 
 select is(
@@ -652,7 +670,7 @@ select throws_ok(
 reset role;
 
 -- ==============================================================================
--- Fila implícita única y filtro por deudor (RN-45 v2)
+-- Fila implícita única y filtro por aportante (RN-45 v3)
 -- ==============================================================================
 select is(
   (select count(*)::bigint
@@ -684,8 +702,63 @@ select is(
    from public.v_report_beneficiaries
    where person_id = (select id from beneficiaries_test_people where key = 'ana')
      and is_implicit),
-  1::bigint,
-  'CP-158: el filtro por deudor incluye el préstamo sin reparto'
+  0::bigint,
+  'CP-158: el filtro por deudor no incluye la fila implícita'
+);
+
+select is(
+  (select count(*)::bigint
+   from public.v_report_beneficiaries
+   where person_id = (select id from beneficiaries_test_people where key = 'ana')
+     and loan_id = (select id from beneficiaries_test where key = 'implicit')),
+  0::bigint,
+  'CP-169: el deudor no figura en el reporte de su préstamo sin reparto'
+);
+
+select is(
+  (select count(*)::bigint
+   from public.v_loan_beneficiary_balances
+   where person_id is null
+     and person_full_name = 'Prestamista'
+     and is_implicit),
+  (select count(*)::bigint
+   from public.loans l
+   where not exists (
+     select 1 from public.loan_beneficiaries x where x.loan_id = l.id
+   )),
+  'CP-170: toda fila implícita es del prestamista'
+);
+
+select is(
+  (select count(*)::bigint
+   from public.v_loan_beneficiary_balances b
+   join public.loans l on l.id = b.loan_id
+   where b.is_implicit
+     and b.person_id = l.person_id),
+  0::bigint,
+  'CP-171: ningún préstamo tiene al deudor como fila implícita'
+);
+
+select is(
+  (select count(*)::bigint
+   from public.v_report_beneficiaries
+   where is_implicit),
+  (select count(*)::bigint
+   from public.v_loan_beneficiary_balances b
+   join public.v_loans_overview o on o.id = b.loan_id
+   where b.is_implicit
+     and o.financial_status <> 'voided'),
+  'CP-172: el reporte expone las filas implícitas de préstamos vigentes'
+);
+
+select is(
+  (select sum(balance)
+   from public.v_report_beneficiaries
+   where loan_id = (select id from beneficiaries_test where key = 'implicit')),
+  (select balance
+   from public.v_loans_overview
+   where id = (select id from beneficiaries_test where key = 'implicit')),
+  'CP-173: la fila del prestamista cuadra con el préstamo'
 );
 
 select * from finish();

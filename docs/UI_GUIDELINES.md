@@ -180,7 +180,7 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 
 - El tipo de interés es un desplegable obligatorio («Porcentaje» o «Monto fijo»). Con «Porcentaje» se muestra la tasa mensual (%) y con «Monto fijo» el importe mensual en la moneda del préstamo; solo se envía el valor del tipo elegido.
 - La fecha límite es opcional; sin ella el préstamo no vence por calendario y el listado y los reportes muestran `—`.
-- La sección «Beneficiarios (opcional)» reparte el capital entre personas con «Agregar beneficiario» y «Quitar». Sin filas, el capital corresponde al deudor. Si hay filas, no se repite ninguna persona y la suma debe ser exactamente el monto; el total asignado y los avisos «Faltan», «Sobran» o «Reparto completo» se actualizan al escribir. El deudor nunca aparece como beneficiario.
+- La sección «Beneficiarios (opcional)» registra a las personas que **aportan el capital** del préstamo con «Agregar beneficiario» y «Quitar». Ayuda: «Los beneficiarios son las personas que aportan el capital del préstamo. Si no agregas ninguno, el capital lo aporta el prestamista. Si agregas, la suma debe ser igual al monto del préstamo». Sin filas se muestra «Sin beneficiarios: el capital lo aporta el prestamista». Si hay filas, no se repite ninguna persona y la suma debe ser exactamente el monto; el total asignado y los avisos «Faltan», «Sobran» o «Reparto completo» se actualizan al escribir. El deudor nunca aparece como beneficiario.
 - Con pagos vigentes, monto, tipo y valor del interés, moneda y fecha de desembolso quedan bloqueados con una explicación; el reparto de beneficiarios pasa a solo lectura con su propio aviso.
 
 ### Detalle de préstamo
@@ -188,7 +188,7 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 - Resumen superior con capital, tasa o interés fijo mensual, interés acumulado, interés pagado, interés pendiente, capital pendiente y **saldo pendiente** (el saldo se destaca).
 - Alerta de vencimiento cuando corresponde («Por vencer» o «Vencido» con los días transcurridos) y próximo cierre del periodo.
 - Cronograma de periodos mensuales con capital base, días, interés, pagado, pendiente y estado.
-- Tabla «Beneficiarios» con persona, monto, porcentaje del capital, interés acumulado, interés pendiente, capital pendiente y saldo. Sin reparto explícito se muestra una fila del deudor al 100 % con la etiqueta «Deudor».
+- Tabla «Beneficiarios» con persona, monto (capital aportado), porcentaje del capital, interés acumulado, interés pendiente, capital pendiente y saldo. Sin aportantes explícitos se muestra una fila «Prestamista» al 100 % con la etiqueta «Aporte propio»; nunca se etiqueta al deudor como beneficiario.
 - Estado del préstamo visible junto al título.
 - Botón primario "Registrar pago" si el préstamo está activo y tiene saldo; si está cancelado se deshabilita con una explicación breve, y si está anulado no se muestra.
 - Historial de movimientos debajo del resumen y de los datos del préstamo (ver "Pagos").
@@ -214,9 +214,9 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 
 ### Reportes
 
-- Mismos filtros y selector de moneda que el dashboard, más el filtro por beneficiario, que aplica solo a la tabla «Por beneficiario».
+- Mismos filtros y selector de moneda que el dashboard, más el filtro por beneficiario (personas activas y «Prestamista»), que aplica solo a la tabla «Por beneficiario».
 - Tabla paginada con persona, monto, interés acumulado, interés pendiente, total a pagar, pagado, saldo, estado, desembolso y próximo cierre; saldo destacado y montos a la derecha con cifras tabulares.
-- Tabla «Por beneficiario» con nombre, préstamo, monto, porcentaje, interés acumulado, interés pendiente, capital pendiente y saldo.
+- Tabla «Por beneficiario» con nombre, préstamo, monto (capital aportado), porcentaje, interés acumulado, interés pendiente, capital pendiente y saldo. La fila implícita del prestamista se muestra como «Prestamista» con la etiqueta «Aporte propio».
 - Sin exportación en el MVP.
 - En móvil, columnas reducidas a persona, saldo y estado, con scroll horizontal controlado.
 - Esqueleto, vacío, error y «Reintentar».

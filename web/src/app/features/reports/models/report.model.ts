@@ -63,7 +63,7 @@ export type ReportAlert = LoanAlert;
 export interface BeneficiaryReportRow {
   beneficiary_id: string;
   loan_id: string;
-  person_id: string;
+  person_id: string | null;
   person_full_name: string;
   amount: number;
   share: number;
@@ -106,6 +106,9 @@ export interface ReportPerson {
   last_name: string;
   document_number: string | null;
 }
+
+/** Valor del filtro «Beneficiario» para el prestamista implícito. */
+export const OWNER_BENEFICIARY_ID = 'owner';
 
 export const EMPTY_REPORT_SUMMARY: ReportSummary = {
   total_lent: 0,

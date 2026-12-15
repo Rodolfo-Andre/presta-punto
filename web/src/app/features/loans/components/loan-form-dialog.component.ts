@@ -447,8 +447,9 @@ interface LoanFormControls {
           </div>
 
           <p class="app-help">
-            Si no agregas beneficiarios, el capital corresponde al deudor. Si agregas, la suma debe
-            ser igual al monto del préstamo.
+            Los beneficiarios son las personas que aportan el capital del préstamo. Si no agregas
+            ninguno, el capital lo aporta el prestamista. Si agregas, la suma debe ser igual al monto
+            del préstamo.
           </p>
 
           @if (isLockedByPayments()) {
@@ -508,7 +509,7 @@ interface LoanFormControls {
           </div>
 
           @if (beneficiaries.length === 0) {
-            <p class="app-help">Sin beneficiarios: el capital corresponde al deudor.</p>
+            <p class="app-help">Sin beneficiarios: el capital lo aporta el prestamista.</p>
           } @else {
             <p class="app-help" aria-live="polite">
               Total asignado:
@@ -827,7 +828,7 @@ export class LoanFormDialogComponent implements OnInit {
       const rows: LoanBeneficiary[] = await this.loansService.listBeneficiaries(loanId);
       this.beneficiaries.clear();
 
-      // El reparto implícito del deudor no se edita como beneficiario explícito.
+      // La fila implícita del prestamista no se edita como beneficiario explícito.
       for (const row of rows.filter((item) => !item.is_implicit)) {
         this.addBeneficiary(row.person_id, row.amount);
       }

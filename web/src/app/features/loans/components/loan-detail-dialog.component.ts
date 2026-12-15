@@ -223,8 +223,8 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
                           <p-tag
                             class="ml-2"
                             severity="secondary"
-                            value="Deudor"
-                            icon="pi pi-user"
+                            value="Aporte propio"
+                            icon="pi pi-wallet"
                           />
                         }
                       </td>

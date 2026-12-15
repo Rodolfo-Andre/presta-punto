@@ -56,6 +56,7 @@ describe('LoanDetailDialogComponent con pagos', () => {
         capital_outstanding: 100,
         paid_amount: 0,
         balance: 110,
+        is_implicit: false,
       },
     ]);
     getByIdSpy = jasmine.createSpy('getById').and.resolveTo(updatedLoan);
@@ -112,6 +113,34 @@ describe('LoanDetailDialogComponent con pagos', () => {
     expect(component.beneficiaries()[0].balance).toBe(110);
     expect(component.beneficiariesLoading()).toBeFalse();
     expect(component.beneficiariesError()).toBeNull();
+  });
+
+  it('muestra al prestamista como aportante implícito', async () => {
+    listBeneficiariesSpy.and.resolveTo([
+      {
+        beneficiary_id: 'prestamo-1',
+        loan_id: 'prestamo-1',
+        person_id: null,
+        person_full_name: 'Prestamista',
+        amount: 100,
+        share: 100,
+        interest_accrued: 10,
+        interest_paid: 0,
+        interest_outstanding: 10,
+        capital_outstanding: 100,
+        paid_amount: 0,
+        balance: 110,
+        is_implicit: true,
+      },
+    ]);
+
+    await component.loadBeneficiaries();
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Prestamista');
+    expect(text).toContain('Aporte propio');
+    expect(text).not.toContain('Deudor');
   });
 
   it('solo ofrece registrar pago en préstamos activos con saldo', () => {

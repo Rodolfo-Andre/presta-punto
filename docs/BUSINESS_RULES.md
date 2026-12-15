@@ -35,7 +35,7 @@
 | Monto | `amount` |
 | Tasa de interés | `interest_rate` |
 | Interés acumulado / pagado / pendiente | `interest_accrued` / `interest_paid` / `interest_outstanding` |
-| Reparto por beneficiario | `loan_beneficiaries` / `beneficiary` |
+| Aporte por beneficiario | `loan_beneficiaries` / `beneficiary` |
 | Total a pagar | `total_due` |
 | Pagado | `paid_amount` |
 | Saldo | `balance` |
@@ -43,7 +43,7 @@
 | Fecha límite | `due_date` |
 | Modalidad de pago | `payment_modality` (`free_payment`; `single_payment` inactiva) |
 | Tipo de pago | `payment_type` (`capital`, `interest`) |
-| Beneficiario implícito | `is_implicit` (fila del deudor al 100 %) |
+| Beneficiario implícito | `is_implicit` (fila del prestamista al 100 %) |
 | Moneda | `currency` |
 | Activo / Anulado (estado guardado) | `active` / `voided` |
 | Vigente / Vencido / Cancelado / Anulado (estado financiero) | `current` / `overdue` / `paid` / `voided` |
@@ -116,7 +116,7 @@ Estado guardado del pago: `active` o `voided`.
 
 ## 7. Definiciones de reportes
 
-Las definiciones vigentes son las de la sección 10.4 (v2, desde la migración 022). Los filtros son moneda obligatoria, rango de desembolso, persona, estado financiero y, en el reporte por beneficiario, beneficiario (spec 010).
+Las definiciones vigentes son las de la sección 10.4 (v2, desde la migración 022). Los filtros son moneda obligatoria, rango de desembolso, persona, estado financiero y, en el reporte por beneficiario, beneficiario (spec 010), con la opción «Prestamista» para la fila implícita (spec 014).
 
 ## 8. Seguridad y datos sensibles
 
@@ -126,9 +126,9 @@ Las definiciones vigentes son las de la sección 10.4 (v2, desde la migración 0
 
 ## 9. Pendientes
 
-La spec 008 (términos del préstamo) está implementada desde la migración 020. Las specs 009 y 010 también están implementadas (migraciones 022 y 023): las secciones 10.2, 10.3 y 10.4 rigen y sustituyen a las secciones 3 a 7.
+La spec 008 (términos del préstamo) está implementada desde la migración 020. Las specs 009, 010, 011, 012 y 014 también están implementadas (migraciones 022 a 026): las secciones 10.2 a 10.5 rigen y sustituyen a las secciones 3 a 7.
 
-## 10. Reglas de las specs 008–012
+## 10. Reglas de las specs 008–014
 
 ### 10.1 Términos (spec 008, implementada)
 
@@ -165,15 +165,17 @@ La spec 008 (términos del préstamo) está implementada desde la migración 020
 | RN-39 | Anular un pago recalcula todo el historial de forma cronológica. |
 | RN-40 | Intereses generados = acumulados; recuperados = pagados; por cobrar = diferencia. |
 
-### 10.3 Beneficiarios (spec 010)
+### 10.3 Beneficiarios (specs 010, 011 y 014)
+
+> El beneficiario es la persona que **aporta el capital** del préstamo; el deudor lo recibe y nunca es beneficiario. La spec 014 corrige la semántica de la 010 y la 011.
 
 | ID | Regla |
 |---|---|
-| RN-41 (v2) | Los beneficiarios son opcionales. Si hay reparto, sus montos suman exactamente el capital; sin reparto, el deudor es beneficiario implícito al 100 %. |
-| RN-42 (v2) | Beneficiarios: personas activas del mismo usuario, sin repetir y distintas del deudor, tanto al crear como al editar. |
+| RN-41 (v3) | Los beneficiarios son los aportantes del capital y son opcionales. Si hay filas, sus montos son capital aportado y suman exactamente el capital; sin filas, el prestamista aporta el 100 %. |
+| RN-42 (v3) | Beneficiarios: personas activas del mismo usuario, sin repetir y **nunca el deudor**, tanto al crear como al editar. El deudor tampoco aparece como beneficiario implícito. |
 | RN-43 | Beneficiarios y montos son inmutables desde el primer pago vigente. |
-| RN-44 | Reparto proporcional al monto aportado; el residuo de redondeo va al mayor monto. |
-| RN-45 (v2) | Los reportes de beneficiarios y cartera incluyen al deudor implícito cuando no hay reparto y suman exactamente los totales del préstamo. |
+| RN-44 | Reparto proporcional al capital aportado; el residuo de redondeo va al mayor monto. |
+| RN-45 (v3) | El detalle, el reporte de beneficiarios y la cartera incluyen al prestamista como fila implícita al 100 % cuando no hay aportantes explícitos, y cuadran exactamente con los totales del préstamo. |
 | RN-46 | Alta y edición con beneficiarios son atómicas (RPC transaccional). |
 
 ### 10.4 Definiciones de reportes (v2)
@@ -188,7 +190,7 @@ La spec 008 (términos del préstamo) está implementada desde la migración 020
 | Saldo pendiente | Capital pendiente + interés pendiente |
 | Conteos | Préstamos vigentes, vencidos y cancelados |
 
-Los filtros no cambian: moneda obligatoria, rango de desembolso, persona y estado financiero. Se añade el filtro por beneficiario en la spec 010.
+Los filtros no cambian: moneda obligatoria, rango de desembolso, persona y estado financiero. Se añade el filtro por beneficiario (spec 010), con la opción «Prestamista» para los préstamos sin aportantes explícitos (spec 014).
 
 ### 10.5 Tipo de pago (spec 012)
 

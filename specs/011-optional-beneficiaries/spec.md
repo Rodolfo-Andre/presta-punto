@@ -2,6 +2,8 @@
 
 **Estado:** Hecha (2026-12-14)
 
+> **Corrección vigente (spec 014):** la exclusión del deudor es correcta, pero la fila implícita no es el deudor: es el prestamista al 100 %. El beneficiario es quien aporta el capital.
+
 ---
 
 ## Descripción del requerimiento

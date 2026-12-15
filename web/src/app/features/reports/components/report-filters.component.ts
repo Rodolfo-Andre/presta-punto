@@ -6,7 +6,13 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { SelectModule } from 'primeng/select';
 import { distinctUntilChanged } from 'rxjs';
 import { parseDateOnly, personLabel, startOfToday, toDateOnly } from '../../loans/utils/loan-format';
-import { ReportCurrency, ReportFilters, ReportPerson, ReportStatusFilter } from '../models/report.model';
+import {
+  OWNER_BENEFICIARY_ID,
+  ReportCurrency,
+  ReportFilters,
+  ReportPerson,
+  ReportStatusFilter,
+} from '../models/report.model';
 
 interface SelectOption<T> {
   label: string;
@@ -197,6 +203,7 @@ export class ReportFiltersComponent {
 
   readonly beneficiaryOptions = computed<SelectOption<string>[]>(() => [
     { label: 'Todos', value: '' },
+    { label: 'Prestamista', value: OWNER_BENEFICIARY_ID },
     ...this.people().map((person) => ({
       label: personLabel(person),
       value: person.id,

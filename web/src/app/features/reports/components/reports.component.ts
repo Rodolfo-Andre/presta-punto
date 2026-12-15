@@ -234,7 +234,12 @@ import { ReportsError } from '../services/reports.service';
                     <td class="font-medium app-text whitespace-nowrap">
                       {{ row.person_full_name }}
                       @if (row.is_implicit) {
-                        <p-tag class="ml-2" severity="secondary" value="Deudor" icon="pi pi-user" />
+                        <p-tag
+                          class="ml-2"
+                          severity="secondary"
+                          value="Aporte propio"
+                          icon="pi pi-wallet"
+                        />
                       }
                     </td>
                     <td class="hidden lg:table-cell whitespace-nowrap">

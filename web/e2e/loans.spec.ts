@@ -495,8 +495,8 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await pickDate(page, '#disbursement_date', 0);
     await pickOption(page, '#payment_modality_id', 'Pago libre');
 
-    // Los beneficiarios son opcionales (RN-41 v2).
-    await expect(dialog).toContainText('Sin beneficiarios: el capital corresponde al deudor.');
+    // Los beneficiarios son opcionales (RN-41 v3).
+    await expect(dialog).toContainText('Sin beneficiarios: el capital lo aporta el prestamista.');
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(dialog).toBeHidden();
 
@@ -522,6 +522,27 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await expect(page.locator('.p-select-overlay:visible')).toHaveCount(0);
 
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  test('CP-108 muestra al prestamista como aportante implícito en el detalle', async ({ page }) => {
+    await gotoLoans(page);
+
+    const row = page.locator('table tbody tr').filter({ hasText: 'S/ 1,000.00' });
+    await expect(row).toHaveCount(1);
+    await row.getByRole('button').first().click();
+
+    const dialog = detailDialog(page);
+    await expect(dialog).toBeVisible();
+    const table = dialog.locator('table').first();
+    await expect(table.locator('tbody tr')).toHaveCount(1);
+    await expect(table).toContainText('Prestamista');
+    await expect(table).toContainText('Aporte propio');
+    await expect(table).toContainText('100 %');
+    await expect(table).toContainText('S/ 1,000.00');
+    await expect(table).not.toContainText('Deudor');
+
+    await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
   });
 

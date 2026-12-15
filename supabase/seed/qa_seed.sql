@@ -13,8 +13,9 @@
 -- trigger de la migración 021 a partir de la tasa informada (RN-25).
 --
 -- Desde la spec 011 los beneficiarios son opcionales y el deudor no puede ser
--- beneficiario. Solo el préstamo 003 tiene reparto explícito, entre dos
--- personas distintas del deudor; el resto usa el beneficiario implícito.
+-- beneficiario. Desde la spec 014 el beneficiario aporta el capital: solo el
+-- préstamo 003 tiene aportantes explícitos, entre dos personas distintas del
+-- deudor; el resto usa la fila implícita del prestamista.
 --
 -- Prefijo «QA» en nombres y descripciones para distinguir los datos de prueba.
 
@@ -164,9 +165,10 @@ values
    (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
    'QA · Anulado');
 
--- 6. Beneficiarios (spec 011). El reparto es opcional y el deudor no puede ser
---    beneficiario. El préstamo 003 (deudor Luis) reparte el capital entre Ana y
---    Rosa para probar el reporte; el resto queda con beneficiario implícito.
+-- 6. Beneficiarios (specs 011 y 014). El aporte es opcional y el deudor no
+--    puede ser beneficiario. El préstamo 003 (deudor Luis) reparte el capital
+--    entre Ana y Rosa como aportantes para probar el reporte; el resto queda
+--    con la fila implícita del prestamista.
 insert into public.loan_beneficiaries (loan_id, person_id, amount)
 values
   (

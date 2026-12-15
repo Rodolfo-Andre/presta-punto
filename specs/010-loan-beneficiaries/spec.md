@@ -2,6 +2,8 @@
 
 **Estado:** Hecha (2026-12-12)
 
+> **Corrección vigente (spec 014):** el beneficiario es la persona que **aporta** el capital del préstamo; el deudor lo recibe y nunca es beneficiario. La fila implícita de un préstamo sin reparto es el prestamista, no el deudor.
+
 ---
 
 ## Descripción del requerimiento

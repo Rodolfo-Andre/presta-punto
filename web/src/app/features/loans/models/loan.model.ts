@@ -72,11 +72,11 @@ export interface LoanBeneficiaryInput {
   amount: number;
 }
 
-/** Reparto derivado por `v_loan_beneficiary_balances` (spec 010). */
+/** Aporte derivado por `v_loan_beneficiary_balances` (specs 010 y 014). */
 export interface LoanBeneficiary {
   beneficiary_id: string;
   loan_id: string;
-  person_id: string;
+  person_id: string | null;
   person_full_name: string;
   amount: number;
   share: number;

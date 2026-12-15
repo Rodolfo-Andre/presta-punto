@@ -275,9 +275,9 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await expect(section.locator('tbody tr')).toHaveCount(10);
 
     await pickOption(page, '#reports-beneficiary', /Torres, QA Ana/);
-    await expect(section.locator('.p-paginator')).toContainText('Mostrando 1 a 7 de 7');
-    await expect(section.locator('tbody tr')).toHaveCount(7);
-    // El préstamo 003 es de Luis pero Ana recibe la mitad del capital (RN-44).
+    await expect(section.locator('.p-paginator')).toContainText('Mostrando 1 a 1 de 1');
+    await expect(section.locator('tbody tr')).toHaveCount(1);
+    // El préstamo 003 es de Luis pero Ana aporta la mitad del capital (RN-44).
     const sharedLoan = section.locator('tbody tr').filter({ hasText: 'S/ 617.28' });
     await expect(sharedLoan).toHaveCount(1);
     await expect(sharedLoan).toContainText('Ramos, QA Luis');
@@ -287,23 +287,37 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     expect(await page.locator('#reports-beneficiary').count()).toBe(0);
     await expect(portfolioSection(page)).toBeVisible();
     await expect(portfolioSection(page).locator('tbody tr')).toHaveCount(5);
+    await expect(portfolioSection(page)).toContainText('Prestamista');
     await expect(portfolioSection(page)).toContainText('Ramos, QA Luis');
-    await expect(portfolioSection(page)).toContainText('Torres, QA Ana');
+    await expect(portfolioSection(page)).toContainText('Vega, QA Rosa');
   });
 
-  test('CP-103 marca al deudor como beneficiario implícito', async ({ page }) => {
+  test('CP-103 marca al prestamista como aportante implícito', async ({ page }) => {
     await gotoReports(page);
 
     const section = beneficiarySection(page);
+    await pickOption(page, '#reports-beneficiary', /^Prestamista$/);
+
+    // Sin reparto explícito, el capital lo aporta el prestamista (RN-45 v3).
+    const implicitRow = section.locator('tbody tr').filter({ hasText: 'Aporte propio' }).first();
+    await expect(implicitRow).toBeVisible();
+    await expect(implicitRow).toContainText('Prestamista');
+    await expect(section).not.toContainText('Deudor');
+  });
+
+  test('CP-109 filtra por prestamista y excluye los aportantes explícitos', async ({ page }) => {
+    await gotoReports(page);
+
+    const section = beneficiarySection(page);
+    await pickOption(page, '#reports-beneficiary', /^Prestamista$/);
+    await expect(section.locator('.p-paginator')).toContainText('Mostrando 1 a 10 de 10');
+    await expect(section.locator('tbody tr')).toHaveCount(10);
+    await expect(section.locator('tbody tr').filter({ hasText: 'S/ 617.28' })).toHaveCount(0);
+
     await pickOption(page, '#reports-beneficiary', /Torres, QA Ana/);
-
-    // Sin reparto explícito, el deudor aparece con la etiqueta «Deudor» (RN-45 v2).
-    await expect(section.locator('tbody tr').filter({ hasText: 'Deudor' }).first()).toBeVisible();
-
-    // El préstamo compartido de Luis tiene reparto explícito: Ana no es implícita.
-    const sharedLoan = section.locator('tbody tr').filter({ hasText: 'S/ 617.28' });
-    await expect(sharedLoan).toHaveCount(1);
-    await expect(sharedLoan).not.toContainText('Deudor');
+    await expect(section.locator('.p-paginator')).toContainText('Mostrando 1 a 1 de 1');
+    await expect(section.locator('tbody tr')).toHaveCount(1);
+    await expect(section.locator('tbody tr').first()).not.toContainText('Aporte propio');
   });
 
   test('CP-85 solo ofrece las monedas con datos', async ({ page }) => {
