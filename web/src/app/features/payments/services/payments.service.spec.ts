@@ -140,6 +140,32 @@ describe('translatePaymentsError', () => {
     );
   });
 
+  it('traduce las reglas de devolución de prepagado (RN-53, RN-54)', () => {
+    expect(
+      translatePaymentsError(
+        postgrestError(
+          'P0001',
+          'Solo se puede devolver interés prepagado cuando no hay capital pendiente (RN-53)',
+        ),
+      ),
+    ).toBe('Solo se puede devolver el interés prepagado cuando no hay capital pendiente.');
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'La devolución ya se encuentra anulada (RN-54)'),
+      ),
+    ).toBe('La devolución ya está anulada.');
+    expect(
+      translatePaymentsError(
+        postgrestError(
+          'P0001',
+          'No se puede anular el pago porque hay devoluciones de interés prepagado vigentes. Anula primero las devoluciones (RN-54)',
+        ),
+      ),
+    ).toBe(
+      'No se puede anular el pago porque hay devoluciones de interés prepagado vigentes. Anula primero las devoluciones.',
+    );
+  });
+
   it('traduce el pago o el préstamo no encontrado', () => {
     expect(
       translatePaymentsError(postgrestError('P0001', 'Pago no encontrado o no autorizado')),
@@ -261,6 +287,70 @@ describe('PaymentsService', () => {
         notes: null,
       }),
     ).toBeRejectedWithError(PaymentsError, 'El monto no puede superar el saldo pendiente.');
+  });
+
+  it('registra la devolución de prepagado con la RPC y el motivo recortado', async () => {
+    rpc.and.resolveTo({ data: 'devolucion-1', error: null });
+
+    await service.registerInterestRefund('prestamo-1', {
+      amount: 20,
+      refund_date: '2026-12-10',
+      reason: '  Sobró el adelanto  ',
+    });
+
+    expect(rpc).toHaveBeenCalledWith('register_interest_refund', {
+      p_loan_id: 'prestamo-1',
+      p_amount: 20,
+      p_refund_date: '2026-12-10',
+      p_reason: 'Sobró el adelanto',
+    });
+  });
+
+  it('no registra la devolución sin motivo', async () => {
+    await expectAsync(
+      service.registerInterestRefund('prestamo-1', {
+        amount: 20,
+        refund_date: '2026-12-10',
+        reason: '   ',
+      }),
+    ).toBeRejectedWithError(PaymentsError, 'El motivo de la devolución es obligatorio.');
+
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('traduce el rechazo de la devolución por prepagado insuficiente', async () => {
+    rpc.and.resolveTo({
+      data: null,
+      error: postgrestError('P0001', 'El monto supera el interés prepagado vigente (RN-53)'),
+    });
+
+    await expectAsync(
+      service.registerInterestRefund('prestamo-1', {
+        amount: 20,
+        refund_date: '2026-12-10',
+        reason: 'Sobró el adelanto',
+      }),
+    ).toBeRejectedWithError(PaymentsError, 'El monto no puede superar el interés prepagado.');
+  });
+
+  it('anula la devolución con la RPC y el motivo recortado', async () => {
+    rpc.and.resolveTo({ data: true, error: null });
+
+    await service.voidInterestRefund('devolucion-1', '  Registrada por error  ');
+
+    expect(rpc).toHaveBeenCalledWith('void_interest_refund', {
+      p_refund_id: 'devolucion-1',
+      p_reason: 'Registrada por error',
+    });
+  });
+
+  it('no anula la devolución sin motivo', async () => {
+    await expectAsync(service.voidInterestRefund('devolucion-1', '   ')).toBeRejectedWithError(
+      PaymentsError,
+      'El motivo de anulación es obligatorio.',
+    );
+
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('carga los tipos de pago activos del catálogo', async () => {

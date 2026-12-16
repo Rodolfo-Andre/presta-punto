@@ -31,6 +31,7 @@ import {
   PaymentTypeOption,
 } from '../models/payment.model';
 import {
+  MAX_PAYMENT_AMOUNT,
   PaymentFormRawValue,
   paymentAmountValidator,
   paymentDateValidator,
@@ -121,6 +122,12 @@ interface PaymentFormControls {
               <small id="payment_type-error" class="app-error" aria-live="polite">
                 El tipo de pago es obligatorio.
               </small>
+            } @else if (isInterestSelected() && interestUnlimited()) {
+              <small class="app-text-muted">
+                Interés pendiente:
+                {{ formatCurrency(loan().interest_outstanding, loan().currency_code) }}. Puedes
+                adelantar cualquier monto: el exceso queda prepagado.
+              </small>
             } @else if (selectedAvailable(); as available) {
               <small class="app-text-muted">
                 Disponible: {{ formatCurrency(available, loan().currency_code) }}
@@ -210,7 +217,8 @@ interface PaymentFormControls {
 
         <p-message severity="info" styleClass="w-full">
           El pago se aplica solo al componente del tipo elegido: capital o interés. El saldo lo
-          calcula la base de datos.
+          calcula la base de datos. Si adelantas interés, el exceso queda prepagado y se consume al
+          iniciar los siguientes periodos.
         </p-message>
 
         <div class="app-actions">
@@ -256,21 +264,30 @@ export class PaymentFormDialogComponent implements OnInit {
     capital: Math.max(this.loan().capital_outstanding, 0),
     interest: Math.max(this.loan().interest_outstanding, 0),
   }));
+  /** Con capital pendiente el interés adelantado no tiene tope: el exceso se prepaga (RN-07 v4). */
+  readonly interestUnlimited = computed<boolean>(() => this.loan().capital_outstanding > 0);
+  readonly isInterestSelected = computed<boolean>(
+    () => this.selectedTypeCode() === PAYMENT_TYPE_INTEREST,
+  );
   readonly selectedAvailable = computed<number | null>(() => {
     const code = this.selectedTypeCode();
     if (code === PAYMENT_TYPE_CAPITAL) {
       return this.availability().capital;
     }
     if (code === PAYMENT_TYPE_INTEREST) {
-      return this.availability().interest;
+      return this.interestUnlimited() ? null : this.availability().interest;
     }
     return null;
   });
   readonly maxAvailable = computed<number>(() => {
     const available = this.availability();
-    return this.selectedTypeCode() === null
-      ? Math.max(available.capital, available.interest)
-      : (this.selectedAvailable() ?? 0);
+    if (this.selectedTypeCode() === null) {
+      return Math.max(available.capital, available.interest);
+    }
+    if (this.isInterestSelected() && this.interestUnlimited()) {
+      return MAX_PAYMENT_AMOUNT;
+    }
+    return this.selectedAvailable() ?? 0;
   });
 
   form!: FormGroup<PaymentFormControls>;
@@ -365,9 +382,7 @@ export class PaymentFormDialogComponent implements OnInit {
       this.paymentTypes.set(await this.paymentsService.listPaymentTypes());
     } catch (error) {
       this.formError.set(
-        error instanceof PaymentsError
-          ? error.message
-          : 'No se pudieron cargar los tipos de pago.',
+        error instanceof PaymentsError ? error.message : 'No se pudieron cargar los tipos de pago.',
       );
     }
   }

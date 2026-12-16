@@ -18,7 +18,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(58);
+select plan(60);
 
 -- ==============================================================================
 -- Preparación: usuarios sintéticos y catálogos
@@ -337,6 +337,7 @@ select set_config('test.reports_ana_id', (select id::text from reports_test_peop
 select set_config('test.reports_beto_id', (select id::text from reports_test_people where key = 'beto'), true);
 select set_config('test.reports_voidpay_loan_id', (select id::text from reports_test_loans where key = 'voidpay'), true);
 select set_config('test.reports_current_loan_id', (select id::text from reports_test_loans where key = 'current'), true);
+select set_config('test.reports_overdue_loan_id', (select id::text from reports_test_loans where key = 'overdue'), true);
 
 -- ==============================================================================
 -- Estructura de la migración 018
@@ -406,26 +407,32 @@ select is(
 
 select is(
   (select total_recovered::text from public.get_report_summary('PEN')),
-  '700.67',
+  '720.00',
   'CP-71: total recuperado excluye el pago anulado'
 );
 
 select is(
   (select interest_generated::text from public.get_report_summary('PEN')),
-  '617.68',
-  'CP-71: intereses generados'
+  '712.34',
+  'CP-71: intereses generados de los periodos iniciados'
 );
 
 select is(
   (select interest_recovered::text from public.get_report_summary('PEN')),
-  '0.67',
-  'CP-71: intereses recuperados con min(pagado, interés)'
+  '20.00',
+  'CP-71: intereses recuperados incluyen el prepagado'
 );
 
 select is(
   (select pending_balance::text from public.get_report_summary('PEN')),
-  '2517.01',
+  '2611.67',
   'CP-71: saldo pendiente'
+);
+
+select is(
+  (select interest_prepaid::text from public.get_report_summary('PEN')),
+  '19.33',
+  'CP-71: el interés prepagado se informa por separado'
 );
 
 select is(
@@ -460,7 +467,7 @@ select is(
     select (total_recovered + pending_balance)::text
     from public.get_report_summary('PEN')
   ),
-  '3217.68',
+  '3331.67',
   'CP-73: recuperado más pendiente coincide con el total a pagar'
 );
 
@@ -496,13 +503,13 @@ select is(
 
 select is(
   (select total_recovered::text from public.get_report_summary('PEN', public.today() - 10, null)),
-  '300.67',
+  '320.00',
   'CP-74: el total recuperado respeta el rango de fechas'
 );
 
 select is(
   (select pending_balance::text from public.get_report_summary('PEN', public.today() - 10, null)),
-  '50.17',
+  '55.00',
   'CP-74: el saldo pendiente respeta el rango de fechas'
 );
 
@@ -533,7 +540,7 @@ select is(
       'PEN', null, null, current_setting('test.reports_ana_id')::uuid
     )
   ),
-  '600.67',
+  '620.00',
   'CP-75: el total recuperado por persona'
 );
 
@@ -544,7 +551,7 @@ select is(
       'PEN', null, null, current_setting('test.reports_ana_id')::uuid
     )
   ),
-  '1513.34',
+  '1596.67',
   'CP-75: el saldo pendiente por persona'
 );
 
@@ -570,7 +577,7 @@ select is(
 
 select is(
   (select pending_balance::text from public.get_report_summary('PEN', null, null, null, 'current')),
-  '736.84',
+  '801.67',
   'CP-76: saldo pendiente de los préstamos vigentes'
 );
 
@@ -594,7 +601,7 @@ select is(
 
 select is(
   (select total_recovered::text from public.get_report_summary('PEN', null, null, null, 'paid')),
-  '200.67',
+  '220.00',
   'CP-76: total recuperado de los préstamos cancelados'
 );
 
@@ -639,7 +646,7 @@ select is(
       current_setting('test.reports_beto_id')::uuid, 'current'
     )
   ),
-  '50.17',
+  '55.00',
   'CP-77: el saldo pendiente de la combinación'
 );
 
@@ -692,8 +699,13 @@ select is(
     select (interest_generated - interest_recovered)::text
     from public.get_report_summary('PEN')
   ),
-  '617.01',
+  '692.34',
   'CP-120: el interés por cobrar es la diferencia entre generado y recuperado'
+);
+
+select ok(
+  (select interest_pending >= 0 from public.get_report_summary('PEN')),
+  'CP-120: el interés por cobrar nunca es negativo'
 );
 
 -- ==============================================================================
@@ -706,18 +718,18 @@ select is(
            || count(*) filter (where alert_type = 'due_soon')::text
     from public.v_loan_alerts
   ),
-  '3|1',
-  'CP-121: las alertas separan vencidos y por vencer'
+  '3|0',
+  'CP-121: las alertas separan vencidos y por vencer sin marcar periodos abiertos'
 );
 
 select is(
   (
-    select a.alert_type || '|' || a.days::text || '|' || a.period_interest::text
+    select a.alert_type || '|' || a.period_interest::text
     from public.v_loan_alerts a
-    where a.loan_id = current_setting('test.reports_current_loan_id')::uuid
+    where a.loan_id = current_setting('test.reports_overdue_loan_id')::uuid
   ),
-  'due_soon|0|86.67',
-  'CP-122: la alerta por vencer muestra el interés del periodo'
+  'overdue|50.00',
+  'CP-122: la alerta vencida muestra el interés del primer periodo pendiente'
 );
 
 -- ==============================================================================

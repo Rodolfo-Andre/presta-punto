@@ -23,11 +23,13 @@ export interface Loan {
   capital_outstanding: number;
   interest_accrued: number;
   interest_paid: number;
+  interest_refunded: number;
+  interest_recovered: number;
+  interest_prepaid: number;
   interest_outstanding: number;
   total_due: number;
   paid_amount: number;
   balance: number;
-  interest_recovered: number;
   principal_recovered: number;
   next_due_date: string | null;
   days_to_due: number | null;
@@ -82,6 +84,9 @@ export interface LoanBeneficiary {
   share: number;
   interest_accrued: number;
   interest_paid: number;
+  interest_refunded: number;
+  interest_recovered: number;
+  interest_prepaid: number;
   interest_outstanding: number;
   capital_outstanding: number;
   paid_amount: number;

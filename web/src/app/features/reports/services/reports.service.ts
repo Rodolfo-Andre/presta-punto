@@ -25,11 +25,13 @@ const REPORT_COLUMNS = [
   'amount',
   'interest_accrued',
   'interest_paid',
+  'interest_refunded',
+  'interest_recovered',
+  'interest_prepaid',
   'interest_outstanding',
   'total_due',
   'paid_amount',
   'balance',
-  'interest_recovered',
   'disbursement_date',
   'due_date',
   'next_due_date',
@@ -50,6 +52,9 @@ const BENEFICIARY_COLUMNS = [
   'share',
   'interest_accrued',
   'interest_paid',
+  'interest_refunded',
+  'interest_recovered',
+  'interest_prepaid',
   'interest_outstanding',
   'capital_outstanding',
   'paid_amount',
@@ -272,10 +277,7 @@ export class ReportsService {
   }
 
   /** Mayores saldos por beneficiario para el dashboard (RF-07). */
-  async listBeneficiaryPortfolio(
-    currencyCode: string,
-    limit = 5,
-  ): Promise<BeneficiaryReportRow[]> {
+  async listBeneficiaryPortfolio(currencyCode: string, limit = 5): Promise<BeneficiaryReportRow[]> {
     if (!currencyCode) {
       return [];
     }

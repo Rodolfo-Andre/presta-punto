@@ -1,11 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import {
-  detailDialog,
-  openSelect,
-  paymentDialog,
-  toast,
-  voidPaymentDialog,
-} from './support';
+import { detailDialog, openSelect, paymentDialog, toast, voidPaymentDialog } from './support';
 
 const MONTHS = [
   'enero',
@@ -41,7 +35,7 @@ function limaDate(offsetDays: number): { year: number; month: number; day: numbe
 async function gotoLoans(page: Page): Promise<void> {
   await page.goto('/loans');
   await expect(page.locator('table tbody tr')).toHaveCount(10);
-  await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 13');
+  await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 16');
 }
 
 function report(page: Page) {
@@ -126,14 +120,14 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await gotoLoans(page);
 
     await page.locator('#loans-search').fill('Ana');
-    await expect(report(page)).toContainText('Mostrando 1 a 7 de 7');
+    await expect(report(page)).toContainText('Mostrando 1 a 8 de 8');
     await page.locator('#loans-search').fill('');
-    await expect(report(page)).toContainText('Mostrando 1 a 10 de 13');
+    await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
 
     for (const [option, total] of [
-      ['Vigentes', 6],
+      ['Vigentes', 8],
       ['Vencidos', 3],
-      ['Cancelados', 2],
+      ['Cancelados', 3],
       ['Anulados', 2],
     ] as const) {
       await pickOption(page, '#loans-status', option);
@@ -143,23 +137,23 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
 
     await pickOption(page, '#loans-status', 'Todos');
     await pickOption(page, '#loans-person', /Torres, QA Ana/);
-    await expect(report(page)).toContainText('de 7');
+    await expect(report(page)).toContainText('de 8');
     await pickOption(page, '#loans-person', /Ramos, QA Luis/);
-    await expect(report(page)).toContainText('de 6');
+    await expect(report(page)).toContainText('de 7');
     await pickOption(page, '#loans-person', 'Todas');
 
     await page.getByRole('button', { name: 'Página siguiente' }).click();
-    await expect(report(page)).toContainText('Mostrando 11 a 13 de 13');
+    await expect(report(page)).toContainText('Mostrando 11 a 16 de 16');
     await pickOption(page, '#loans-status', 'Vigentes');
-    await expect(report(page)).toContainText('Mostrando 1 a 6 de 6');
+    await expect(report(page)).toContainText('Mostrando 1 a 8 de 8');
 
     await pickOption(page, '#loans-status', 'Todos');
     await pickDate(page, '#loans-from', -7);
     await pickDate(page, '#loans-to', 0);
-    await expect(report(page)).toContainText('Mostrando 1 a 4 de 4');
+    await expect(report(page)).toContainText('Mostrando 1 a 5 de 5');
 
     await page.getByRole('button', { name: 'Limpiar filtros' }).click();
-    await expect(report(page)).toContainText('Mostrando 1 a 10 de 13');
+    await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
     await expect(page.locator('#loans-search')).toHaveValue('');
     await expect(page.locator('#loans-status')).toContainText('Todos');
   });
@@ -176,11 +170,11 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     const page1 = await rowTexts(page);
 
     await page.getByRole('button', { name: 'Página siguiente' }).click();
-    await expect(report(page)).toContainText('Mostrando 11 a 13 de 13');
-    await expect(page.locator('table tbody tr')).toHaveCount(3);
+    await expect(report(page)).toContainText('Mostrando 11 a 16 de 16');
+    await expect(page.locator('table tbody tr')).toHaveCount(6);
     const page2 = await rowTexts(page);
 
-    expect(new Set([...page1, ...page2]).size).toBe(13);
+    expect(new Set([...page1, ...page2]).size).toBe(16);
 
     const last = requests[requests.length - 1];
     expect(last.get('offset')).toBe('10');
@@ -193,7 +187,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
         .locator('.p-select-overlay:visible')
         .getByRole('option', { name: String(size), exact: true })
         .click();
-      await expect(page.locator('table tbody tr')).toHaveCount(13);
+      await expect(page.locator('table tbody tr')).toHaveCount(16);
     }
 
     await page.locator('.p-paginator-rpp-dropdown').first().click();
@@ -202,7 +196,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
       .getByRole('option', { name: '10', exact: true })
       .click();
     await expect(page.locator('table tbody tr')).toHaveCount(10);
-    await expect(report(page)).toContainText('Mostrando 1 a 10 de 13');
+    await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
   });
 
   test('CP-33 muestra esqueleto, vacío, error y reintento', async ({ page }) => {
@@ -218,7 +212,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await page.locator('#loans-search').fill('zzz');
     await expect(page.getByText('No se encontraron préstamos con esos filtros.')).toBeVisible();
     await page.locator('p-table').getByRole('button', { name: 'Limpiar filtros' }).click();
-    await expect(report(page)).toContainText('Mostrando 1 a 10 de 13');
+    await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
 
     await page.route(OVERVIEW, (route) => route.abort('failed'));
     await page.goto('/loans');
@@ -236,7 +230,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('Detalle del préstamo');
     await expect(dialog).toContainText('S/ 600.00');
-    await expect(dialog).toContainText('S/ 602.00');
+    await expect(dialog).toContainText('S/ 660.00');
     await expect(dialog).toContainText(/Fecha de desembolso\s*\d{1,2} [a-z]{3}\. \d{4}/);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
@@ -408,9 +402,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     expect(payload?.['p_fixed_interest_amount']).toBe(60);
     expect(payload?.['p_interest_rate']).toBeNull();
     expect(payload?.['p_due_date']).toBeNull();
-    expect(payload?.['p_beneficiaries']).toEqual([
-      { person_id: expect.any(String), amount: 1000 },
-    ]);
+    expect(payload?.['p_beneficiaries']).toEqual([{ person_id: expect.any(String), amount: 1000 }]);
     await page.unroute('**/rest/v1/rpc/create_loan');
   });
 
@@ -455,7 +447,9 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
 
     await expect(dialog).toContainText('Faltan S/ 100.00.');
     await page.getByRole('button', { name: 'Guardar' }).click();
-    await expect(dialog).toContainText('La suma de los beneficiarios debe ser igual al monto del préstamo.');
+    await expect(dialog).toContainText(
+      'La suma de los beneficiarios debe ser igual al monto del préstamo.',
+    );
     expect(posts).toHaveLength(0);
 
     await page.locator('#beneficiary_amount_1').fill('400');
@@ -528,7 +522,10 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
   test('CP-108 muestra al prestamista como aportante implícito en el detalle', async ({ page }) => {
     await gotoLoans(page);
 
-    const row = page.locator('table tbody tr').filter({ hasText: 'S/ 1,000.00' });
+    const row = page
+      .locator('table tbody tr')
+      .filter({ hasText: 'Torres, QA Ana' })
+      .filter({ hasText: 'S/ 1,200.00' });
     await expect(row).toHaveCount(1);
     await row.getByRole('button').first().click();
 
@@ -593,10 +590,9 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await page.reload();
     await expect(page.locator('table tbody tr')).toHaveCount(10);
 
-    await row
-      .getByRole('button', { name: 'Acciones del préstamo de Ramos, QA Luis' })
-      .click();
-    await page.getByRole('menuitem', { name: 'Editar' }).click();
+    await row.getByRole('button').first().click();
+    await expect(detail).toBeVisible();
+    await detail.getByRole('button', { name: 'Editar' }).click();
 
     const form = page.getByRole('dialog').filter({ hasText: 'Editar préstamo' });
     await expect(form).toBeVisible();

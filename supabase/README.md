@@ -32,8 +32,9 @@
 | 024 | `20261214000024_024_optional_beneficiaries.sql` | Beneficiarios opcionales (spec 011): cero filas, deudor excluido e `is_implicit` (fila implícita del deudor; semántica corregida por la 026) |
 | 025 | `20261214000025_025_payment_type.sql` | Tipo de pago (spec 012): catálogo `payment_type`, `payments.payment_type_id` obligatorio y asignación estricta por componente |
 | 026 | `20261215000026_026_beneficiary_provider_semantics.sql` | Beneficiarios como aportantes de capital (spec 014): fila implícita del prestamista en las vistas de beneficiarios y comentarios actualizados |
+| 027 | `20261215000027_027_prepaid_interest.sql` | Interés inicial, prepago y devoluciones (spec 015): `loan_refunds`, motor de interés con periodo en curso y prorrateo, `register_payment` v5, `register_interest_refund` y `void_interest_refund`, y vistas con interés recuperado y prepagado |
 
-Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015, la 017 después de la 016, la 018 después de la 017, la 019 después de la 018, la 020 después de la 019, la 021 después de la 020, la 022 después de la 021, la 023 después de la 022, la 024 después de la 023, la 025 después de la 024 y la 026 después de la 025.
+Las migraciones se aplican **en orden y manualmente en el SQL Editor** del proyecto de desarrollo de Supabase. No se usa Docker ni Supabase local. La 011 **debe aplicarse después de la 010**, la 012 después de la 011, la 013 después de la 012, la 014 después de la 013, la 015 después de la 014, la 016 después de la 015, la 017 después de la 016, la 018 después de la 017, la 019 después de la 018, la 020 después de la 019, la 021 después de la 020, la 022 después de la 021, la 023 después de la 022, la 024 después de la 023, la 025 después de la 024, la 026 después de la 025 y la 027 después de la 026.
 
 Si la 011 se detiene porque detecta documentos duplicados (RN-16), hay que resolverlos a mano y volver a ejecutarla; el mensaje no muestra los números de documento por ser datos sensibles.
 
@@ -59,6 +60,8 @@ La 025 incorpora el tipo de pago: si existen pagos, aborta con un mensaje claro 
 
 La 026 corrige la semántica de beneficiarios (spec 014): el beneficiario es quien aporta el capital y el deudor nunca es beneficiario. Recrea `v_loan_beneficiary_balances` y `v_report_beneficiaries` con la fila implícita del prestamista (`person_id` nulo, `person_full_name = 'Prestamista'`, `beneficiary_id = loan.id`, `share = 100`, `is_implicit = true`) y actualiza los comentarios de las funciones de beneficiarios. No cambia tablas, datos ni RLS; es idempotente, se aplica después de la 025 y termina con `notify pgrst, 'reload schema';`. Después de aplicarla, ejecuta `tests/beneficiaries.sql` y la regresión completa.
 
+La 027 implementa el interés inicial pendiente y el prepago de interés (spec 015). Crea `loan_refunds` con RLS de solo lectura para `authenticated`, reescribe `fn_loan_interest_core` para reconocer el periodo en curso, prorratear por días al cambiar el capital y cortar al llegar a cero, y adapta `fn_loan_payment_allocations`, `fn_loan_interest_summary` y `fn_loan_balance_at` a la semántica de interés recuperado y prepagado. Publica `register_payment` v5, `register_interest_refund` y `void_interest_refund`, refuerza `void_payment` y `void_loan` frente a devoluciones vigentes y recrea `v_loan_interest_periods`, `v_loan_balances`, `v_loans_overview`, `v_loan_alerts`, `v_report_loans`, `v_report_currencies`, `v_loan_movements`, `v_loan_beneficiary_balances` y `v_report_beneficiaries`. No migra datos históricos: hay que vaciar pagos, préstamos y devoluciones de prueba antes de aplicarla (`seed/cleanup_keep_system_catalogs.sql`). Es idempotente, se aplica después de la 026 y termina con `notify pgrst, 'reload schema';`. Después de aplicarla, ejecuta `tests/prepaid_interest.sql` y la regresión completa, y recarga `seed/qa_seed.sql`.
+
 ## Pruebas
 
 | Archivo | Contenido | Cómo ejecutarlo |
@@ -69,6 +72,7 @@ La 026 corrige la semántica de beneficiarios (spec 014): el beneficiario es qui
 | `tests/reports.sql` | pgTAP de reportes (specs 005, 008 y 009): CP-71 a CP-77, CP-80, CP-84 y CP-120 a CP-122 (resumen, filtros, exclusión de anulados, moneda, interés y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/reports.sql` |
 | `tests/catalogs.sql` | pgTAP de catálogos (spec 006): CP-86 a CP-94 y CP-96 a CP-99 (listado, alta por tipo, edición, estado, inmutabilidad, código, sin borrado, RLS, uso, `catalog_types`, metadatos y validación de documentos) | `psql "$SUPABASE_DB_URL" -f supabase/tests/catalogs.sql` |
 | `tests/beneficiaries.sql` | pgTAP de beneficiarios (specs 010, 011 y 014): CP-140 a CP-152 y CP-169 a CP-173 más los casos de cero beneficiarios, deudor rechazado y fila implícita del prestamista (aportante, suma exacta, bloqueo tras pago, RPC transaccionales, proporción de intereses y pagos, vistas, filtro «Prestamista» y RLS) | `psql "$SUPABASE_DB_URL" -f supabase/tests/beneficiaries.sql` |
+| `tests/prepaid_interest.sql` | pgTAP de interés inicial, prepago y devoluciones (spec 015): CP-174 a CP-192 (interés reconocido desde el desembolso, prorrateo por capital, prepago FIFO, devoluciones, anulaciones protegidas, vistas, reportes y RLS de `loan_refunds`) | `psql "$SUPABASE_DB_URL" -f supabase/tests/prepaid_interest.sql` |
 
 Cada archivo se ejecuta dentro de `begin; ... rollback;`, así que no deja datos. Requiere `pgtap` instalado en el esquema `extensions`. Se puede ejecutar con `psql` contra el proyecto de **desarrollo** o pegar el archivo completo en el SQL Editor (no usa metacomandos de `psql`). Si alguna aserción falla, `finish(true)` corta la ejecución con el detalle. En PowerShell, usa `psql $env:SUPABASE_DB_URL -f ...`; en bash, `psql "$SUPABASE_DB_URL" -f ...`.
 
@@ -181,10 +185,11 @@ El resultado debe ser `paid = 60`, `balance = 40` y `active_payments = 1`. Repit
 
 ## Datos de QA para la interfaz
 
-`seed/qa_seed.sql` no es una migración: es un seed **destructivo** para el proyecto de **desarrollo**. Borra los pagos, préstamos, personas y catálogos propios del único usuario y crea 3 personas y 13 préstamos que cubren los estados Vigente, Vencido, Cancelado y Anulado, tasa 0, montos con miles y decimales, descripciones vacías, un desempate por `id` y préstamos con aportantes explícitos y con la fila implícita del prestamista.
+`seed/qa_seed.sql` no es una migración: es un seed **destructivo** para el proyecto de **desarrollo**. Borra pagos, devoluciones, préstamos, personas y catálogos propios del único usuario y crea 3 personas y 16 préstamos que cubren los estados Vigente, Vencido, Cancelado y Anulado, tasa 0, montos con miles y decimales, descripciones vacías, un desempate por `id`, préstamos con aportantes explícitos y con la fila implícita del prestamista, interés prepagado y una devolución de prepagado.
 
-- Se ejecuta a mano en el SQL Editor, como `postgres`, y termina con un resumen que debe devolver `13 | 6 | 3 | 2 | 2`.
-- El préstamo `QA · Compra de equipo` (deudor QA Luis) reparte 617.28 entre QA Ana y QA Rosa como capital aportado para los reportes por beneficiario (RN-44). El resto de préstamos no tiene aportantes explícitos y muestra al prestamista al 100 %.
+- Se ejecuta a mano en el SQL Editor, como `postgres`, y termina con un resumen que debe devolver `16 | 8 | 3 | 3 | 2`.
+- El préstamo `QA · Compra de equipo` (deudor QA Luis) reparte 617.28 entre QA Ana y QA Rosa como capital aportado para los reportes por beneficiario (RN-44); el saldo por beneficiario con interés asciende a 694.44. El resto de préstamos no tiene aportantes explícitos y muestra al prestamista al 100 %.
+- El préstamo 007 conserva interés prepagado y una devolución vigente; el 015 tiene prepagado con capital pendiente; el 016 tiene una devolución para los casos de anulación. El préstamo 013 (S/ 600.00) es el primero del listado y concentra los casos de pago con interés reconocido desde el desembolso.
 - Simula la sesión del prestamista con `set local role authenticated` y `request.jwt.claims`, igual que las pruebas de concurrencia.
 - Las fechas son relativas a `public.today()`, así que el dataset no caduca.
 - No se ejecuta en producción ni se incluye en `supabase db push`.
@@ -192,7 +197,7 @@ El resultado debe ser `paid = 60`, `balance = 40` y `active_payments = 1`. Repit
 
 ## Limpieza de datos
 
-`seed/cleanup_keep_system_catalogs.sql` no es una migración: borra beneficiarios, pagos, préstamos, personas y catálogos propios del proyecto de **desarrollo**, y conserva las cuentas de `auth.users`, `catalog_types` y los catálogos con `is_system = true`.
+`seed/cleanup_keep_system_catalogs.sql` no es una migración: borra beneficiarios, devoluciones de prepagado, pagos, préstamos, personas y catálogos propios del proyecto de **desarrollo**, y conserva las cuentas de `auth.users`, `catalog_types` y los catálogos con `is_system = true`.
 
 `seed/reset_test_loans.sql` no es una migración: borra **todos** los pagos y préstamos del proyecto de **desarrollo** y conserva personas y catálogos. Se ejecutó antes de la migración 020 (spec 008) para retirar los datos de prueba; los préstamos reales nunca se borran, se anulan (RN-09, RN-14).
 

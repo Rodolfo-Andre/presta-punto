@@ -1,6 +1,12 @@
 export type PaymentStatus = 'active' | 'voided';
 
-export type PaymentMovementType = 'disbursement' | 'payment' | 'payment_voided' | 'loan_voided';
+export type PaymentMovementType =
+  | 'disbursement'
+  | 'payment'
+  | 'payment_voided'
+  | 'loan_voided'
+  | 'interest_refund'
+  | 'interest_refund_voided';
 
 /** Códigos del catálogo de sistema `payment_type` (RN-47). */
 export const PAYMENT_TYPE_CAPITAL = 'capital';
@@ -33,6 +39,25 @@ export interface PaymentInput {
   payment_date: string;
   payment_type_id: string;
   notes: string | null;
+}
+
+/** Devolución de interés prepagado registrada por `loan_refunds` (spec 015). */
+export interface InterestRefund {
+  id: string;
+  loan_id: string;
+  amount: number;
+  refund_date: string;
+  reason: string;
+  status: PaymentStatus;
+  void_reason: string | null;
+  voided_at: string | null;
+  created_at: string;
+}
+
+export interface InterestRefundInput {
+  amount: number;
+  refund_date: string;
+  reason: string;
 }
 
 /** Movimiento del historial unificado de `v_loan_movements`. */

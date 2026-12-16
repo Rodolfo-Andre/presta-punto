@@ -444,8 +444,8 @@ with ins as (
     100,
     (select id from catalogs_test where key = 'usd'),
     10,
-    current_date,
-    current_date + 30,
+    public.today(),
+    public.today() + 30,
     (select free_payment from catalogs_test_ids)
   )
   returning id

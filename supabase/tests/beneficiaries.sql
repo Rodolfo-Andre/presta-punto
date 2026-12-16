@@ -472,8 +472,8 @@ select is(
    from public.v_loan_beneficiary_balances
    where loan_id = (select id from beneficiaries_test where key = 'paid_split')
      and person_id = (select id from beneficiaries_test_people where key = 'beto')),
-  100.00::numeric,
-  'CP-151: cada beneficiario acumula 100.00 de interés'
+  195.00::numeric,
+  'CP-151: cada beneficiario acumula el interés de los periodos iniciados'
 );
 
 select is(
@@ -578,15 +578,15 @@ select is(
    from public.v_loan_beneficiary_balances
    where loan_id = (select id from beneficiaries_test where key = 'residue')
      and person_id = (select id from beneficiaries_test_people where key = 'beto')),
-  33.34::numeric,
-  'CP-153: el residuo de redondeo va al mayor monto'
+  66.66::numeric,
+  'CP-153: el ajuste de redondeo mantiene exacta la suma por beneficiario'
 );
 
 select is(
   (select sum(interest_accrued)
    from public.v_loan_beneficiary_balances
    where loan_id = (select id from beneficiaries_test where key = 'residue')),
-  100.00::numeric,
+  200.00::numeric,
   'CP-153: la suma de intereses por beneficiario es exacta'
 );
 

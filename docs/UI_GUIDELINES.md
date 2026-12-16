@@ -185,28 +185,30 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 
 ### Detalle de préstamo
 
-- Resumen superior con capital, tasa o interés fijo mensual, interés acumulado, interés pagado, interés pendiente, capital pendiente y **saldo pendiente** (el saldo se destaca).
+- Resumen superior con capital, tasa o interés fijo mensual, interés acumulado, interés pagado, interés pendiente, **interés prepagado** (cuando es mayor que cero), capital pendiente y **saldo pendiente** (el saldo se destaca). El interés prepagado se muestra aparte con la ayuda «Se aplicará automáticamente a los próximos periodos».
 - Alerta de vencimiento cuando corresponde («Por vencer» o «Vencido» con los días transcurridos) y próximo cierre del periodo.
-- Cronograma de periodos mensuales con capital base, días, interés, pagado, pendiente y estado.
-- Tabla «Beneficiarios» con persona, monto (capital aportado), porcentaje del capital, interés acumulado, interés pendiente, capital pendiente y saldo. Sin aportantes explícitos se muestra una fila «Prestamista» al 100 % con la etiqueta «Aporte propio»; nunca se etiqueta al deudor como beneficiario.
+- Cronograma de periodos mensuales con capital base, días, interés, pagado, pendiente y estado; solo periodos iniciados. Un periodo cubierto por prepagado aparece como pagado; un periodo abierto sin pago aparece como pendiente y no como vencido.
+- Con capital pendiente cero y prepagado mayor que cero aparece «Devolver prepagado», que abre un diálogo con monto (máximo el prepagado), fecha no futura y motivo obligatorio.
+- Tabla «Beneficiarios» con persona, monto (capital aportado), porcentaje del capital, interés acumulado, interés pendiente, interés recuperado, interés prepagado, capital pendiente y saldo. Sin aportantes explícitos se muestra una fila «Prestamista» al 100 % con la etiqueta «Aporte propio»; nunca se etiqueta al deudor como beneficiario.
 - Estado del préstamo visible junto al título.
 - Botón primario "Registrar pago" si el préstamo está activo y tiene saldo; si está cancelado se deshabilita con una explicación breve, y si está anulado no se muestra.
 - Historial de movimientos debajo del resumen y de los datos del préstamo (ver "Pagos").
-- Después de registrar o anular un pago se refrescan el préstamo y el historial y se muestra un toast.
+- Después de registrar o anular un pago o una devolución se refrescan el préstamo y el historial y se muestra un toast.
 
 ### Pagos
 
 - Se registran y anulan desde el detalle del préstamo; no hay una pantalla global de pagos.
-- Formulario de registro con tipo de pago obligatorio («Capital» o «Interés»), monto, fecha y notas opcionales. Muestra el disponible del componente elegido y advierte que el pago se aplica solo a ese componente; para pagar ambos se registran dos pagos. El monto no puede superar el componente pendiente a la fecha; la fecha no puede ser anterior al desembolso ni futura.
+- Formulario de registro con tipo de pago obligatorio («Capital» o «Interés»), monto, fecha y notas opcionales. Muestra el disponible del componente elegido y advierte que el pago se aplica solo a ese componente; para pagar ambos se registran dos pagos. Con «Capital», el monto no supera el capital pendiente. Con «Interés» y capital pendiente, se permite cualquier monto y el texto indica «Interés pendiente: … Puedes adelantar cualquier monto: el exceso queda prepagado»; sin capital pendiente, el monto no supera el interés pendiente. La fecha no puede ser anterior al desembolso ni futura.
 - El historial muestra fecha, movimiento, tipo, monto, estado y detalle o motivo, del más reciente al más antiguo. Un pago anulado aparece como pago original con estado "Anulado" y como movimiento de anulación con su fecha y motivo; el desembolso y la anulación del préstamo muestran «—» en el tipo.
+- Las devoluciones de prepagado aparecen como «Devolución de interés prepagado» con estado Vigente/Anulado y su anulación como «Anulación de devolución» con motivo; ambas se registran, nunca se borran.
 - Estados del pago: Vigente (verde/success) y Anulado (gris/secondary), siempre con texto e icono.
 - La anulación exige confirmación y motivo obligatorio. Si el préstamo estaba cancelado, se advierte que volverá a vigente o vencido.
-- "Anular pago" solo se muestra en pagos vigentes; un pago anulado es de solo lectura.
+- "Anular pago" solo se muestra en pagos vigentes; un pago anulado es de solo lectura. "Anular devolución" solo se muestra en devoluciones vigentes.
 
 ### Dashboard
 
 - Selector de moneda en la parte superior; todo se calcula para la moneda elegida y nunca se suman monedas distintas.
-- Tarjetas de indicadores: total prestado, total recuperado, intereses generados, intereses recuperados, interés por cobrar, cobros por vencer y saldo pendiente. El saldo pendiente se destaca.
+- Tarjetas de indicadores: total prestado, total recuperado, intereses generados, intereses recuperados, interés por cobrar, interés prepagado, cobros por vencer y saldo pendiente. El saldo pendiente se destaca. El interés prepagado se muestra aparte y no se resta del saldo.
 - Tabla de próximos cobros con las alertas de vencimiento y tabla de cartera por beneficiario con los mayores saldos.
 - Gráficos sencillos con PrimeNG (`p-chart` + `chart.js`): préstamos por estado y recuperado frente a pendiente. Cada gráfico lleva leyenda visible y un resumen textual o tabla equivalente; la información no depende solo del color.
 - Filtros compartidos con Reportes: rango de fechas de desembolso, persona y estado financiero. El filtro por beneficiario no se muestra en el dashboard porque las tarjetas son totales por préstamo. «Limpiar filtros» vuelve a la cartera completa sin cambiar la moneda.
@@ -215,8 +217,8 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 ### Reportes
 
 - Mismos filtros y selector de moneda que el dashboard, más el filtro por beneficiario (personas activas y «Prestamista»), que aplica solo a la tabla «Por beneficiario».
-- Tabla paginada con persona, monto, interés acumulado, interés pendiente, total a pagar, pagado, saldo, estado, desembolso y próximo cierre; saldo destacado y montos a la derecha con cifras tabulares.
-- Tabla «Por beneficiario» con nombre, préstamo, monto (capital aportado), porcentaje, interés acumulado, interés pendiente, capital pendiente y saldo. La fila implícita del prestamista se muestra como «Prestamista» con la etiqueta «Aporte propio».
+- Tabla paginada con persona, monto, interés acumulado, interés pendiente, interés prepagado, total a pagar, pagado, saldo, estado, desembolso y próximo cierre; saldo destacado y montos a la derecha con cifras tabulares.
+- Tabla «Por beneficiario» con nombre, préstamo, monto (capital aportado), porcentaje, interés acumulado, interés pendiente, interés recuperado, interés prepagado, capital pendiente y saldo. La fila implícita del prestamista se muestra como «Prestamista» con la etiqueta «Aporte propio».
 - Sin exportación en el MVP.
 - En móvil, columnas reducidas a persona, saldo y estado, con scroll horizontal controlado.
 - Esqueleto, vacío, error y «Reintentar».

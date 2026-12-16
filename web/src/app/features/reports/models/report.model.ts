@@ -20,6 +20,7 @@ export interface ReportSummary {
   interest_generated: number;
   interest_recovered: number;
   interest_pending: number;
+  interest_prepaid: number;
   pending_balance: number;
   current_count: number;
   overdue_count: number;
@@ -35,11 +36,13 @@ export interface ReportLoan {
   amount: number;
   interest_accrued: number;
   interest_paid: number;
+  interest_refunded: number;
+  interest_recovered: number;
+  interest_prepaid: number;
   interest_outstanding: number;
   total_due: number;
   paid_amount: number;
   balance: number;
-  interest_recovered: number;
   disbursement_date: string;
   due_date: string | null;
   next_due_date: string | null;
@@ -69,6 +72,9 @@ export interface BeneficiaryReportRow {
   share: number;
   interest_accrued: number;
   interest_paid: number;
+  interest_refunded: number;
+  interest_recovered: number;
+  interest_prepaid: number;
   interest_outstanding: number;
   capital_outstanding: number;
   paid_amount: number;
@@ -116,6 +122,7 @@ export const EMPTY_REPORT_SUMMARY: ReportSummary = {
   interest_generated: 0,
   interest_recovered: 0,
   interest_pending: 0,
+  interest_prepaid: 0,
   pending_balance: 0,
   current_count: 0,
   overdue_count: 0,

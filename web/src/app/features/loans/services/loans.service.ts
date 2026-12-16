@@ -33,6 +33,9 @@ const LOAN_COLUMNS = [
   'capital_outstanding',
   'interest_accrued',
   'interest_paid',
+  'interest_refunded',
+  'interest_recovered',
+  'interest_prepaid',
   'interest_outstanding',
   'total_due',
   'paid_amount',
@@ -41,7 +44,6 @@ const LOAN_COLUMNS = [
   'days_to_due',
   'overdue_days',
   'overdue_since',
-  'interest_recovered',
   'principal_recovered',
   'disbursement_date',
   'due_date',
@@ -144,7 +146,10 @@ const LOAN_BUSINESS_RULES: readonly ErrorMessageRule[] = [
   ['RN-20', 'La persona de un préstamo no se puede cambiar.'],
   ['RN-21', 'La fecha límite no puede ser anterior a la fecha de un pago vigente.'],
   ['RN-25', 'El valor del interés no corresponde al tipo elegido.'],
-  ['deudor no puede ser beneficiario', 'El deudor no puede ser beneficiario de su propio préstamo.'],
+  [
+    'deudor no puede ser beneficiario',
+    'El deudor no puede ser beneficiario de su propio préstamo.',
+  ],
   ['suma de los beneficiarios', 'La suma de los beneficiarios debe ser igual al capital.'],
   ['repetir una persona', 'No se puede repetir una persona como beneficiario.'],
   ['persona beneficiaria', 'La persona beneficiaria no está disponible.'],
@@ -272,7 +277,7 @@ export class LoansService {
     const { data, error } = await this.supabase.client
       .from('v_loan_beneficiary_balances')
       .select(
-        'beneficiary_id, loan_id, person_id, person_full_name, amount, share, interest_accrued, interest_paid, interest_outstanding, capital_outstanding, paid_amount, balance, is_implicit',
+        'beneficiary_id, loan_id, person_id, person_full_name, amount, share, interest_accrued, interest_paid, interest_refunded, interest_recovered, interest_prepaid, interest_outstanding, capital_outstanding, paid_amount, balance, is_implicit',
       )
       .eq('loan_id', loanId)
       .order('amount', { ascending: false })

@@ -78,12 +78,12 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await gotoLoans(page);
     const detail = await openFirstDetail(page);
 
-    await expect(detail).toContainText('S/ 602.00');
+    await expect(detail).toContainText('S/ 660.00');
     await detail.getByRole('button', { name: 'Registrar pago' }).click();
 
     const form = paymentDialog(page);
     await expect(form).toBeVisible();
-    await expect(form).toContainText('S/ 602.00');
+    await expect(form).toContainText('S/ 660.00');
 
     await page.locator('#payment_amount').fill('60');
     await pickOption(page, '#payment_type', 'Capital');
@@ -91,7 +91,7 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
 
     await expect(toast(page, 'Pago registrado')).toBeVisible();
     await expect(form).toBeHidden();
-    await expect(detail).toContainText('S/ 542.00');
+    await expect(detail).toContainText('S/ 594.20');
     await expect(detail).toContainText('Vigente');
     await expect(detail).toContainText('—');
     expect(posts.length).toBe(1);
@@ -104,7 +104,7 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await gotoLoans(page);
     const detail = await openFirstDetail(page);
 
-    await expect(detail).toContainText('S/ 542.00');
+    await expect(detail).toContainText('S/ 594.20');
     await detail.getByRole('button', { name: 'Anular pago' }).click();
 
     const form = voidPaymentDialog(page);
@@ -118,7 +118,7 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
 
     await expect(toast(page, 'Pago anulado')).toBeVisible();
     await expect(form).toBeHidden();
-    await expect(detail).toContainText('S/ 602.00');
+    await expect(detail).toContainText('S/ 660.00');
     await expect(detail).toContainText('Anulación de pago');
     await expect(detail).toContainText('QA · Registrado por error');
     await expect(detail).toContainText('Anulado');
@@ -133,13 +133,13 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     const row = page
       .locator('table tbody tr')
       .filter({ hasText: 'Torres, QA Ana' })
-      .filter({ hasText: 'S/ 1,100.00' });
+      .filter({ hasText: 'S/ 1,200.00' });
     await expect(row).toHaveCount(1);
     await row.getByRole('button').first().click();
 
     const detail = detailDialog(page);
     await expect(detail).toBeVisible();
-    await expect(detail).toContainText('S/ 1,100.00');
+    await expect(detail).toContainText('S/ 1,200.00');
     await expect(detail).toContainText('S/ 100.00');
     await expect(detail).toContainText('Anulación de pago');
     await expect(detail).toContainText('QA · Pago anulado');
@@ -242,19 +242,21 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await gotoLoans(page);
     const detail = await openFirstDetail(page);
 
-    await expect(detail).toContainText('S/ 602.00');
+    await expect(detail).toContainText('S/ 660.00');
     await detail.getByRole('button', { name: 'Registrar pago' }).click();
 
     const form = paymentDialog(page);
     await pickOption(page, '#payment_type', 'Interés');
-    await expect(form).toContainText('Disponible: S/ 2.00');
+    await expect(form).toContainText(
+      'Interés pendiente: S/ 60.00. Puedes adelantar cualquier monto: el exceso queda prepagado.',
+    );
 
     await page.locator('#payment_amount').fill('2');
     await form.getByRole('button', { name: 'Registrar pago' }).click();
 
     await expect(toast(page, 'Pago registrado')).toBeVisible();
     await expect(form).toBeHidden();
-    await expect(detail).toContainText('S/ 600.00');
+    await expect(detail).toContainText('S/ 658.00');
     expect(posts.length).toBe(1);
 
     await detail.getByRole('button', { name: 'Anular pago' }).first().click();
@@ -262,7 +264,7 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await page.locator('#void_payment_reason').fill('QA · Interés de prueba');
     await voidForm.getByRole('button', { name: 'Anular pago' }).click();
     await expect(toast(page, 'Pago anulado')).toBeVisible();
-    await expect(detail).toContainText('S/ 602.00');
+    await expect(detail).toContainText('S/ 660.00');
 
     await detail.getByRole('button', { name: 'Cerrar' }).click();
     await expect(detail).toBeHidden();
@@ -273,7 +275,7 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await gotoLoans(page);
     const detail = await openFirstDetail(page);
 
-    await expect(detail).toContainText('S/ 602.00');
+    await expect(detail).toContainText('S/ 660.00');
     await detail.getByRole('button', { name: 'Registrar pago' }).click();
 
     const form = paymentDialog(page);
@@ -284,7 +286,7 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await form.getByRole('button', { name: 'Registrar pago' }).click();
 
     await expect(toast(page, 'Pago registrado')).toBeVisible();
-    await expect(detail).toContainText('S/ 597.00');
+    await expect(detail).toContainText('S/ 654.52');
     expect(posts.length).toBe(1);
 
     await detail.getByRole('button', { name: 'Anular pago' }).first().click();
@@ -292,13 +294,13 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await page.locator('#void_payment_reason').fill('QA · Capital de prueba');
     await voidForm.getByRole('button', { name: 'Anular pago' }).click();
     await expect(toast(page, 'Pago anulado')).toBeVisible();
-    await expect(detail).toContainText('S/ 602.00');
+    await expect(detail).toContainText('S/ 660.00');
 
     await detail.getByRole('button', { name: 'Cerrar' }).click();
     await expect(detail).toBeHidden();
   });
 
-  test('CP-106 rechaza un interés mayor al pendiente', async ({ page }) => {
+  test('CP-106 permite adelantar interés y deja el excedente prepagado', async ({ page }) => {
     const posts = paymentPosts(page);
     await gotoLoans(page);
     const detail = await openFirstDetail(page);
@@ -307,15 +309,27 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     const form = paymentDialog(page);
 
     await pickOption(page, '#payment_type', 'Interés');
-    await page.locator('#payment_amount').fill('50');
+    await expect(form).toContainText(
+      'Puedes adelantar cualquier monto: el exceso queda prepagado.',
+    );
+    await page.locator('#payment_amount').fill('100');
     await form.getByRole('button', { name: 'Registrar pago' }).click();
 
-    await expect(form).toContainText('El monto no puede superar el interés pendiente.');
-    expect(posts).toHaveLength(0);
-
-    await form.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(toast(page, 'Pago registrado')).toBeVisible();
     await expect(form).toBeHidden();
-    await page.keyboard.press('Escape');
+    await expect(detail).toContainText('Interés prepagado');
+    await expect(detail).toContainText('S/ 40.00');
+    await expect(detail).toContainText('S/ 600.00');
+    expect(posts).toHaveLength(1);
+
+    await detail.getByRole('button', { name: 'Anular pago' }).first().click();
+    const voidForm = voidPaymentDialog(page);
+    await page.locator('#void_payment_reason').fill('QA · Prepago de prueba');
+    await voidForm.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(toast(page, 'Pago anulado')).toBeVisible();
+    await expect(detail).toContainText('S/ 660.00');
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
     await expect(detail).toBeHidden();
   });
 
@@ -327,6 +341,107 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await expect(history.locator('p-tag').filter({ hasText: 'Interés' }).first()).toBeVisible();
     await expect(history.locator('p-tag').filter({ hasText: 'Capital' }).first()).toBeVisible();
 
+    await page.keyboard.press('Escape');
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-110 registra y anula la devolución del interés prepagado', async ({ page }) => {
+    await gotoLoans(page);
+    await page.locator('#loans-search').fill('Ana');
+    await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 8 de 8');
+    const row = page.locator('table tbody tr').filter({ hasText: 'S/ 1,328.00' });
+    await expect(row).toHaveCount(1);
+    await row.getByRole('button').first().click();
+
+    const detail = detailDialog(page);
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText('Interés prepagado');
+    await expect(detail).toContainText('S/ 112.00');
+
+    await detail.getByRole('button', { name: 'Devolver prepagado' }).click();
+    const refundDialog = page.getByRole('dialog').filter({ has: page.locator('#refund_amount') });
+    await expect(refundDialog).toBeVisible();
+    await expect(refundDialog).toContainText('S/ 112.00');
+
+    await page.locator('#refund_amount').fill('12');
+    await page.locator('#refund_reason').fill('QA · Devolución de prueba');
+    await refundDialog.getByRole('button', { name: 'Devolver' }).click();
+
+    await expect(toast(page, 'Devolución registrada')).toBeVisible();
+    await expect(refundDialog).toBeHidden();
+    await expect(detail).toContainText('S/ 100.00');
+    await expect(detail).toContainText('Devolución de interés prepagado');
+    await expect(detail).toContainText('S/ 12.00');
+
+    await detail.getByRole('button', { name: 'Anular devolución' }).click();
+    const voidRefundDialog = page
+      .getByRole('dialog')
+      .filter({ has: page.locator('#void_refund_reason') });
+    await expect(voidRefundDialog).toBeVisible();
+    await page.locator('#void_refund_reason').fill('QA · Devolución anulada');
+    await voidRefundDialog.getByRole('button', { name: 'Anular devolución' }).click();
+
+    await expect(toast(page, 'Devolución anulada')).toBeVisible();
+    await expect(voidRefundDialog).toBeHidden();
+    await expect(detail).toContainText('S/ 112.00');
+    await expect(detail).toContainText('Anulación de devolución');
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-111 no ofrece devolver prepagado mientras haya capital pendiente', async ({ page }) => {
+    await gotoLoans(page);
+    const row = page
+      .locator('table tbody tr')
+      .filter({ hasText: 'Ramos, QA Luis' })
+      .filter({ hasText: 'S/ 1,200.00' });
+    await expect(row).toHaveCount(1);
+    await row.getByRole('button').first().click();
+
+    const detail = detailDialog(page);
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText('Interés prepagado');
+    await expect(detail).toContainText('S/ 100.00');
+    await expect(detail.getByRole('button', { name: 'Devolver prepagado' })).toHaveCount(0);
+
+    await page.keyboard.press('Escape');
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-112 valida la devolución sin monto, sin motivo y por encima del prepagado', async ({
+    page,
+  }) => {
+    const posts: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('register_interest_refund')) {
+        posts.push(request.url());
+      }
+    });
+
+    await gotoLoans(page);
+    await page.locator('#loans-search').fill('Ana');
+    await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 8 de 8');
+    const row = page.locator('table tbody tr').filter({ hasText: 'S/ 1,328.00' });
+    await expect(row).toHaveCount(1);
+    await row.getByRole('button').first().click();
+
+    const detail = detailDialog(page);
+    await detail.getByRole('button', { name: 'Devolver prepagado' }).click();
+    const dialog = page.getByRole('dialog').filter({ has: page.locator('#refund_amount') });
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Devolver' }).click();
+    await expect(dialog).toContainText('El monto es obligatorio.');
+    await expect(dialog).toContainText('El motivo es obligatorio.');
+
+    await page.locator('#refund_amount').fill('200');
+    await page.locator('#refund_amount').blur();
+    await expect(dialog).toContainText('El monto no puede superar el interés prepagado.');
+    expect(posts).toHaveLength(0);
+
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toBeHidden();
     await page.keyboard.press('Escape');
     await expect(detail).toBeHidden();
   });

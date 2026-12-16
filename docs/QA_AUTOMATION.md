@@ -1,13 +1,13 @@
 # Automatización de QA — PrestaPunto
 
-Cómo se ejecutan y evidencian los casos CP de las specs 003 a 013 con Playwright. La decisión está en el ADR 0009.
+Cómo se ejecutan y evidencian los casos CP de las specs 003 a 015 con Playwright. La decisión está en el ADR 0009.
 
 ## 1. Alcance
 
 | Capa | Herramienta | Para | Estado |
 |---|---|---|---|
 | Agéntica | Playwright MCP `0.0.85` | Ejecutar los CP, explorar y adjuntar evidencias | Hecha para CP-31 a CP-36 (2026-12-02), CP-63 a CP-66/CP-68 (2026-12-04) y CP-71 a CP-85 (2026-12-05) |
-| Regresión | Playwright Test | Repetir los flujos con aserciones y reporte | Hecha (CP-31 a CP-41, CP-63 a CP-68, CP-71 a CP-85 y CP-86 a CP-107) |
+| Regresión | Playwright Test | Repetir los flujos con aserciones y reporte | Hecha (CP-31 a CP-41, CP-63 a CP-68, CP-71 a CP-85 y CP-86 a CP-112) |
 
 No sustituye a pgTAP ni a las pruebas unitarias: las complementa en la capa de interfaz.
 
@@ -55,20 +55,20 @@ El dataset se crea con `supabase/seed/qa_seed.sql`, **no** es una migración:
 | Prohibido | Producción |
 | Fechas | Relativas a `public.today()`; no caducan |
 
-Contenido: 3 personas activas (`QA Ana Torres`, `QA Luis Ramos`, `QA Rosa Vega`) y 13 préstamos. El préstamo `QA · Capital de trabajo` conserva un pago anulado de S/ 100.00 con su motivo, para los casos de historial y anulación (CP-61 y CP-66). El préstamo 003 (deudor Luis) reparte el capital al 50 % entre Ana y Rosa (617.28 cada una) para los casos de beneficiarios; el resto usa la fila implícita del prestamista al 100 % y varios préstamos no tienen fecha límite. Los pagos del seed indican tipo (capital o interés) y los préstamos cancelados se pagan en dos pasos, uno por componente.
+Contenido: 3 personas activas (`QA Ana Torres`, `QA Luis Ramos`, `QA Rosa Vega`) y 16 préstamos. El préstamo `QA · Capital de trabajo` conserva un pago anulado de S/ 100.00 con su motivo, para los casos de historial y anulación (CP-61 y CP-66). El préstamo 003 (deudor Luis) reparte el capital al 50 % entre Ana y Rosa (617.28 cada una; el saldo por beneficiario asciende a 694.44) para los casos de beneficiarios; el resto usa la fila implícita del prestamista al 100 % y varios préstamos no tienen fecha límite. Los pagos del seed indican tipo (capital o interés) y los préstamos cancelados se pagan en dos pasos, uno por componente. El préstamo 007 conserva interés prepagado y una devolución vigente; el 015 tiene prepagado con capital pendiente y el 016 una devolución para los casos de anulación.
 
-La suite e2e asume exactamente 13 préstamos. Si una QA manual o CP-62 crea préstamos o pagos extra, re-ejecuta el seed antes de correr Playwright Test; de lo contrario el paginador muestra «de 14» o más y los CP fallan por datos, no por código.
+La suite e2e asume exactamente 16 préstamos. Si una QA manual o CP-62 crea préstamos o pagos extra, re-ejecuta el seed antes de correr Playwright Test; de lo contrario el paginador muestra «de 17» o más y los CP fallan por datos, no por código.
 
-Para dejar el proyecto sin datos de negocio, ejecuta `supabase/seed/cleanup_keep_system_catalogs.sql`: borra beneficiarios, pagos, préstamos, personas y catálogos propios, y conserva las cuentas y los catálogos del sistema. El detalle está en `supabase/README.md`.
+Para dejar el proyecto sin datos de negocio, ejecuta `supabase/seed/cleanup_keep_system_catalogs.sql`: borra beneficiarios, devoluciones de prepagado, pagos, préstamos, personas y catálogos propios, y conserva las cuentas y los catálogos del sistema. El detalle está en `supabase/README.md`.
 
 | Estado | Casos | Qué cubre |
 |---|---|---|
-| Vigente | 6 | Filtro, paginación, tasa 0, descripción vacía, montos con miles y decimales |
+| Vigente | 8 | Filtro, paginación, tasa 0, descripción vacía, montos con miles y decimales, interés prepagado |
 | Vencido | 3 | Filtro y formato de estado |
-| Cancelado | 2 | Filtro, saldo 0 y pago total |
+| Cancelado | 3 | Filtro, saldo 0, pago total y devolución de prepagado |
 | Anulado | 2 | Filtro y estado con texto e icono |
 
-Dos préstamos comparten fecha de desembolso para probar el desempate por `id`. La comprobación final del script debe devolver `loans_total = 13`, `current = 6`, `overdue = 3`, `paid = 2`, `voided = 2`.
+Dos préstamos comparten fecha de desembolso para probar el desempate por `id`. La comprobación final del script debe devolver `loans_total = 16`, `current = 8`, `overdue = 3`, `paid = 3`, `voided = 2`.
 
 ## 5. Contrato de selectores
 
@@ -134,25 +134,28 @@ Cada ejecución termina con captura, mensajes de consola y peticiones de red rev
 | CP | Precondición | Pasos | Esperado |
 |---|---|---|---|
 | CP-63 | Préstamo activo con saldo | Abrir «Registrar pago»; enviar vacío; monto 0; comprobar que mañana está deshabilitado; cancelar | Errores por campo (tipo y monto obligatorios), disponible del tipo y ninguna petición a `register_payment` ni `payments` |
-| CP-64 | Primer préstamo con saldo 602.00 | Registrar un pago de capital de 60.00 | Toast «Pago registrado», saldo 542.00 (solo capital) y el pago en el historial |
-| CP-65 | Pago vigente de CP-64 | «Anular pago» sin motivo y luego con motivo | Motivo obligatorio; toast «Pago anulado», saldo 602.00 y dos movimientos en el historial |
-| CP-66 | Pago anulado del seed | Abrir el detalle del préstamo de S/ 1,100.00 | Montos `es-PE`, fechas locales, pago original y anulación con motivo; sin «Anular pago» en filas anuladas |
+| CP-64 | Primer préstamo con total 660.00 y saldo 660.00 | Registrar un pago de capital de 60.00 | Toast «Pago registrado», saldo 594.20 (el interés del periodo se prorratea por días) y el pago en el historial |
+| CP-65 | Pago vigente de CP-64 | «Anular pago» sin motivo y luego con motivo | Motivo obligatorio; toast «Pago anulado», saldo 660.00 y dos movimientos en el historial |
+| CP-66 | Pago anulado del seed | Abrir el detalle del préstamo de Torres, QA Ana por S/ 1,200.00 | Montos `es-PE`, fechas locales, pago original y anulación con motivo; sin «Anular pago» en filas anuladas |
 | CP-67 | Dataset cargado | Retrasar y abortar `v_loan_movements` | Esqueleto, error con «Reintentar» y recuperación |
 | CP-68 | Préstamo activo con saldo | Tab por tipo, monto, fecha y notas; Escape; viewport 375×812 | Orden lógico, calendario sin abrirse solo, diálogo que cierra con Escape y sin desbordamiento |
-| CP-104 | Primer préstamo con saldo 602.00 | Registrar un pago de interés de 2.00 y anularlo | Disponible S/ 2.00, saldo 600.00 sin amortizar capital; la anulación devuelve 602.00 |
-| CP-105 | Primer préstamo con saldo 602.00 | Registrar un pago de capital de 5.00 y anularlo | Disponible S/ 600.00, saldo 597.00; la anulación devuelve 602.00 |
-| CP-106 | Primer préstamo con saldo 602.00 | Elegir «Interés», escribir 50 y enviar | «El monto no puede superar el interés pendiente.» y ninguna petición |
+| CP-104 | Primer préstamo con total 660.00 y saldo 660.00 | Registrar un pago de interés de 2.00 y anularlo | Interés pendiente S/ 60.00, saldo 658.00 sin amortizar capital; la anulación devuelve 660.00 |
+| CP-105 | Primer préstamo con total 660.00 y saldo 660.00 | Registrar un pago de capital de 5.00 y anularlo | Disponible S/ 600.00, interés prorrateado a 59.52 y saldo 654.52; la anulación devuelve 660.00 |
+| CP-106 | Primer préstamo con total 660.00 y saldo 660.00 | Elegir «Interés», escribir 100 y enviar | Aviso de prepago, saldo 600.00, interés prepagado 40.00 y la anulación devuelve 660.00 |
 | CP-107 | Dataset cargado | Abrir el historial del primer préstamo | Cada pago muestra su etiqueta «Capital» o «Interés» |
+| CP-110 | Préstamo 007 con prepagado 112.00 | Abrir el detalle, «Devolver prepagado» con 12.00 y motivo, y anular la devolución | Prepagado 100.00 y movimiento «Devolución de interés prepagado»; la anulación devuelve 112.00 y deja «Anulación de devolución» |
+| CP-111 | Préstamo 015 con prepagado y capital pendiente | Abrir el detalle | Muestra el interés prepagado y no ofrece «Devolver prepagado» |
+| CP-112 | Préstamo 007 con prepagado 112.00 | Abrir «Devolver prepagado»; enviar vacío; escribir 200 | «El monto es obligatorio.» y «El motivo es obligatorio.»; «El monto no puede superar el interés prepagado.» y ninguna petición a `register_interest_refund` |
 
-Los CP-44 a CP-61, CP-69 y CP-70 son pgTAP en `supabase/tests/payments.sql`; CP-62 es el guion de dos sesiones de `supabase/README.md`; CP-110 a CP-124 y CP-120 a CP-122 son pgTAP de términos, devengo y reportes en `loans.sql`, `payments.sql` y `reports.sql`; CP-140 a CP-152 son pgTAP de beneficiarios en `beneficiaries.sql`, CP-169 a CP-173 son pgTAP de la semántica de aportantes de la spec 014 en `beneficiaries.sql` y CP-159 a CP-168 son pgTAP del tipo de pago en `payments.sql`. Resultado del 2026-12-15 contra el proyecto de desarrollo: `catalogs.sql` 47/47, `people.sql` 34/34, `loans.sql` 76/76, `payments.sql` 73/73, `reports.sql` 58/58 y `beneficiaries.sql` 47/47; CP-62 en ambos órdenes (un pago confirmado y el otro rechazado con RN-07).
+Los CP-44 a CP-61, CP-69 y CP-70 son pgTAP en `supabase/tests/payments.sql`; CP-62 es el guion de dos sesiones de `supabase/README.md`; CP-110 a CP-124 y CP-120 a CP-122 son pgTAP de términos, devengo y reportes en `loans.sql`, `payments.sql` y `reports.sql`; CP-140 a CP-152 son pgTAP de beneficiarios en `beneficiaries.sql`, CP-169 a CP-173 son pgTAP de la semántica de aportantes de la spec 014 en `beneficiaries.sql`, CP-159 a CP-168 son pgTAP del tipo de pago en `payments.sql` y CP-174 a CP-192 son pgTAP de interés inicial, prepago y devoluciones en `prepaid_interest.sql`. Resultado del 2026-12-15 contra el proyecto de desarrollo: `catalogs.sql` 47/47, `people.sql` 34/34, `loans.sql` 76/76, `payments.sql` 74/74, `reports.sql` 60/60, `beneficiaries.sql` 47/47 y `prepaid_interest.sql` 44/44; CP-62 en ambos órdenes (un pago confirmado y el otro rechazado con RN-07).
 
 ### Runbook de reportes y beneficiarios (CP-84, CP-103 y CP-109)
 
 | CP | Precondición | Pasos | Esperado |
 |---|---|---|---|
-| CP-84 | Dataset cargado | Abrir reportes; filtrar por beneficiario `Torres, QA Ana`; abrir el dashboard | Tabla «Por beneficiario» paginada (12 filas, 1 para Ana), el préstamo compartido con 50 % y S/ 617.28, filtro de beneficiario oculto en el dashboard y cartera de 5 filas con «Prestamista» y «Vega, QA Rosa» |
+| CP-84 | Dataset cargado | Abrir reportes; filtrar por beneficiario `Torres, QA Ana`; abrir el dashboard | Tabla «Por beneficiario» paginada (15 filas, 1 para Ana), el préstamo compartido con 50 % y saldo S/ 694.44, filtro de beneficiario oculto en el dashboard y cartera de 5 filas con «Prestamista» y «Torres, QA Ana» |
 | CP-103 | Dataset cargado | Filtrar por `Prestamista` en «Por beneficiario» | Las filas sin aportantes explícitos muestran «Prestamista» con la etiqueta «Aporte propio»; nunca «Deudor» |
-| CP-109 | Dataset cargado | Filtrar por `Prestamista` y luego por `Torres, QA Ana` | Con «Prestamista»: 10 filas y ningún préstamo con aportantes explícitos (sin S/ 617.28); con Ana: 1 fila (el préstamo 003) y sin «Aporte propio» |
+| CP-109 | Dataset cargado | Filtrar por `Prestamista` y luego por `Torres, QA Ana` | Con «Prestamista»: 13 filas y ningún préstamo con aportantes explícitos (sin S/ 694.44); con Ana: 1 fila (el préstamo 003) y sin «Aporte propio» |
 
 ### Módulos limpios (sin datos)
 
@@ -175,11 +178,11 @@ Está automatizado en `loans.component.spec.ts`: con 0 préstamos se llama una s
 | Ejecución | `npm run test:e2e` en `web/` (reutiliza el servidor de `4200` o lo arranca) |
 | Credenciales | El config carga `PP_QA_ENV_FILE` o, por defecto, `%USERPROFILE%\.config\prestapunto\.env.qa` |
 | Sesión | El proyecto `setup` inicia sesión y guarda `e2e/.auth/state.json`; los CP lo reutilizan |
-| Datos | Requiere el dataset de `supabase/seed/qa_seed.sql`. CP-63, CP-66 a CP-68, CP-84, CP-85, CP-103, CP-108 y CP-109 son de solo lectura; CP-64 registra un pago de capital y CP-65 lo anula; CP-104 y CP-105 registran un pago de interés o capital y lo anulan; CP-41 registra y anula un pago de 1.00 y deja un pago anulado más en el historial. Conviene re-ejecutar el seed antes de una QA manual que dependa del historial exacto |
+| Datos | Requiere el dataset de `supabase/seed/qa_seed.sql`. CP-63, CP-66 a CP-68, CP-84, CP-85, CP-103, CP-108, CP-109 y CP-111 son de solo lectura; CP-64 registra un pago de capital y CP-65 lo anula; CP-104 y CP-105 registran un pago de interés o capital y lo anulan; CP-106 registra un prepago y lo anula; CP-110 y CP-112 operan sobre el prepagado del préstamo 007 y restauran su estado; CP-41 registra y anula un pago de 1.00 y deja un pago anulado más en el historial. Conviene re-ejecutar el seed antes de una QA manual que dependa del historial exacto |
 | Paralelismo | `workers: 1` para no interferir con el dataset compartido |
 | Artefactos | `.playwright-artifacts/` y `.playwright-report/`, ignorados en git |
 
-Cobertura actual: CP-31 a CP-41, CP-101, CP-102 y CP-108 en `e2e/loans.spec.ts`; CP-63 a CP-68 y CP-104 a CP-107 en `e2e/payments.spec.ts`; CP-71 a CP-79, CP-81 a CP-85, CP-103 y CP-109 en `e2e/reports.spec.ts`; CP-86 a CP-89, CP-91, CP-95, CP-96, CP-99 y CP-100 en `e2e/catalogs.spec.ts`. CP-33 intercepta la red con `page.route`; CP-35 comprueba foco, teclado y 375×812; CP-36 verifica que la validación no envía `POST /rest/v1/rpc/create_loan`; CP-37 alterna el tipo de interés; CP-38 intercepta el alta con monto fijo y sin vencimiento; CP-39 valida el reparto; CP-40 lee el desglose del detalle y CP-41 comprueba el bloqueo por pagos vigentes. CP-101 intercepta el alta sin beneficiarios y CP-102 comprueba que el deudor no se ofrece como beneficiario; CP-108 verifica la fila «Prestamista» con «Aporte propio» en el detalle. CP-63 hace lo mismo con `register_payment` y `payments`; CP-64 registra un pago de capital de 60.00 y CP-65 lo anula para devolver el dataset a su estado inicial; CP-67 intercepta `v_loan_movements` para ver el esqueleto y el error; CP-104 y CP-105 registran y anulan un pago de interés y de capital; CP-106 valida el tope por tipo sin enviar peticiones; CP-107 lee las etiquetas del historial; CP-84 cubre el reporte y la cartera por beneficiario, CP-103 la fila implícita del prestamista y CP-109 el filtro «Prestamista» frente a un aportante explícito. Estado del 2026-12-15: **48/48 e2e** con `qa_seed.sql` restaurado, 355/355 unitarias y `build` correctos.
+Cobertura actual: CP-31 a CP-41, CP-101, CP-102 y CP-108 en `e2e/loans.spec.ts`; CP-63 a CP-68 y CP-104 a CP-112 en `e2e/payments.spec.ts`; CP-71 a CP-79, CP-81 a CP-85, CP-103 y CP-109 en `e2e/reports.spec.ts`; CP-86 a CP-89, CP-91, CP-95, CP-96, CP-99 y CP-100 en `e2e/catalogs.spec.ts`. CP-33 intercepta la red con `page.route`; CP-35 comprueba foco, teclado y 375×812; CP-36 verifica que la validación no envía `POST /rest/v1/rpc/create_loan`; CP-37 alterna el tipo de interés; CP-38 intercepta el alta con monto fijo y sin vencimiento; CP-39 valida el reparto; CP-40 lee el desglose del detalle y CP-41 comprueba el bloqueo por pagos vigentes. CP-101 intercepta el alta sin beneficiarios y CP-102 comprueba que el deudor no se ofrece como beneficiario; CP-108 verifica la fila «Prestamista» con «Aporte propio» en el detalle. CP-63 hace lo mismo con `register_payment` y `payments`; CP-64 registra un pago de capital de 60.00 y CP-65 lo anula para devolver el dataset a su estado inicial; CP-67 intercepta `v_loan_movements` para ver el esqueleto y el error; CP-104 y CP-105 registran y anulan un pago de interés y de capital con el interés prorrateado; CP-106 adelanta 100 de interés y comprueba el prepagado de 40.00; CP-107 lee las etiquetas del historial; CP-110 registra y anula una devolución de prepagado; CP-111 comprueba que no se ofrece devolver con capital pendiente y CP-112 valida monto, motivo y tope del prepagado sin peticiones. CP-84 cubre el reporte y la cartera por beneficiario, CP-103 la fila implícita del prestamista y CP-109 el filtro «Prestamista» frente a un aportante explícito. Estado del 2026-12-16: **51/51 e2e** con `qa_seed.sql` restaurado, 372/372 unitarias, `lint`, `ng build` y `format` correctos; pgTAP `people` 34/34, `catalogs` 47/47, `loans` 76/76, `payments` 74/74, `reports` 60/60, `beneficiaries` 47/47 y `prepaid_interest` 44/44.
 
 Reglas: no escribe datos, no usa `data-testid`, espera por estado visible y no por tiempos fijos (salvo la estabilización del calendario) y falla con captura, video y traza.
 

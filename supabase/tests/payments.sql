@@ -18,7 +18,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(73);
+select plan(74);
 
 -- ==============================================================================
 -- Preparación: usuarios sintéticos, catálogos y tablas temporales
@@ -364,8 +364,8 @@ select is(
   (select total_due::text || '|' || paid_amount::text || '|' || balance::text || '|' || financial_status
    from public.v_loan_balances
    where id = (select id from payments_test_loans where key = 'partial')),
-  '1033.00|100.00|933.00|current',
-  'CP-44: el saldo y el estado se recalculan en la base de datos'
+  '1093.00|100.00|993.00|current',
+  'CP-44: el saldo se recalcula con el interés del periodo prorrateado por el pago de capital'
 );
 
 -- ==============================================================================
@@ -405,8 +405,8 @@ select is(
   (select paid_amount::text || '|' || balance::text || '|' || financial_status
    from public.v_loan_balances
    where id = (select id from payments_test_loans where key = 'full')),
-  '508.33|0.00|paid',
-  'CP-45: un pago igual al saldo deja el préstamo cancelado'
+  '550.00|0.00|paid',
+  'CP-45: el pago total deja el capital en cero y el exceso de interés prepagado'
 );
 
 -- ==============================================================================
@@ -531,7 +531,7 @@ with ins as (
   values (
     (select id from payments_test_people where key = 'ana'),
     1000, (select pen from payments_test_ids), 10,
-    public.today() - 30,
+    public.today() - 10,
     (select free_payment from payments_test_ids), 'Solo interés'
   )
   returning id
@@ -610,8 +610,8 @@ select is(
    from public.fn_loan_interest_summary(
      (select id from payments_test_loans where key = 'amortize')
    ) s),
-  '800.00|33.33',
-  'CP-72: el capital pendiente baja y el interés sigue pendiente'
+  '800.00|86.66',
+  'CP-72: el capital pendiente baja y el interés del periodo se prorratea por días'
 );
 
 -- ==============================================================================
@@ -647,6 +647,22 @@ with ins as (
 )
 insert into payments_test_loans select 'typed_back', id from ins;
 
+-- CP-162: préstamo específico para el prepago de interés con capital pendiente.
+with ins as (
+  insert into public.loans (
+    person_id, amount, currency_id, interest_rate,
+    disbursement_date, payment_modality_id, description
+  )
+  values (
+    (select id from payments_test_people where key = 'ana'),
+    1000, (select pen from payments_test_ids), 10,
+    public.today() - 10,
+    (select free_payment from payments_test_ids), 'Prepago tipado'
+  )
+  returning id
+)
+insert into payments_test_loans select 'typed_prepay', id from ins;
+
 select throws_ok(
   format(
     $sql$ select public.register_payment(%L, 10, public.today(), null, null) $sql$,
@@ -672,7 +688,7 @@ select is(
    from public.fn_loan_interest_summary(
      (select id from payments_test_loans where key = 'typed')
    ) s),
-  '1000.00|60.00',
+  '1000.00|160.00',
   'CP-160: el interés baja y el capital no cambia'
 );
 
@@ -691,19 +707,26 @@ select is(
    from public.fn_loan_interest_summary(
      (select id from payments_test_loans where key = 'typed')
    ) s),
-  '900.00|60.00',
-  'CP-161: el capital baja y el interés pendiente no cambia'
+  '900.00|150.00',
+  'CP-161: el capital baja y el interés del periodo se recalcula por días'
 );
 
-select throws_ok(
+select lives_ok(
   format(
-    'select public.register_payment(%L, 61, public.today(), %L, null)',
-    (select id from payments_test_loans where key = 'typed'),
+    'select public.register_payment(%L, 150, public.today(), %L, null)',
+    (select id from payments_test_loans where key = 'typed_prepay'),
     (select payment_interest from payments_test_ids)
   ),
-  'P0001',
-  'El monto supera el interés pendiente a la fecha del pago (RN-07)',
-  'CP-162: un pago de interés que supera el pendiente se rechaza'
+  'CP-162: con capital pendiente un pago de interés mayor al pendiente se acepta'
+);
+
+select is(
+  (select s.interest_outstanding::text || '|' || s.interest_prepaid::text
+   from public.fn_loan_interest_summary(
+     (select id from payments_test_loans where key = 'typed_prepay')
+   ) s),
+  '0.00|50.00',
+  'CP-162: el excedente del pago de interés queda como interés prepagado'
 );
 
 select throws_ok(
@@ -745,8 +768,8 @@ select is(
    from public.fn_loan_interest_summary(
      (select id from payments_test_loans where key = 'typed')
    ) s),
-  '900.00|100.00',
-  'CP-165: la anulación restaura el interés pendiente'
+  '900.00|190.00',
+  'CP-165: la anulación restaura el interés pendiente del periodo'
 );
 
 select public.register_payment(
@@ -757,15 +780,13 @@ select public.register_payment(
   'Interés completo'
 );
 
-select throws_ok(
+select lives_ok(
   format(
     'select public.register_payment(%L, 1, public.today() - 10, %L, null)',
     (select id from payments_test_loans where key = 'typed_back'),
     (select payment_interest from payments_test_ids)
   ),
-  'P0001',
-  'El pago deja sin cobertura el interés de un pago posterior (RN-49)',
-  'CP-166: un pago retroactivo que deja sin cobertura a otro se rechaza'
+  'CP-166: un pago retroactivo de interés se acepta y el exceso se mantiene como prepagado'
 );
 
 select is(
@@ -838,7 +859,7 @@ select is(
   (select paid_amount::text || '|' || balance::text || '|' || financial_status
    from public.v_loan_balances
    where id = (select id from payments_test_loans where key = 'voidpay')),
-  '0.00|516.67|current',
+  '0.00|550.00|current',
   'CP-52: el saldo vuelve a incluir el pago anulado'
 );
 

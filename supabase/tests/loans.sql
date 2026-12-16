@@ -223,8 +223,8 @@ select is(
     select s.interest_accrued
     from public.fn_loan_interest_summary((select id from loans_test where key = 'ana1')) s
   ),
-  16.67::numeric(14,2),
-  'CP-01: el interés se devenga por días desde el desembolso'
+  100.00::numeric(14,2),
+  'CP-01: el interés del primer periodo se reconoce completo desde el desembolso'
 );
 
 select is(
@@ -347,8 +347,8 @@ select is(
     select s.interest_accrued
     from public.fn_loan_interest_summary((select id from loans_test where key = 'prec')) s
   ),
-  102.50::numeric(14,2),
-  'CP-05: el interés se redondea a 2 decimales'
+  205.00::numeric(14,2),
+  'CP-05: el interés se redondea a 2 decimales en cada periodo iniciado'
 );
 
 -- ==============================================================================
@@ -1097,14 +1097,14 @@ select is(
     select s.interest_accrued
     from public.fn_loan_interest_summary((select id from loans_test where key = 'fixed')) s
   ),
-  60.00::numeric(14,2),
-  'CP-110: el monto fijo rinde el valor ingresado en un mes completo'
+  120.00::numeric(14,2),
+  'CP-110: el monto fijo rinde el valor ingresado en cada periodo iniciado'
 );
 
 select is(
   (select total_due from public.v_loan_balances where id = (select id from loans_test where key = 'fixed')),
-  1060.00::numeric(14,2),
-  'CP-111: el total a pagar suma el monto fijo'
+  1120.00::numeric(14,2),
+  'CP-111: el total a pagar suma el monto fijo de los periodos iniciados'
 );
 
 -- CP-112: sin tipo informado se deduce del valor.
@@ -1228,6 +1228,14 @@ with ins as (
 )
 insert into loans_test select 'prorate', id from ins;
 
+select public.register_payment(
+  (select id from loans_test where key = 'prorate'),
+  1000,
+  public.today(),
+  (select payment_capital from loans_test_ids),
+  'Pago total en el día 10'
+);
+
 select is(
   (
     select coalesce(sum(c.interest), 0)
@@ -1238,7 +1246,7 @@ select is(
     where c.kind = 'segment'
   ),
   33.33::numeric(14,2),
-  'CP-120: 10 días de un mes de 30 rinden 33.33'
+  'CP-120: al pagar todo el capital el día 10, el periodo rinde 33.33'
 );
 
 -- CP-121: un mes de 31 días rinde la tasa mensual completa.
@@ -1262,7 +1270,7 @@ select is(
     select coalesce(sum(c.interest), 0)
     from public.fn_loan_interest_core(
       (select id from loans_test where key = 'month31'),
-      date '2026-02-01'
+      date '2026-01-31'
     ) c
     where c.kind = 'segment'
   ),
@@ -1291,7 +1299,7 @@ select is(
     select coalesce(sum(c.interest), 0)
     from public.fn_loan_interest_core(
       (select id from loans_test where key = 'february'),
-      date '2026-02-28'
+      date '2026-02-27'
     ) c
     where c.kind = 'segment'
   ),

@@ -19,8 +19,9 @@ Estados: Pendiente, Borrador, Aprobada, En implementación, Hecha.
 | 012-payment-type | Tipo de pago (capital o interés) con asignación estricta | Hecha |
 | 013-ui-rule-labels | Limpieza de referencias RN-XX en la interfaz | Hecha |
 | 014-beneficiary-capital-provider | Beneficiarios como aportantes de capital (corrige la semántica de 010/011) | Hecha |
+| 015-initial-and-prepaid-interest | Interés inicial pendiente, prorrateo por días y prepago de interés | Hecha |
 
-**Orden de implementación:** 008 → 009 → 010 → 011 → 012 → 013 → 014. La 011 ajusta la semántica de la 010; la 012 depende de los saldos por componente de la 009 y la 011; la 013 es transversal y se aplica al final; la 014 corrige el significado de «beneficiario» (aportante de capital) y la fila implícita.
+**Orden de implementación:** 008 → 009 → 010 → 011 → 012 → 013 → 014 → 015. La 011 ajusta la semántica de la 010; la 012 depende de los saldos por componente de la 009 y la 011; la 013 es transversal y se aplica al final; la 014 corrige el significado de «beneficiario» (aportante de capital) y la fila implícita; la 015 cambia el reconocimiento del interés desde el inicio de cada periodo e incorpora el prepago.
 
 **Prerrequisitos de 001 (completados):** proyecto de desarrollo en Supabase, pgTAP habilitado y `psql` instalado. Monedas y tipos de documento decididos: solo PEN y solo DNI (PA-01 y PA-02 de la spec 001).
 

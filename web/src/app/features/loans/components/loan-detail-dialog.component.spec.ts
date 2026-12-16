@@ -52,6 +52,9 @@ describe('LoanDetailDialogComponent con pagos', () => {
         share: 100,
         interest_accrued: 10,
         interest_paid: 0,
+        interest_refunded: 0,
+        interest_recovered: 0,
+        interest_prepaid: 0,
         interest_outstanding: 10,
         capital_outstanding: 100,
         paid_amount: 0,
@@ -126,6 +129,9 @@ describe('LoanDetailDialogComponent con pagos', () => {
         share: 100,
         interest_accrued: 10,
         interest_paid: 0,
+        interest_refunded: 0,
+        interest_recovered: 0,
+        interest_prepaid: 0,
         interest_outstanding: 10,
         capital_outstanding: 100,
         paid_amount: 0,
@@ -181,6 +187,63 @@ describe('LoanDetailDialogComponent con pagos', () => {
     expect(emitted).toEqual([updatedLoan]);
     expect(addSpy).toHaveBeenCalledWith(
       jasmine.objectContaining({ severity: 'success', summary: 'Pago registrado' }),
+    );
+  });
+
+  it('ofrece devolver el prepagado solo sin capital pendiente', () => {
+    expect(component.canRefund()).toBeFalse();
+
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({
+        capital_outstanding: 0,
+        interest_prepaid: 25,
+        interest_outstanding: 0,
+        balance: 0,
+      }),
+    );
+    expect(component.canRefund()).toBeTrue();
+
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({ capital_outstanding: 100, interest_prepaid: 25 }),
+    );
+    expect(component.canRefund()).toBeFalse();
+
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({
+        status: 'voided',
+        financial_status: 'voided',
+        capital_outstanding: 0,
+        interest_prepaid: 25,
+      }),
+    );
+    expect(component.canRefund()).toBeFalse();
+  });
+
+  it('solo permite anular devoluciones vigentes', () => {
+    expect(component.canVoidRefund(makeMovement({ movement_type: 'interest_refund' }))).toBeTrue();
+    expect(
+      component.canVoidRefund(
+        makeMovement({ movement_type: 'interest_refund_voided', payment_status: 'voided' }),
+      ),
+    ).toBeFalse();
+    expect(component.canVoidRefund(makeMovement())).toBeFalse();
+  });
+
+  it('refresca el préstamo y el historial tras registrar una devolución', async () => {
+    const emitted: Loan[] = [];
+    component.loanUpdated.subscribe((loan) => emitted.push(loan));
+
+    await component.onRefundSaved();
+
+    expect(listMovementsSpy).toHaveBeenCalledTimes(2);
+    expect(listPeriodsSpy).toHaveBeenCalledTimes(2);
+    expect(getByIdSpy).toHaveBeenCalledWith('prestamo-1');
+    expect(emitted).toEqual([updatedLoan]);
+    expect(addSpy).toHaveBeenCalledWith(
+      jasmine.objectContaining({ severity: 'success', summary: 'Devolución registrada' }),
     );
   });
 

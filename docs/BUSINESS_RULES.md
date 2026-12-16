@@ -18,9 +18,11 @@
 | Monto | Capital desembolsado |
 | Interés | Valor fijo calculado una sola vez al registrar el préstamo |
 | Total a pagar | Monto + interés |
-| Pagos vigentes | Pagos no anulados |
-| Pagado | Suma de los pagos vigentes |
-| Saldo | Total a pagar − pagado |
+| Pagos vigentes | Pagos y devoluciones no anulados |
+| Pagado | Suma de los pagos vigentes netos de devoluciones |
+| Saldo | Capital pendiente + interés pendiente (el prepagado se muestra aparte) |
+| Interés prepagado | Interés recuperado que supera el interés generado; se aplica a los siguientes periodos |
+| Devolución de prepagado | Movimiento con fecha y motivo que reduce el interés prepagado cuando ya no hay capital |
 
 ### Glosario de identificadores (español → inglés)
 
@@ -35,6 +37,8 @@
 | Monto | `amount` |
 | Tasa de interés | `interest_rate` |
 | Interés acumulado / pagado / pendiente | `interest_accrued` / `interest_paid` / `interest_outstanding` |
+| Interés recuperado / prepagado / devuelto | `interest_recovered` / `interest_prepaid` / `interest_refunded` |
+| Devolución de prepagado | `loan_refunds` / `interest_refund` |
 | Aporte por beneficiario | `loan_beneficiaries` / `beneficiary` |
 | Total a pagar | `total_due` |
 | Pagado | `paid_amount` |
@@ -149,21 +153,21 @@ La spec 008 (términos del préstamo) está implementada desde la migración 020
 | RN-02 (v2) | `total devengado = capital + interés acumulado a la fecha`. |
 | RN-03 (v2) | `saldo = capital pendiente + interés pendiente`. |
 | RN-04 (v3) | Cada pago se aplica al componente indicado por su tipo: «Interés» paga solo interés y «Capital» reduce solo capital. No hay aplicación cruzada. |
-| RN-07 (v3) | El monto del pago no puede superar el componente pendiente del tipo elegido a la fecha del pago: interés pendiente o capital pendiente. |
+| RN-07 (v4) | El monto del pago debe ser mayor que 0. Capital: no supera el capital pendiente. Interés: si hay capital pendiente puede ser cualquier monto; si no hay capital pendiente, no supera el interés pendiente. |
 | RN-27 | Tasa mensual sobre el capital pendiente al inicio de cada tramo. |
 | RN-28 | Periodos mensuales desde el desembolso, con cierre en el último día del mes si el día no existe. |
-| RN-29 | Prorrateo por días con base de 30 días por mes. |
-| RN-30 | El devengo se corta en `today()`. |
+| RN-29 | Prorrateo por días con base de 30 días por mes; un periodo completo sin cambios de capital equivale a la tasa mensual. |
+| RN-30 (v3) | El interés de un periodo se reconoce completo al iniciar el periodo. Solo se reconoce el periodo en curso y los anteriores; los futuros no se generan hasta su inicio. El periodo en curso se recalcula por días si cambia el capital. |
 | RN-31 | Solo se devenga interés mientras haya capital pendiente. |
-| RN-32 | El pago cubre primero el interés pendiente. |
-| RN-33 | El pago parcial de capital recalcula por días el resto del periodo. |
-| RN-34 | El interés impago se acumula y no genera interés. |
+| RN-32 (v3) | Los pagos de interés cubren el interés pendiente del periodo más antiguo al más reciente; el excedente queda prepagado. |
+| RN-33 (v2) | Un pago de capital recalcula el interés del periodo en curso por días: días transcurridos con el capital anterior y días restantes con el capital nuevo. Si el capital queda en cero, solo se cobran los días transcurridos. |
+| RN-34 | El interés impago se acumula y no genera interés; el prepagado tampoco genera interés. |
 | RN-35 | Cada cuota vence al cierre de su periodo mensual. |
-| RN-36 | Vencido por cuota cerrada impaga o por fecha límite superada; días desde el primer cierre impago. |
+| RN-36 (v2) | «Pendiente» no es «vencido»: el interés del periodo en curso está pendiente desde su inicio y solo se marca vencido al superar el cierre o la fecha límite. Los días de atraso se cuentan desde el primer cierre impago o la fecha límite. |
 | RN-37 | «Por vencer» si el próximo cierre cae dentro de 7 días; «Vencido» con los días transcurridos. |
-| RN-38 | La fecha de pago no es futura (sustituye a PA-01 de la spec 004). |
-| RN-39 | Anular un pago recalcula todo el historial de forma cronológica. |
-| RN-40 | Intereses generados = acumulados; recuperados = pagados; por cobrar = diferencia. |
+| RN-38 | La fecha de pago no es futura ni anterior al desembolso. |
+| RN-39 | Anular un pago o registrar uno retroactivo recalcula todo el historial de forma cronológica. |
+| RN-40 (v3) | Interés generado = interés reconocido de los periodos iniciados. Interés recuperado = pagos de interés vigentes − devoluciones vigentes, incluido el prepagado. Interés pendiente = `max(generado − recuperado, 0)`. Interés prepagado = `max(recuperado − generado, 0)`. |
 
 ### 10.3 Beneficiarios (specs 010, 011 y 014)
 
@@ -183,10 +187,11 @@ La spec 008 (términos del préstamo) está implementada desde la migración 020
 | Indicador | Cálculo |
 |---|---|
 | Total prestado | Suma de capital |
-| Total recuperado | Suma de pagos vigentes (interés + capital) |
+| Total recuperado | Suma de pagos vigentes (interés + capital) netos de devoluciones |
 | Intereses generados | Suma del interés acumulado a la fecha |
-| Intereses recuperados | Suma del interés pagado |
-| Intereses por cobrar | Intereses generados − recuperados |
+| Intereses recuperados | Suma del interés recuperado, incluido el prepagado y neto de devoluciones |
+| Intereses prepagados | Suma del interés prepagado por préstamo, sin compensarlo con el pendiente |
+| Intereses por cobrar | `max(intereses generados − recuperados, 0)` por préstamo |
 | Saldo pendiente | Capital pendiente + interés pendiente |
 | Conteos | Préstamos vigentes, vencidos y cancelados |
 
@@ -199,3 +204,17 @@ Los filtros no cambian: moneda obligatoria, rango de desembolso, persona y estad
 | RN-47 | Todo pago indica un tipo activo del catálogo de sistema `payment_type`: `capital` o `interest`. El tipo es obligatorio y no se edita después. |
 | RN-48 | Un pago de interés no amortiza capital y un pago de capital no paga interés. El interés pendiente se acumula sin generar interés (RN-34). |
 | RN-49 | Un pago retroactivo o una anulación no pueden dejar pagos existentes sin cobertura en su componente; la operación se rechaza y se revierte. |
+
+### 10.6 Interés inicial, prepago y devoluciones (spec 015)
+
+> Sustituye RN-07, RN-30, RN-32, RN-33, RN-36 y RN-40. El detalle técnico está en `specs/015-initial-and-prepaid-interest/spec.md`.
+
+| ID | Regla |
+|---|---|
+| RN-49 (v2) | Un pago retroactivo o una anulación no pueden dejar pagos existentes sin cobertura en su componente; el interés que excede lo reconocido se convierte en prepagado y no se rechaza por ese motivo. Solo los saldos de capital negativos se rechazan. |
+| RN-50 | El interés del primer periodo queda pendiente desde la fecha de desembolso; el préstamo no se marca vencido antes del cierre. |
+| RN-51 | El excedente de un pago de interés sobre el interés pendiente queda prepagado y se consume automáticamente al iniciar los siguientes periodos, en orden cronológico. El pago no se divide ni se duplica en el historial. |
+| RN-52 | Si al pagar capital el interés reconocido baja por debajo del interés ya recuperado, la diferencia queda como interés prepagado. |
+| RN-53 | Con capital pendiente cero, el prepagado se devuelve mediante un movimiento con fecha no futura y motivo obligatorio; la devolución no supera el prepagado vigente a esa fecha ni al día de hoy. |
+| RN-54 | Las devoluciones reducen el interés recuperado y el prepagado; no se editan ni se borran. Un error se corrige anulando la devolución con motivo. No se puede anular un pago de interés que deje devoluciones vigentes sin respaldo ni un préstamo con devoluciones vigentes. |
+| RN-55 | El interés prepagado se reparte entre los beneficiarios en la misma proporción que el capital aportado (RN-44); las devoluciones reducen ese reparto. |

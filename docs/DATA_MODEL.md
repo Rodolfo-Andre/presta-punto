@@ -24,7 +24,7 @@ catalogs ──(document_type)───────────────> peo
 
 ## 3. Tablas
 
-> Las columnas de `loans` y las vistas de esta sección y de las secciones 4 a 7 describen el modelo previo a las specs 009 y 010. Los cambios vigentes están en la sección 11.
+> Las columnas de `loans` y las vistas de esta sección y de las secciones 4 a 7 describen el modelo previo a las specs 009 y 010. Los cambios vigentes están en las secciones 11 a 14.
 
 ### 3.1 `catalog_types` (tipos extensibles)
 
@@ -121,6 +121,22 @@ Una persona puede tener varios préstamos activos (RN-22); no hay restricción d
 
 Un trigger impide modificar cualquier campo salvo los de anulación (RN-09).
 
+### 3.6 `loan_refunds` (spec 015)
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | uuid PK | `gen_random_uuid()` |
+| owner_id | uuid | FK a `auth.users`, RLS |
+| loan_id | uuid | FK a `loans` |
+| amount | numeric(14,2) | `> 0`; no supera el prepagado vigente (RN-53) |
+| refund_date | date | No futura ni anterior al desembolso |
+| reason | text | Obligatorio, no vacío |
+| status | text | `active` o `voided` |
+| void_reason, voided_at | text, timestamptz null | Obligatorios si `status = 'voided'` |
+| created_at | timestamptz | `now()` |
+
+Un trigger valida fecha, motivo y que el préstamo no esté anulado; otro impide modificar la fila salvo la anulación (RN-54). Se escribe solo por las RPC `register_interest_refund` y `void_interest_refund`.
+
 ## 4. Validar el tipo de catálogo con una clave foránea
 
 Para que `currency_id` solo pueda apuntar a un catálogo de tipo `currency`, la tabla `loans` lleva una columna auxiliar `currency_catalog_type text not null default 'currency' check (currency_catalog_type = 'currency')` y una clave foránea compuesta `(currency_id, currency_catalog_type) → catalogs (id, type)`. Lo mismo se hace con `payment_modality`, `interest_type` y `document_type`. Se valida en las pruebas de base de datos.
@@ -159,13 +175,13 @@ Vista `security_invoker = true` para el listado de préstamos. Parte de `v_loan_
 
 ## 6. Vista de movimientos
 
-`v_loan_movements` une, por préstamo: el desembolso (desde `loans`), cada pago con su fecha original, estado y tipo (desde `payments`), cada anulación de pago con su fecha y motivo y la anulación del préstamo si existe. Un pago anulado aparece como dos movimientos: el pago original con estado `voided` y la anulación. Incluye `movement_id` (id del pago o del préstamo), `movement_type`, `movement_date`, `amount`, `notes`, `void_reason`, `payment_status`, `payment_type_id`, `payment_type_name` y `created_at`. El desembolso y la anulación del préstamo llevan el tipo en `null`. No requiere tabla propia y se ordena del más reciente al más antiguo.
+`v_loan_movements` une, por préstamo: el desembolso (desde `loans`), cada pago con su fecha original, estado y tipo (desde `payments`), cada anulación de pago con su fecha y motivo, cada devolución de prepagado como `interest_refund`, cada anulación de devolución como `interest_refund_voided` y la anulación del préstamo si existe. Un pago anulado aparece como dos movimientos: el pago original con estado `voided` y la anulación. Incluye `movement_id` (id del pago, la devolución o el préstamo), `movement_type`, `movement_date`, `amount`, `notes`, `void_reason`, `payment_status`, `payment_type_id`, `payment_type_name` y `created_at`. El desembolso, la anulación del préstamo y las devoluciones llevan el tipo en `null`. No requiere tabla propia y se ordena del más reciente al más antiguo.
 
 ## 6. Vistas de reportes
 
 ### 6.1 `v_report_loans`
 
-Vista `security_invoker = true` sobre `v_loans_overview` que excluye los préstamos anulados (`financial_status = 'voided'`). Expone solo las columnas del reporte: `id`, `owner_id`, `person_id`, `person_full_name`, `amount`, `interest_amount`, `total_due`, `paid_amount`, `balance`, `interest_recovered`, `disbursement_date`, `due_date`, `financial_status`, `currency_id`, `currency_code` y `currency_name`. No incluye el documento de identidad. No recalcula importes ni estados.
+Vista `security_invoker = true` sobre `v_loans_overview` que excluye los préstamos anulados (`financial_status = 'voided'`). Expone solo las columnas del reporte: `id`, `owner_id`, `person_id`, `person_full_name`, `amount`, `interest_accrued`, `interest_paid`, `interest_refunded`, `interest_recovered`, `interest_prepaid`, `interest_outstanding`, `total_due`, `paid_amount`, `balance`, `disbursement_date`, `due_date`, `next_due_date`, `financial_status`, `currency_id`, `currency_code` y `currency_name`. No incluye el documento de identidad. No recalcula importes ni estados.
 
 ### 6.2 `v_report_currencies`
 
@@ -175,10 +191,12 @@ Vista `security_invoker = true` con las monedas que tienen al menos un préstamo
 
 | Función | Qué hace |
 |---|---|
-| `register_payment(p_loan_id, p_amount, p_payment_date, p_payment_type_id, p_notes)` | Bloquea la fila del préstamo, valida RN-07, RN-08, RN-11, RN-38 y RN-47 a RN-49, normaliza notas vacías a `null` e inserta el pago. Rechaza fechas futuras. |
-| `void_payment(p_payment_id, p_reason)` | Marca el pago como anulado con motivo (RN-09) |
-| `void_loan(p_loan_id, p_reason)` | Valida RN-14 y anula el préstamo |
-| `get_report_summary(p_currency_code, p_from, p_to, p_person_id, p_status)` | Resumen de cartera para una moneda obligatoria y filtros opcionales: total prestado, recuperado, intereses generados y recuperados, saldo pendiente y conteos por estado. `security invoker` |
+| `register_payment(p_loan_id, p_amount, p_payment_date, p_payment_type_id, p_notes)` | v5: bloquea la fila del préstamo y valida RN-07 v4, RN-08, RN-11, RN-38, RN-47, RN-48 y RN-49 v2; permite adelantar interés si hay capital pendiente. Normaliza notas vacías a `null` e inserta el pago. |
+| `register_interest_refund(p_loan_id, p_amount, p_refund_date, p_reason)` | Nueva RPC transaccional: valida RN-53 y registra la devolución del prepagado con motivo. |
+| `void_interest_refund(p_refund_id, p_reason)` | Nueva RPC: anula una devolución con motivo, sin borrarla (RN-54). |
+| `void_payment(p_payment_id, p_reason)` | Marca el pago como anulado con motivo (RN-09); rechaza la anulación si deja devoluciones de prepagado vigentes sin respaldo (RN-54). |
+| `void_loan(p_loan_id, p_reason)` | Valida RN-14 y anula el préstamo; rechaza la anulación si tiene devoluciones vigentes (RN-54). |
+| `get_report_summary(p_currency_code, p_from, p_to, p_person_id, p_status)` | Resumen de cartera para una moneda obligatoria y filtros opcionales: total prestado, recuperado, intereses generados, recuperados y prepagados, saldo pendiente y conteos por estado. `security invoker` |
 | `get_catalog_usage(p_catalog_id)` | Devuelve `loans_count`, `people_count` y `total_count` de las referencias visibles al catálogo. `security invoker`, `stable`; alimenta el bloqueo de desactivación (RN-24) |
 | `today()` | Fecha actual en la zona horaria de negocio (`America/Lima`) |
 
@@ -191,6 +209,7 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 | people | `owner_id = (select auth.uid())` | Mismo criterio; `INSERT` y `UPDATE`. Sin `DELETE`: la baja es lógica (`deleted_at`, RN-15). |
 | loans | `owner_id = (select auth.uid())` | Mismo criterio; `INSERT` y `UPDATE` acotado por RN-13. La anulación va por `void_loan` (RN-14). Sin `DELETE`. |
 | payments | `owner_id = (select auth.uid())` | Solo mediante las funciones RPC |
+| loan_refunds | `owner_id = (select auth.uid())` | Solo mediante las funciones RPC; `authenticated` solo tiene `select` |
 | catalogs | `owner_id is null or owner_id = (select auth.uid())` | Solo filas propias con `is_system = false`; sin `DELETE` |
 | catalog_types | `true` para `authenticated` | Sin escritura para usuarios; se mantiene por migración/seed |
 
@@ -207,6 +226,7 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 - `loans (owner_id, disbursement_date desc, id)` para el listado por defecto de la spec 003.
 - `payments (loan_id)` donde `status = 'active'`.
 - `payments (loan_id, payment_date, created_at)` para el historial completo, incluidos los pagos anulados.
+- `loan_refunds (loan_id)` y `loan_refunds (owner_id, loan_id)` para el historial y las devoluciones vigentes.
 - `catalogs (type, is_active, sort_order)`.
 
 ## 10. Datos iniciales (seed)
@@ -249,3 +269,22 @@ Documentados en `specs/014-beneficiary-capital-provider/`. Aplicados en desarrol
 | `v_loan_beneficiary_balances` | La fila implícita pasa a ser el prestamista: `person_id = null`, `person_full_name = 'Prestamista'`, `beneficiary_id = loan.id`, `amount = capital`, `share = 100`, `is_implicit = true`. El deudor nunca aparece como beneficiario (RN-42 v3, RN-45 v3) |
 | `v_report_beneficiaries` | Conserva `is_implicit`; expone la fila del prestamista en préstamos no anulados sin aportantes explícitos. El filtro «Prestamista» usa `is_implicit = true` |
 | Reportes | El filtro por una persona solo devuelve los préstamos donde esa persona aportó capital |
+
+## 14. Cambios de la spec 015 (aplicados)
+
+Documentados en `specs/015-initial-and-prepaid-interest/`. Aplicados en desarrollo con la migración 027. El interés se reconoce al iniciar cada periodo, se prorratea por días ante cambios de capital y el excedente de un pago de interés queda prepagado.
+
+| Elemento | Cambio |
+|---|---|
+| `loan_refunds` (nueva) | Devoluciones del prepagado con `amount`, `refund_date`, `reason`, `status` y datos de anulación; RLS por `owner_id` y solo lectura para `authenticated` |
+| `fn_loan_interest_core` | Reconoce el periodo en curso completo, proyecta los días restantes con el capital vigente, corta al llegar a capital cero y divide el periodo en tramos por pagos de capital |
+| `fn_loan_payment_allocations` | Los pagos de interés cubren periodos reconocidos en orden FIFO; `prepaid_portion` expone el excedente |
+| `fn_loan_interest_summary` | Agrega `interest_prepaid` e `interest_refunded`; `interest_outstanding = max(generado − recuperado, 0)` |
+| `fn_loan_balance_at` | Saldo de capital e interés con la semántica de RN-40 v3 |
+| Funciones | `register_payment` v5; `register_interest_refund` y `void_interest_refund`; `void_payment` y `void_loan` protegidos frente a devoluciones vigentes; `get_report_summary` con `interest_prepaid` |
+| `v_loan_interest_periods` | Estado `paid` si el periodo está cubierto (incluido el prepagado), `pending` si sigue abierto sin pago, luego `due`/`partial` |
+| `v_loan_balances` / `v_loans_overview` | Exponen `interest_paid`, `interest_refunded`, `interest_recovered`, `interest_prepaid`; `balance` sin negativos |
+| `v_loan_alerts` | La alerta usa el interés pendiente del primer periodo iniciado; un periodo abierto no se marca vencido |
+| `v_report_loans` / `v_report_currencies` | Columnas de interés recuperado y prepagado; las monedas se derivan de la cartera vigente |
+| `v_loan_movements` | Incluye `interest_refund` e `interest_refund_voided` |
+| `v_loan_beneficiary_balances` / `v_report_beneficiaries` | Reparten interés recuperado, prepagado y devuelto según el capital aportado (RN-44, RN-55) |

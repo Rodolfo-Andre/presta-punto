@@ -22,6 +22,8 @@ import {
   movementStatusDisplay,
   movementTrackKey,
 } from '../../payments/utils/payment-format';
+import { InterestRefundDialogComponent } from '../../payments/components/interest-refund-dialog.component';
+import { InterestRefundVoidDialogComponent } from '../../payments/components/interest-refund-void-dialog.component';
 import { PaymentFormDialogComponent } from '../../payments/components/payment-form-dialog.component';
 import { PaymentVoidDialogComponent } from '../../payments/components/payment-void-dialog.component';
 import { PaymentMovement } from '../../payments/models/payment.model';
@@ -36,6 +38,8 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
     MessageModule,
     SkeletonModule,
     TagModule,
+    InterestRefundDialogComponent,
+    InterestRefundVoidDialogComponent,
     PaymentFormDialogComponent,
     PaymentVoidDialogComponent,
   ],
@@ -47,7 +51,9 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
-      [closeOnEscape]="!paymentFormVisible() && !voidPayment()"
+      [closeOnEscape]="
+        !paymentFormVisible() && !voidPayment() && !refundFormVisible() && !voidRefund()
+      "
       styleClass="app-dialog-lg"
       header="Detalle del préstamo"
     >
@@ -64,9 +70,8 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
           </p-message>
         } @else if (dueSoonLabel(loan().days_to_due); as label) {
           <p-message severity="info" styleClass="w-full" aria-live="polite">
-            {{ label }}. Próximo cierre:
-            {{ formatDateOnly(loan().next_due_date) }}. Interés del periodo:
-            {{ formatCurrency(loan().interest_accrued, loan().currency_code) }}.
+            {{ label }}. Próximo cierre: {{ formatDateOnly(loan().next_due_date) }}. Interés del
+            periodo: {{ formatCurrency(loan().interest_accrued, loan().currency_code) }}.
           </p-message>
         }
 
@@ -113,6 +118,28 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
               {{ formatCurrency(loan().capital_outstanding, loan().currency_code) }}
             </p>
           </div>
+          @if (loan().interest_prepaid > 0) {
+            <div
+              class="col-span-2 app-card app-card-pad-sm flex flex-wrap items-center justify-between gap-3"
+            >
+              <div>
+                <p class="app-stat-label">Interés prepagado</p>
+                <p class="app-stat-value-sm text-right">
+                  {{ formatCurrency(loan().interest_prepaid, loan().currency_code) }}
+                </p>
+                <p class="text-xs app-text-muted">Se consume al iniciar los siguientes periodos.</p>
+              </div>
+              @if (canRefund()) {
+                <p-button
+                  label="Devolver prepagado"
+                  icon="pi pi-replay"
+                  severity="secondary"
+                  [outlined]="true"
+                  (onClick)="openRefundForm()"
+                />
+              }
+            </div>
+          }
           <div
             class="col-span-2 app-card app-card-pad-sm app-card-accent flex flex-wrap items-baseline justify-between gap-2"
           >
@@ -439,6 +466,14 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
                         [text]="true"
                         (onClick)="openVoid(movement)"
                       />
+                    } @else if (canVoidRefund(movement)) {
+                      <p-button
+                        label="Anular devolución"
+                        icon="pi pi-ban"
+                        severity="danger"
+                        [text]="true"
+                        (onClick)="openVoidRefund(movement)"
+                      />
                     }
                   </div>
                 </li>
@@ -507,6 +542,23 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
         (closed)="voidPayment.set(null)"
       />
     }
+
+    @if (refundFormVisible()) {
+      <app-interest-refund-dialog
+        [loan]="loan()"
+        (saved)="onRefundSaved()"
+        (closed)="refundFormVisible.set(false)"
+      />
+    }
+
+    @if (voidRefund(); as refund) {
+      <app-interest-refund-void-dialog
+        [loan]="loan()"
+        [refund]="refund"
+        (voided)="onRefundVoided()"
+        (closed)="voidRefund.set(null)"
+      />
+    }
   `,
 })
 export class LoanDetailDialogComponent implements OnInit {
@@ -532,6 +584,8 @@ export class LoanDetailDialogComponent implements OnInit {
   readonly beneficiariesError = signal<string | null>(null);
   readonly paymentFormVisible = signal<boolean>(false);
   readonly voidPayment = signal<PaymentMovement | null>(null);
+  readonly refundFormVisible = signal<boolean>(false);
+  readonly voidRefund = signal<PaymentMovement | null>(null);
 
   readonly dueSoonLabel = dueSoonLabel;
   readonly formatCurrency = formatCurrency;
@@ -551,6 +605,12 @@ export class LoanDetailDialogComponent implements OnInit {
   readonly canRegisterPayment = computed<boolean>(
     () => this.loan().status === 'active' && this.loan().balance > 0,
   );
+  readonly canRefund = computed<boolean>(
+    () =>
+      this.loan().status === 'active' &&
+      this.loan().interest_prepaid > 0 &&
+      this.loan().capital_outstanding <= 0,
+  );
   readonly status = computed(() => LOAN_STATUS_DISPLAY[this.loan().financial_status]);
 
   ngOnInit(): void {
@@ -565,6 +625,10 @@ export class LoanDetailDialogComponent implements OnInit {
 
   canVoid(movement: PaymentMovement): boolean {
     return movement.movement_type === 'payment' && movement.payment_status === 'active';
+  }
+
+  canVoidRefund(movement: PaymentMovement): boolean {
+    return movement.movement_type === 'interest_refund' && movement.payment_status === 'active';
   }
 
   async loadMovements(): Promise<void> {
@@ -631,6 +695,16 @@ export class LoanDetailDialogComponent implements OnInit {
     this.voidPayment.set(movement);
   }
 
+  openRefundForm(): void {
+    if (this.canRefund()) {
+      this.refundFormVisible.set(true);
+    }
+  }
+
+  openVoidRefund(movement: PaymentMovement): void {
+    this.voidRefund.set(movement);
+  }
+
   async onPaymentSaved(): Promise<void> {
     this.paymentFormVisible.set(false);
     await this.afterPaymentChange('Pago registrado', 'El pago se registró correctamente.');
@@ -641,6 +715,22 @@ export class LoanDetailDialogComponent implements OnInit {
     await this.afterPaymentChange(
       'Pago anulado',
       'El pago quedó anulado y se conserva en el historial.',
+    );
+  }
+
+  async onRefundSaved(): Promise<void> {
+    this.refundFormVisible.set(false);
+    await this.afterPaymentChange(
+      'Devolución registrada',
+      'La devolución se registró correctamente.',
+    );
+  }
+
+  async onRefundVoided(): Promise<void> {
+    this.voidRefund.set(null);
+    await this.afterPaymentChange(
+      'Devolución anulada',
+      'La devolución quedó anulada y el prepagado vuelve a estar disponible.',
     );
   }
 

@@ -4,7 +4,12 @@ import { SupabaseService } from '../../../core/supabase/supabase.service';
 import { matchErrorMessage, PERMISSION_ERROR_MESSAGE } from '../../../core/utils/postgrest-error';
 import type { ErrorMessageRule } from '../../../core/utils/postgrest-error';
 import { trimToNull } from '../../../core/utils/text';
-import { PaymentInput, PaymentMovement, PaymentTypeOption } from '../models/payment.model';
+import {
+  InterestRefundInput,
+  PaymentInput,
+  PaymentMovement,
+  PaymentTypeOption,
+} from '../models/payment.model';
 
 const MOVEMENT_COLUMNS = [
   'movement_id',
@@ -34,17 +39,40 @@ export function normalizePaymentNotes(value: string | null | undefined): string 
 
 const PAYMENT_BUSINESS_RULES: readonly ErrorMessageRule[] = [
   ['motivo de anulación', 'El motivo de anulación es obligatorio.'],
+  ['motivo de la devolución', 'El motivo de la devolución es obligatorio.'],
   ['ya se encuentra anulado', 'El pago ya está anulado.'],
   ['ya anulado', 'El pago ya está anulado.'],
+  ['devolución ya se encuentra anulada', 'La devolución ya está anulada.'],
   ['tipo de pago válido', 'Selecciona un tipo de pago válido.'],
   ['supera el interés pendiente', 'El monto no puede superar el interés pendiente.'],
   ['supera el capital pendiente', 'El monto no puede superar el capital pendiente.'],
   ['superar el saldo pendiente', 'El monto no puede superar el saldo pendiente.'],
   ['mayor a 0', 'El monto debe ser mayor que 0.'],
+  ['monto de la devolución debe ser mayor', 'El monto de la devolución debe ser mayor que 0.'],
+  ['fecha de devolución es obligatoria', 'La fecha de devolución es obligatoria.'],
+  [
+    'fecha de devolución no puede ser anterior',
+    'La fecha de devolución no puede ser anterior al desembolso.',
+  ],
+  ['fecha de devolución no puede ser futura', 'La fecha de devolución no puede ser futura.'],
+  [
+    'se puede devolver interés prepagado',
+    'Solo se puede devolver el interés prepagado cuando no hay capital pendiente.',
+  ],
+  ['supera el interés prepagado vigente', 'El monto no puede superar el interés prepagado.'],
+  [
+    'devoluciones de interés prepagado vigentes',
+    'No se puede anular el pago porque hay devoluciones de interés prepagado vigentes. Anula primero las devoluciones.',
+  ],
+  [
+    'devoluciones vigentes',
+    'No se puede anular el préstamo porque tiene devoluciones de interés prepagado vigentes.',
+  ],
   ['RN-08', 'El préstamo no está disponible para recibir pagos.'],
   ['RN-11', 'La fecha de pago no puede ser anterior al desembolso.'],
   ['fecha de pago es obligatoria', 'La fecha de pago es obligatoria.'],
   ['Pago no encontrado', 'El pago no existe o no tienes permiso para verlo.'],
+  ['Devolución no encontrada', 'La devolución no existe o no tienes permiso para verla.'],
   ['Préstamo no encontrado', 'El préstamo no existe o no tienes permiso para verlo.'],
 ];
 
@@ -103,6 +131,42 @@ export class PaymentsService {
       p_payment_date: input.payment_date,
       p_payment_type_id: input.payment_type_id,
       p_notes: normalizePaymentNotes(input.notes),
+    });
+
+    if (error) {
+      throw new PaymentsError(translatePaymentsError(error));
+    }
+  }
+
+  /** Devuelve interés prepagado cuando el capital pendiente es cero (RN-53). */
+  async registerInterestRefund(loanId: string, input: InterestRefundInput): Promise<void> {
+    const reason = input.reason.trim();
+    if (reason.length === 0) {
+      throw new PaymentsError('El motivo de la devolución es obligatorio.');
+    }
+
+    const { error } = await this.supabase.client.rpc('register_interest_refund', {
+      p_loan_id: loanId,
+      p_amount: input.amount,
+      p_refund_date: input.refund_date,
+      p_reason: reason,
+    });
+
+    if (error) {
+      throw new PaymentsError(translatePaymentsError(error));
+    }
+  }
+
+  /** Anula una devolución de prepagado conservando el registro y el motivo (RN-54). */
+  async voidInterestRefund(refundId: string, reason: string): Promise<void> {
+    const cleanReason = reason.trim();
+    if (cleanReason.length === 0) {
+      throw new PaymentsError('El motivo de anulación es obligatorio.');
+    }
+
+    const { error } = await this.supabase.client.rpc('void_interest_refund', {
+      p_refund_id: refundId,
+      p_reason: cleanReason,
     });
 
     if (error) {

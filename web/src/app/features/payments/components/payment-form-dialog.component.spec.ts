@@ -76,16 +76,15 @@ describe('PaymentFormDialogComponent', () => {
     expect(registerSpy).not.toHaveBeenCalled();
   });
 
-  it('valida el monto contra el interés pendiente al cambiar de tipo', () => {
+  it('permite adelantar interés sin tope mientras haya capital pendiente (RN-07 v4)', () => {
     component.form.controls.amount.setValue(50);
     expect(component.form.controls.amount.valid).toBeTrue();
 
     component.form.controls.payment_type_id.setValue('tipo-interes');
 
-    expect(component.form.controls.amount.hasError('amountAboveAvailable')).toBeTrue();
-    expect(component.amountAvailableError()).toBe(
-      'El monto no puede superar el interés pendiente.',
-    );
+    expect(component.interestUnlimited()).toBeTrue();
+    expect(component.form.controls.amount.hasError('amountAboveAvailable')).toBeFalse();
+    expect(component.form.controls.amount.valid).toBeTrue();
   });
 
   it('no registra una fecha anterior al desembolso', async () => {

@@ -111,7 +111,7 @@ import { ReportsError } from '../services/reports.service';
               [loading]="loading()"
               [rowHover]="true"
               dataKey="id"
-              [tableStyle]="{ 'min-width': '64rem' }"
+              [tableStyle]="{ 'min-width': '72rem' }"
               (onLazyLoad)="onLazyLoad($event)"
             >
               <ng-template #header>
@@ -120,6 +120,7 @@ import { ReportsError } from '../services/reports.service';
                   <th scope="col" class="text-right">Monto</th>
                   <th scope="col" class="text-right hidden lg:table-cell">Interés acumulado</th>
                   <th scope="col" class="text-right hidden xl:table-cell">Interés pendiente</th>
+                  <th scope="col" class="text-right hidden xl:table-cell">Interés prepagado</th>
                   <th scope="col" class="text-right hidden md:table-cell">Total a pagar</th>
                   <th scope="col" class="text-right hidden xl:table-cell">Pagado</th>
                   <th scope="col" class="text-right">Saldo</th>
@@ -140,6 +141,9 @@ import { ReportsError } from '../services/reports.service';
                   </td>
                   <td class="text-right tabular-nums whitespace-nowrap hidden xl:table-cell">
                     {{ formatCurrency(row.interest_outstanding, row.currency_code) }}
+                  </td>
+                  <td class="text-right tabular-nums whitespace-nowrap hidden xl:table-cell">
+                    {{ formatCurrency(row.interest_prepaid, row.currency_code) }}
                   </td>
                   <td class="text-right tabular-nums whitespace-nowrap hidden md:table-cell">
                     {{ formatCurrency(row.total_due, row.currency_code) }}
@@ -211,7 +215,7 @@ import { ReportsError } from '../services/reports.service';
                 [loading]="beneficiariesLoading()"
                 [rowHover]="true"
                 dataKey="beneficiary_id"
-                [tableStyle]="{ 'min-width': '56rem' }"
+                [tableStyle]="{ 'min-width': '68rem' }"
                 (onLazyLoad)="onBeneficiaryLazyLoad($event)"
               >
                 <ng-template #header>
@@ -222,6 +226,8 @@ import { ReportsError } from '../services/reports.service';
                     <th scope="col" class="text-right hidden xl:table-cell">% capital</th>
                     <th scope="col" class="text-right hidden md:table-cell">Interés acumulado</th>
                     <th scope="col" class="text-right hidden xl:table-cell">Interés pendiente</th>
+                    <th scope="col" class="text-right hidden xl:table-cell">Interés recuperado</th>
+                    <th scope="col" class="text-right hidden xl:table-cell">Interés prepagado</th>
                     <th scope="col" class="text-right hidden lg:table-cell">Capital pendiente</th>
                     <th scope="col" class="text-right">Saldo</th>
                     <th scope="col" class="text-left">Estado</th>
@@ -256,6 +262,12 @@ import { ReportsError } from '../services/reports.service';
                     </td>
                     <td class="text-right tabular-nums whitespace-nowrap hidden xl:table-cell">
                       {{ formatCurrency(row.interest_outstanding, row.currency_code) }}
+                    </td>
+                    <td class="text-right tabular-nums whitespace-nowrap hidden xl:table-cell">
+                      {{ formatCurrency(row.interest_recovered, row.currency_code) }}
+                    </td>
+                    <td class="text-right tabular-nums whitespace-nowrap hidden xl:table-cell">
+                      {{ formatCurrency(row.interest_prepaid, row.currency_code) }}
                     </td>
                     <td class="text-right tabular-nums whitespace-nowrap hidden lg:table-cell">
                       {{ formatCurrency(row.capital_outstanding, row.currency_code) }}

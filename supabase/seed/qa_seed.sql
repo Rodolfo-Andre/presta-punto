@@ -5,10 +5,11 @@
 -- Es destructivo: borra los pagos, préstamos, personas y catálogos propios del
 -- único usuario y los recrea. Nunca ejecutarlo en producción.
 --
--- Deja 3 personas activas y 13 préstamos con estados Vigente, Vencido, Cancelado
+-- Deja 3 personas activas y 16 préstamos con estados Vigente, Vencido, Cancelado
 -- y Anulado, tasa 0, montos con miles y decimales, descripciones vacías, dos
 -- préstamos con la misma fecha de desembolso (desempate por id), un pago
--- anulado con su motivo y fechas relativas a `public.today()` para que el
+-- anulado con su motivo, interés inicial pendiente, prepago de interés y una
+-- devolución de prepagado, con fechas relativas a `public.today()` para que el
 -- dataset no caduque. Todos usan interés porcentual; el tipo lo deduce el
 -- trigger de la migración 021 a partir de la tasa informada (RN-25).
 --
@@ -37,6 +38,7 @@ end
 $$;
 
 -- 2. Limpieza (solo desarrollo), en orden de claves foráneas.
+delete from public.loan_refunds where owner_id = current_setting('qa.owner_id')::uuid;
 delete from public.payments where owner_id = current_setting('qa.owner_id')::uuid;
 delete from public.loan_beneficiaries where owner_id = current_setting('qa.owner_id')::uuid;
 delete from public.loans where owner_id = current_setting('qa.owner_id')::uuid;
@@ -123,6 +125,16 @@ values
    public.today() - 1, public.today() + 29,
    (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
    'QA · Reciente'),
+  ('22222222-2222-4222-8222-000000000014', '11111111-1111-4111-8111-000000000001', 1000.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 10.00,
+   public.today() - 5, public.today() + 25,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Interés inicial y pago parcial'),
+  ('22222222-2222-4222-8222-000000000015', '11111111-1111-4111-8111-000000000002', 1000.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 10.00,
+   public.today() - 30, public.today() + 30,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Prepago de interés'),
 
   -- Vencidos
   ('22222222-2222-4222-8222-000000000004', '11111111-1111-4111-8111-000000000002', 10000.00,
@@ -152,6 +164,11 @@ values
    public.today() - 120, public.today() - 90,
    (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
    'QA · Pagado sin interés'),
+  ('22222222-2222-4222-8222-000000000016', '11111111-1111-4111-8111-000000000003', 1000.00,
+   (select id from public.catalogs where type = 'currency' and code = 'PEN'), 10.00,
+   public.today() - 10, public.today() + 20,
+   (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
+   'QA · Devolución de prepagado'),
 
   -- Anulados (se anulan en la sección 7)
   ('22222222-2222-4222-8222-000000000009', '11111111-1111-4111-8111-000000000001', 750.00,
@@ -212,6 +229,50 @@ select public.register_payment(
   'QA · Pago total'
 );
 
+-- 7b. Escenarios de la spec 015: interés inicial con pago parcial, prepago de
+--     interés y devolución del prepagado después de cancelar el capital.
+select public.register_payment(
+  '22222222-2222-4222-8222-000000000014',
+  200.00,
+  public.today() - 2,
+  (select id from public.catalogs where type = 'payment_type' and code = 'capital'),
+  'QA · Pago parcial de capital'
+);
+select public.register_payment(
+  '22222222-2222-4222-8222-000000000015',
+  100.00,
+  public.today() - 30,
+  (select id from public.catalogs where type = 'payment_type' and code = 'interest'),
+  'QA · Interés del primer periodo'
+);
+select public.register_payment(
+  '22222222-2222-4222-8222-000000000015',
+  200.00,
+  public.today(),
+  (select id from public.catalogs where type = 'payment_type' and code = 'interest'),
+  'QA · Interés del segundo periodo y prepago'
+);
+select public.register_payment(
+  '22222222-2222-4222-8222-000000000016',
+  100.00,
+  public.today(),
+  (select id from public.catalogs where type = 'payment_type' and code = 'interest'),
+  'QA · Interés del periodo'
+);
+select public.register_payment(
+  '22222222-2222-4222-8222-000000000016',
+  1000.00,
+  public.today(),
+  (select id from public.catalogs where type = 'payment_type' and code = 'capital'),
+  'QA · Pago total del capital'
+);
+select public.register_interest_refund(
+  '22222222-2222-4222-8222-000000000016',
+  66.67,
+  public.today(),
+  'QA · Devolución del interés prepagado'
+);
+
 -- 8. Pago anulado: deja el pago original y su anulación en el historial del préstamo 001.
 select public.register_payment(
   '22222222-2222-4222-8222-000000000001',
@@ -236,7 +297,7 @@ select public.void_payment(
 select public.void_loan('22222222-2222-4222-8222-000000000009', 'QA · Anulación de prueba');
 select public.void_loan('22222222-2222-4222-8222-000000000010', 'QA · Anulación de prueba');
 
--- 10. Comprobación: totales por estado (debe devolver 6/3/2/2 y 13 en total).
+-- 10. Comprobación: totales por estado (debe devolver 8/3/3/2 y 16 en total).
 set local role authenticated;
 
 select

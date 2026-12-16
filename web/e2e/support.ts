@@ -77,7 +77,7 @@ export async function pickDate(page: Page, inputId: string, offsetDays: number):
 export async function gotoLoans(page: Page): Promise<void> {
   await page.goto('/loans');
   await expect(page.locator('table tbody tr')).toHaveCount(10);
-  await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 13');
+  await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 16');
 }
 
 /** Abre el dashboard y espera a que las tarjetas de cartera estén visibles. */
@@ -91,7 +91,7 @@ export async function gotoDashboard(page: Page): Promise<void> {
 export async function gotoReports(page: Page): Promise<void> {
   await page.goto('/reports');
   await expect(page.getByRole('heading', { name: 'Reportes', level: 1 })).toBeVisible();
-  await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 11');
+  await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 14');
 }
 
 /** Abre un `p-select` y espera a que el desplegable quede expandido. */
@@ -100,13 +100,21 @@ export async function openSelect(page: Page, inputId: string): Promise<Locator> 
   await expect(select).toHaveAttribute('aria-expanded', 'false');
 
   // El primer clic puede caer fuera si el mensaje de validación de otro campo
-  // aparece al perder el foco y desplaza el formulario; se reintenta.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await select.click();
+  // aparece al perder el foco y desplaza el formulario; se reintenta. Se espera
+  // a que el panel quede realmente expandido antes de volver a pulsar para no
+  // alternar entre abierto y cerrado por leer el atributo antes de que Angular
+  // renderice el cambio.
+  for (let attempt = 0; attempt < 4; attempt++) {
     if ((await select.getAttribute('aria-expanded')) === 'true') {
       return select;
     }
-    await page.waitForTimeout(100);
+
+    await select.click();
+    await page.waitForTimeout(150);
+
+    if ((await select.getAttribute('aria-expanded')) === 'true') {
+      return select;
+    }
   }
 
   await expect(select).toHaveAttribute('aria-expanded', 'true');

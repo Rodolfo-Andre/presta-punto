@@ -141,6 +141,13 @@ import { ReportsError } from '../services/reports.service';
           </article>
 
           <article class="app-stat-card">
+            <p class="app-stat-label">Interés prepagado</p>
+            <p class="app-stat-value">
+              {{ formatCurrency(data().interest_prepaid, currencyCode()) }}
+            </p>
+          </article>
+
+          <article class="app-stat-card">
             <p class="app-stat-label">Cobros por vencer</p>
             <p class="app-stat-value">{{ dueSoonCount() }}</p>
           </article>
@@ -265,7 +272,9 @@ import { ReportsError } from '../services/reports.service';
         <section class="app-card app-card-pad space-y-3" aria-labelledby="upcoming-title">
           <h2 id="upcoming-title" class="app-section-title">Próximos cobros</h2>
           @if (alerts().length === 0) {
-            <p class="app-text-muted">No hay cobros vencidos ni por vencer en los próximos 7 días.</p>
+            <p class="app-text-muted">
+              No hay cobros vencidos ni por vencer en los próximos 7 días.
+            </p>
           } @else {
             <div class="app-table-scroll">
               <table class="w-full text-sm">
@@ -336,7 +345,7 @@ export class DashboardComponent extends ReportPageBase {
   readonly doughnutOptions = computed(() => buildDoughnutOptions(this.palette()));
   readonly barOptions = computed(() => buildBarOptions(this.palette()));
 
-  readonly skeletonCards = [0, 1, 2, 3, 4, 5, 6];
+  readonly skeletonCards = [0, 1, 2, 3, 4, 5, 6, 7];
   readonly formatCurrency = formatCurrency;
   readonly formatDateOnly = formatDateOnly;
 

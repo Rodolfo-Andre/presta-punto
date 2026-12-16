@@ -7,6 +7,7 @@
 --   * las cuentas de auth.users, para no perder el acceso a la aplicación
 --
 -- Borra:
+--   * public.loan_refunds (si la migración 027 ya está aplicada)
 --   * public.loan_beneficiaries
 --   * public.payments
 --   * public.loans
@@ -29,9 +30,18 @@ begin
 end
 $$;
 
--- Orden de claves foráneas: pagos -> beneficiarios -> préstamos -> personas ->
--- catálogos propios. Los pagos se borran antes que los beneficiarios porque
--- RN-43 bloquea el cambio de reparto mientras existan pagos vigentes.
+-- Orden de claves foráneas: devoluciones -> pagos -> beneficiarios -> préstamos
+-- -> personas -> catálogos propios. Los pagos se borran antes que los
+-- beneficiarios porque RN-43 bloquea el cambio de reparto mientras existan
+-- pagos vigentes.
+do $$
+begin
+  -- `loan_refunds` solo existe desde la migración 027.
+  if to_regclass('public.loan_refunds') is not null then
+    execute 'delete from public.loan_refunds';
+  end if;
+end
+$$;
 delete from public.payments;
 delete from public.loan_beneficiaries;
 delete from public.loans;
@@ -42,8 +52,13 @@ delete from public.catalogs where not is_system;
 do $$
 declare
   business_rows integer;
+  refund_rows integer := 0;
   custom_catalogs integer;
 begin
+  if to_regclass('public.loan_refunds') is not null then
+    execute 'select count(*) from public.loan_refunds' into refund_rows;
+  end if;
+
   select
     (select count(*) from public.loan_beneficiaries)
     + (select count(*) from public.payments)
@@ -53,11 +68,16 @@ begin
 
   select count(*) into custom_catalogs from public.catalogs where not is_system;
 
-  if business_rows > 0 or custom_catalogs > 0 then
+  if business_rows + refund_rows > 0 or custom_catalogs > 0 then
     raise exception
-      'Limpieza incompleta: % filas de negocio y % catálogos propios siguen presentes.',
-      business_rows,
+      'Limpieza incompleta: % filas de negocio (% devoluciones) y % catálogos propios siguen presentes.',
+      business_rows + refund_rows,
+      refund_rows,
       custom_catalogs;
+  end if;
+
+  if to_regclass('public.loan_refunds') is not null then
+    raise notice 'loan_refunds limpias: % filas restantes', refund_rows;
   end if;
 end
 $$;

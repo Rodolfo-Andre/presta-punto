@@ -33,6 +33,7 @@ const SUMMARY: ReportSummary = {
   interest_generated: 100,
   interest_recovered: 100,
   interest_pending: 50,
+  interest_prepaid: 0,
   pending_balance: 600,
   current_count: 1,
   overdue_count: 0,
@@ -215,11 +216,7 @@ describe('ReportsService', () => {
     query['range'].and.resolveTo({ data: [], error: null, count: 0 });
     from.and.returnValue(query);
 
-    const result = await service.listBeneficiaries(
-      { ...FILTERS, beneficiaryId: 'ben-1' },
-      1,
-      10,
-    );
+    const result = await service.listBeneficiaries({ ...FILTERS, beneficiaryId: 'ben-1' }, 1, 10);
 
     expect(result).toEqual({ rows: [], total: 0 });
     expect(from).toHaveBeenCalledWith('v_report_beneficiaries');
