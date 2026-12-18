@@ -38,6 +38,26 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     const form = paymentDialog(page);
     await expect(form).toBeVisible();
 
+    // La fecha se puede cambiar pulsando el campo aunque el input sea de solo lectura.
+    const datePanel = page
+      .locator('.p-datepicker-panel:visible')
+      .filter({ has: page.locator('span[data-date]') })
+      .first();
+    const yesterday = limaDate(-1);
+    const yesterdayDay = datePanel.locator(
+      `span.p-datepicker-day:not(.p-disabled)[data-date="${yesterday.year}-${yesterday.month - 1}-${yesterday.day}"]`,
+    );
+    await page.locator('#payment_date').click();
+    await expect(datePanel).toBeVisible();
+    await expect(yesterdayDay).toHaveCount(1);
+    await page.waitForTimeout(250);
+    await yesterdayDay.evaluate((element) => (element as HTMLElement).click());
+    await expect(datePanel).toBeHidden();
+    const pad = (value: number) => String(value).padStart(2, '0');
+    await expect(page.locator('#payment_date')).toHaveValue(
+      `${pad(yesterday.day)}/${pad(yesterday.month)}/${yesterday.year}`,
+    );
+
     await form.getByRole('button', { name: 'Registrar pago' }).click();
     await expect(form).toContainText('El tipo de pago es obligatorio.');
     await expect(form).toContainText('El monto es obligatorio.');
@@ -362,6 +382,15 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     const refundDialog = page.getByRole('dialog').filter({ has: page.locator('#refund_amount') });
     await expect(refundDialog).toBeVisible();
     await expect(refundDialog).toContainText('S/ 112.00');
+
+    const refundPanel = page
+      .locator('.p-datepicker-panel:visible')
+      .filter({ has: page.locator('span[data-date]') })
+      .first();
+    await page.locator('#refund_date').click();
+    await expect(refundPanel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(refundPanel).toBeHidden();
 
     await page.locator('#refund_amount').fill('12');
     await page.locator('#refund_reason').fill('QA · Devolución de prueba');

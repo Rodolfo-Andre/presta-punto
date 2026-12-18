@@ -11,7 +11,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
-import { DatePickerModule } from 'primeng/datepicker';
+import { DatePicker, DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
@@ -132,6 +132,7 @@ interface InterestRefundFormControls {
           <div class="app-field">
             <label for="refund_date" class="app-label">Fecha de devolución</label>
             <p-datepicker
+              #refundDatePicker
               inputId="refund_date"
               formControlName="refund_date"
               dateFormat="dd/mm/yy"
@@ -140,6 +141,7 @@ interface InterestRefundFormControls {
               [readonlyInput]="true"
               [showOnFocus]="false"
               [showIcon]="true"
+              (click)="openDateOnClick($event, refundDatePicker)"
               [fluid]="true"
               [invalid]="isInvalid('refund_date')"
               [attr.aria-invalid]="isInvalid('refund_date')"
@@ -251,6 +253,18 @@ export class InterestRefundDialogComponent implements OnInit {
 
   isInvalid(field: keyof InterestRefundFormControls): boolean {
     return isControlInvalid(this.form.controls[field]);
+  }
+
+  /**
+   * Abre el calendario al pulsar el campo. Se mantiene `showOnFocus` desactivado
+   * para que tabular hasta la fecha no abra un overlay inesperado.
+   */
+  openDateOnClick(event: MouseEvent, picker: DatePicker): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button')) {
+      return;
+    }
+    picker.showOverlay();
   }
 
   onVisibleChange(value: boolean): void {

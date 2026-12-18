@@ -11,7 +11,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
-import { DatePickerModule } from 'primeng/datepicker';
+import { DatePicker, DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
@@ -174,6 +174,7 @@ interface PaymentFormControls {
           <div class="app-field">
             <label for="payment_date" class="app-label">Fecha de pago</label>
             <p-datepicker
+              #paymentDatePicker
               inputId="payment_date"
               formControlName="payment_date"
               dateFormat="dd/mm/yy"
@@ -182,6 +183,7 @@ interface PaymentFormControls {
               [readonlyInput]="true"
               [showOnFocus]="false"
               [showIcon]="true"
+              (click)="openDateOnClick($event, paymentDatePicker)"
               [fluid]="true"
               [invalid]="isInvalid('payment_date')"
               [attr.aria-invalid]="isInvalid('payment_date')"
@@ -331,6 +333,18 @@ export class PaymentFormDialogComponent implements OnInit {
 
   isInvalid(field: keyof PaymentFormControls): boolean {
     return isControlInvalid(this.form.controls[field]);
+  }
+
+  /**
+   * Abre el calendario al pulsar el campo. Se mantiene `showOnFocus` desactivado
+   * para que tabular hasta la fecha no abra un overlay inesperado.
+   */
+  openDateOnClick(event: MouseEvent, picker: DatePicker): void {
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button')) {
+      return;
+    }
+    picker.showOverlay();
   }
 
   amountAvailableError(): string {

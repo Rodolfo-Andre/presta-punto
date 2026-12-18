@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { DatePicker } from 'primeng/datepicker';
 import { InterestRefundDialogComponent } from './interest-refund-dialog.component';
 import { makeLoan } from '../testing/payment.testing';
 import { PaymentsService } from '../services/payments.service';
@@ -35,6 +36,22 @@ describe('InterestRefundDialogComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
+  });
+
+  it('abre el calendario al pulsar el campo de fecha y lo deja al botón', () => {
+    const showOverlay = jasmine.createSpy('showOverlay');
+    const picker = { showOverlay } as unknown as DatePicker;
+    const input = fixture.nativeElement.querySelector('#refund_date') as HTMLInputElement;
+
+    component.openDateOnClick({ target: input } as unknown as MouseEvent, picker);
+    expect(showOverlay).toHaveBeenCalled();
+
+    showOverlay.calls.reset();
+    component.openDateOnClick(
+      { target: document.createElement('button') } as unknown as MouseEvent,
+      picker,
+    );
+    expect(showOverlay).not.toHaveBeenCalled();
   });
 
   it('no registra la devolución sin monto ni motivo', async () => {

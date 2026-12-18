@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { DatePicker } from 'primeng/datepicker';
 import { PaymentFormDialogComponent } from './payment-form-dialog.component';
 import { makeLoan } from '../testing/payment.testing';
 import { PaymentsService } from '../services/payments.service';
@@ -49,6 +50,22 @@ describe('PaymentFormDialogComponent', () => {
   it('inicia con la fecha de hoy y sin error de fecha', () => {
     expect(component.form.controls.payment_date.value).toEqual(component.today);
     expect(component.form.controls.payment_date.hasError('dateAfterToday')).toBeFalse();
+  });
+
+  it('abre el calendario al pulsar el campo de fecha y lo deja al botón', () => {
+    const showOverlay = jasmine.createSpy('showOverlay');
+    const picker = { showOverlay } as unknown as DatePicker;
+    const input = fixture.nativeElement.querySelector('#payment_date') as HTMLInputElement;
+
+    component.openDateOnClick({ target: input } as unknown as MouseEvent, picker);
+    expect(showOverlay).toHaveBeenCalled();
+
+    showOverlay.calls.reset();
+    component.openDateOnClick(
+      { target: document.createElement('button') } as unknown as MouseEvent,
+      picker,
+    );
+    expect(showOverlay).not.toHaveBeenCalled();
   });
 
   it('no registra el pago sin tipo', async () => {
