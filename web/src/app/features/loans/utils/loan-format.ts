@@ -13,9 +13,9 @@ export interface LoanStatusDisplay {
   icon: string;
 }
 
-/** Aviso «por vencer» dentro de los próximos 7 días (RN-37, spec 009). */
-export function dueSoonLabel(daysToDue: number | null): string | null {
-  if (daysToDue === null || daysToDue < 0 || daysToDue > 7) {
+/** Aviso «por vencer» dentro de los próximos 7 días con interés pendiente (RN-37 v2, spec 018). */
+export function dueSoonLabel(daysToDue: number | null, interestOutstanding: number): string | null {
+  if (daysToDue === null || daysToDue < 0 || daysToDue > 7 || interestOutstanding <= 0) {
     return null;
   }
 

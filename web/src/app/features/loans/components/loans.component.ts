@@ -309,15 +309,17 @@ const SORT_FIELDS: readonly LoanSortField[] = [
                     <td class="whitespace-nowrap hidden md:table-cell">
                       {{ formatDateOnly(loan.due_date) }}
                     </td>
-                    <td class="space-y-1">
-                      <p-tag
-                        [severity]="status.severity"
-                        [value]="status.label"
-                        [icon]="status.icon"
-                      />
-                      @if (dueSoonLabel(loan.days_to_due); as label) {
-                        <p-tag severity="info" [value]="label" icon="pi pi-bell" />
-                      }
+                    <td>
+                      <div class="flex flex-col items-start gap-2">
+                        <p-tag
+                          [severity]="status.severity"
+                          [value]="status.label"
+                          [icon]="status.icon"
+                        />
+                        @if (dueSoonLabel(loan.days_to_due, loan.interest_outstanding); as label) {
+                          <p-tag severity="info" [value]="label" icon="pi pi-bell" />
+                        }
+                      </div>
                     </td>
                     <td class="text-right">
                       <p-button

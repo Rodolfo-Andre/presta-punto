@@ -130,9 +130,9 @@ Las definiciones vigentes son las de la sección 10.4 (v2, desde la migración 0
 
 ## 9. Pendientes
 
-Las specs 008 a 017 están implementadas (migraciones 020 a 029): las secciones 10.1 a 10.8 rigen; las secciones 10.2 a 10.6 sustituyen las definiciones previas y las secciones 10.7 y 10.8 añaden el pago rápido, los órdenes y la eliminación lógica.
+Las specs 008 a 018 están implementadas (migraciones 020 a 030): las secciones 10.1 a 10.9 rigen; las secciones 10.2 a 10.6 sustituyen las definiciones previas, las secciones 10.7 y 10.8 añaden el pago rápido, los órdenes y la eliminación lógica, y la sección 10.9 condiciona las alertas y avisos de vencimiento al interés pendiente del periodo.
 
-## 10. Reglas de las specs 008–017
+## 10. Reglas de las specs 008–018
 
 ### 10.1 Términos (spec 008, implementada)
 
@@ -240,3 +240,11 @@ Los filtros no cambian: moneda obligatoria, rango de desembolso, persona y estad
 
 - «Eliminar» existe solo en el menú de fila y en el detalle de préstamos anulados, con confirmación y motivo obligatorio. No hay filtro de eliminados ni restauración desde la interfaz.
 - Un préstamo eliminado queda fuera de `v_loans_overview` y de las vistas, alertas, reportes y beneficiarios que dependen de ella. Su fila, pagos, devoluciones y beneficiarios se conservan en la base de datos; no se permite modificar ni restaurar un préstamo eliminado.
+
+### 10.9 Alertas de vencimiento con interés del periodo pendiente (spec 018)
+
+> Sustituye RN-37. Detalle en `specs/018-due-soon-period-interest/spec.md`.
+
+| ID | Regla |
+|---|---|
+| RN-37 (v2) | «Por vencer» si el próximo cierre cae dentro de 7 días, hay saldo y el interés pendiente del periodo es mayor que 0.00; «Vencido» si hay días de atraso y el interés pendiente del periodo es mayor que 0.00. Con interés pendiente del periodo igual a 0.00 no se genera alerta ni aviso de vencimiento en el dashboard, el listado, los reportes ni el detalle, incluida la tasa 0 %. El estado financiero («Vigente», «Vencido», «Cancelado», «Anulado»), los días de atraso y los saldos no cambian. |

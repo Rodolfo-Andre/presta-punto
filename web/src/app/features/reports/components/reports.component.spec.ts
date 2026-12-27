@@ -1,6 +1,12 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { TableLazyLoadEvent } from 'primeng/types/table';
-import { ReportCurrency, ReportFilters, ReportLoan, ReportPerson } from '../models/report.model';
+import {
+  BeneficiaryReportRow,
+  ReportCurrency,
+  ReportFilters,
+  ReportLoan,
+  ReportPerson,
+} from '../models/report.model';
 import { ReportFiltersStore } from '../services/report-filters.store';
 import { ReportsError, ReportsService } from '../services/reports.service';
 import { ReportsComponent } from './reports.component';
@@ -42,11 +48,45 @@ function makeLoan(overrides: Partial<ReportLoan> = {}): ReportLoan {
   };
 }
 
+function makeBeneficiary(overrides: Partial<BeneficiaryReportRow> = {}): BeneficiaryReportRow {
+  return {
+    beneficiary_id: 'prestamo-1',
+    loan_id: 'prestamo-1',
+    person_id: null,
+    person_full_name: 'Prestamista',
+    amount: 100,
+    share: 100,
+    interest_accrued: 10,
+    interest_paid: 0,
+    interest_refunded: 0,
+    interest_recovered: 0,
+    interest_prepaid: 0,
+    interest_outstanding: 10,
+    capital_outstanding: 100,
+    paid_amount: 0,
+    balance: 110,
+    is_implicit: true,
+    loan_person_id: 'per-1',
+    loan_person_full_name: 'Ana Pérez',
+    currency_id: 'cur-pen',
+    currency_code: 'PEN',
+    currency_name: 'Sol',
+    disbursement_date: '2026-11-01',
+    due_date: '2026-12-01',
+    next_due_date: '2026-12-01',
+    days_to_due: 5,
+    overdue_days: 0,
+    financial_status: 'current',
+    ...overrides,
+  };
+}
+
 function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve));
 }
 
 describe('ReportsComponent', () => {
+  let fixture: ComponentFixture<ReportsComponent>;
   let component: ReportsComponent;
   let store: ReportFiltersStore;
   let listCurrencies: jasmine.Spy;
@@ -73,7 +113,7 @@ describe('ReportsComponent', () => {
       ],
     }).compileComponents();
 
-    const fixture = TestBed.createComponent(ReportsComponent);
+    fixture = TestBed.createComponent(ReportsComponent);
     component = fixture.componentInstance;
     store = TestBed.inject(ReportFiltersStore);
   });
@@ -210,5 +250,48 @@ describe('ReportsComponent', () => {
     component.pageSize.set(25);
 
     expect(component.first()).toBe(50);
+  });
+
+  it('apila estado y aviso de vencimiento con separación en la columna Estado', async () => {
+    await component.init();
+    await flush();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const statusCells = fixture.nativeElement.querySelectorAll(
+      'td .flex.flex-col.items-start.gap-2',
+    ) as NodeListOf<HTMLElement>;
+    expect(statusCells.length).toBeGreaterThan(0);
+    expect(statusCells[0].querySelectorAll('p-tag').length).toBe(2);
+  });
+
+  it('oculta el aviso de vencimiento sin interés pendiente en ambas tablas', async () => {
+    listSpy.and.resolveTo({
+      rows: [makeLoan({ days_to_due: 5, interest_outstanding: 0 })],
+      total: 1,
+    });
+    listBeneficiaries.and.resolveTo({
+      rows: [makeBeneficiary({ days_to_due: 5, interest_outstanding: 0 })],
+      total: 1,
+    });
+
+    await component.init();
+    await flush();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const statusCells = Array.from(
+      fixture.nativeElement.querySelectorAll(
+        'td .flex.flex-col.items-start.gap-2',
+      ) as NodeListOf<HTMLElement>,
+    );
+    expect(statusCells.length).toBe(2);
+    for (const cell of statusCells) {
+      expect(cell.querySelectorAll('p-tag').length).toBe(1);
+      expect(cell.textContent).not.toContain('Vence');
+      expect(cell.textContent).toContain('Vigente');
+    }
   });
 });

@@ -160,7 +160,7 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 - Búsqueda y filtros sobre la tabla, paginación y orden por columna.
 - La paginación y el selector de filas por página (10, 20 y 50) viven en el paginador de la tabla; no se duplican como campos de filtro. Los desplegables del paginador se abren fuera de la tarjeta de la tabla para no recortarse ni generar scroll interno.
 - El nombre de la fila es un botón que abre el detalle; las acciones secundarias van en un menú de fila. La fila no es clicable para no duplicar destinos de foco.
-- En listados financieros, una sola columna de estado financiero; montos a la derecha, con moneda y cifras tabulares; el saldo pendiente se destaca.
+- En listados financieros, una sola columna de estado financiero; montos a la derecha, con moneda y cifras tabulares; el saldo pendiente se destaca. Cuando la fila tiene estado financiero y aviso de vencimiento, las etiquetas se apilan en columna dentro de la celda con 8 px de separación (`flex flex-col items-start gap-2`).
 - Filtros del listado de préstamos: búsqueda por nombre, apellidos o documento; estado financiero; persona; rango de fechas de desembolso. Orden por defecto de los listados de registros: creados más recientes primero (`created_at desc`), con desempates estables: Préstamos (`id asc`), Personas (`last_name asc, first_name asc, id asc`), Catálogos (`type asc, sort_order asc, name asc, id asc`) y tabla de Reportes de préstamos (`id asc`). El orden analítico por beneficiario, el dashboard, el cronograma, los beneficiarios del detalle y los selectores conservan su orden actual.
 - En móvil: scroll horizontal controlado o columnas reducidas a las esenciales (persona, saldo, estado).
 

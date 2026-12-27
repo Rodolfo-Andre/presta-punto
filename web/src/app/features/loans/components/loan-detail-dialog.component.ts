@@ -67,12 +67,12 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
           <p-tag [severity]="status().severity" [value]="status().label" [icon]="status().icon" />
         </div>
 
-        @if (loan().overdue_days > 0) {
+        @if (loan().overdue_days > 0 && loan().interest_outstanding > 0) {
           <p-message severity="error" styleClass="w-full" aria-live="polite">
             Vencido hace {{ loan().overdue_days }} días. Interés pendiente:
             {{ formatCurrency(loan().interest_outstanding, loan().currency_code) }}.
           </p-message>
-        } @else if (dueSoonLabel(loan().days_to_due); as label) {
+        } @else if (dueSoonLabel(loan().days_to_due, loan().interest_outstanding); as label) {
           <p-message severity="info" styleClass="w-full" aria-live="polite">
             {{ label }}. Próximo cierre: {{ formatDateOnly(loan().next_due_date) }}. Interés del
             periodo: {{ formatCurrency(loan().interest_accrued, loan().currency_code) }}.

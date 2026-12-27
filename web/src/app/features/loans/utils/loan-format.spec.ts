@@ -1,4 +1,4 @@
-import { formatCurrency, formatInterestTerms } from './loan-format';
+import { dueSoonLabel, formatCurrency, formatInterestTerms } from './loan-format';
 
 describe('formatCurrency', () => {
   it('formatea en soles con dos decimales por defecto', () => {
@@ -43,5 +43,23 @@ describe('formatInterestTerms', () => {
 
   it('muestra un guion cuando no hay valor', () => {
     expect(formatInterestTerms(null, null)).toBe('—');
+  });
+});
+
+describe('dueSoonLabel', () => {
+  it('devuelve null sin interés pendiente aunque el cierre esté próximo', () => {
+    expect(dueSoonLabel(5, 0)).toBeNull();
+    expect(dueSoonLabel(0, 0)).toBeNull();
+  });
+
+  it('devuelve null sin próximo cierre o fuera de los 7 días', () => {
+    expect(dueSoonLabel(null, 10)).toBeNull();
+    expect(dueSoonLabel(-1, 10)).toBeNull();
+    expect(dueSoonLabel(8, 10)).toBeNull();
+  });
+
+  it('muestra el aviso con interés pendiente', () => {
+    expect(dueSoonLabel(5, 10)).toBe('Vence en 5 d');
+    expect(dueSoonLabel(0, 10)).toBe('Vence hoy');
   });
 });

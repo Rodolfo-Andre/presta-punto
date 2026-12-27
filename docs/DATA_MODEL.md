@@ -24,7 +24,7 @@ catalogs ──(document_type)───────────────> peo
 
 ## 3. Tablas
 
-> Las columnas de `loans` y las vistas de esta sección y de las secciones 4 a 7 describen el modelo previo a las specs 009 y 010. Los cambios vigentes están en las secciones 11 a 15.
+> Las columnas de `loans` y las vistas de esta sección y de las secciones 4 a 7 describen el modelo previo a las specs 009 y 010. Los cambios vigentes están en las secciones 11 a 16.
 
 ### 3.1 `catalog_types` (tipos extensibles)
 
@@ -313,3 +313,13 @@ Documentados en `specs/016-quick-interest-and-ordering/` y `specs/017-loan-soft-
 | `v_loans_overview` y vistas dependientes (029) | El listado excluye préstamos con `deleted_at` no nulo; `v_loan_alerts`, `v_report_loans`, `v_report_currencies`, beneficiarios y reportes dejan de incluirlos |
 | `fn_catalogs_enforce_rules` / `get_catalog_usage` (029) | No cuentan préstamos eliminados para bloquear la desactivación de catálogos (RN-24, RN-57) |
 | Índices (028 y 029) | `idx_people_owner_created_at` y `idx_loans_owner_created_at` (parcial `where deleted_at is null`); se conserva `idx_loans_owner_disbursement_date` |
+
+## 16. Cambio de la spec 018 (aplicado)
+
+Documentado en `specs/018-due-soon-period-interest/`. Aplicado en desarrollo con la migración 030.
+
+| Elemento | Cambio |
+|---|---|
+| `v_loan_alerts` (030) | Las alertas `due_soon` y `overdue` exigen `coalesce(period_interest, 0) > 0` (RN-37 v2). Conserva columnas, `security_invoker`, comentario y permisos de solo lectura para `authenticated`. |
+| `v_loans_overview`, `v_report_loans` | Sin cambios: ya exponen `interest_outstanding`, `days_to_due` y `next_due_date`. |
+| `fn_loan_interest_summary`, `v_loan_balances` | Sin cambios. |

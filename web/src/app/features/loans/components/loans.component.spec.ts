@@ -175,4 +175,48 @@ describe('LoansComponent con el listado vacío', () => {
 
     expect(component.page()).toBe(2);
   });
+
+  it('apila estado y aviso de vencimiento con separación en la columna Estado', async () => {
+    component.rows.set([
+      makeLoan({
+        financial_status: 'current',
+        status: 'active',
+        days_to_due: 5,
+        interest_outstanding: 10,
+      }),
+    ]);
+    component.total.set(1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const statusCell = fixture.nativeElement.querySelector(
+      'td .flex.flex-col.items-start.gap-2',
+    ) as HTMLElement | null;
+    expect(statusCell).not.toBeNull();
+    expect(statusCell?.querySelectorAll('p-tag').length).toBe(2);
+  });
+
+  it('oculta el aviso de vencimiento cuando no hay interés pendiente', async () => {
+    component.rows.set([
+      makeLoan({
+        financial_status: 'current',
+        status: 'active',
+        days_to_due: 5,
+        interest_outstanding: 0,
+      }),
+    ]);
+    component.total.set(1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const statusCell = fixture.nativeElement.querySelector(
+      'td .flex.flex-col.items-start.gap-2',
+    ) as HTMLElement | null;
+    expect(statusCell).not.toBeNull();
+    expect(statusCell?.querySelectorAll('p-tag').length).toBe(1);
+    expect(statusCell?.textContent).not.toContain('Vence');
+    expect(statusCell?.textContent).toContain('Vigente');
+  });
 });

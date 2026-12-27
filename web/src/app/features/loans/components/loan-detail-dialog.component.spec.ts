@@ -380,6 +380,63 @@ describe('LoanDetailDialogComponent con pagos', () => {
     expect(component.quickPaymentPeriod()).toBeNull();
   });
 
+  it('muestra el aviso por vencer solo con interés pendiente', () => {
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({
+        financial_status: 'current',
+        days_to_due: 5,
+        next_due_date: '2026-12-31',
+        interest_outstanding: 10,
+      }),
+    );
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Vence en 5 d');
+
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({
+        financial_status: 'current',
+        days_to_due: 5,
+        next_due_date: '2026-12-31',
+        interest_outstanding: 0,
+      }),
+    );
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).not.toContain('Vence en');
+    expect(fixture.nativeElement.textContent).not.toContain('Próximo cierre:');
+  });
+
+  it('muestra el aviso de vencido solo con interés pendiente', () => {
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({
+        financial_status: 'overdue',
+        overdue_days: 7,
+        days_to_due: -7,
+        interest_outstanding: 0,
+      }),
+    );
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).not.toContain('Vencido hace');
+
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({
+        financial_status: 'overdue',
+        overdue_days: 7,
+        days_to_due: -7,
+        interest_outstanding: 10,
+      }),
+    );
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Vencido hace 7 días');
+  });
+
   it('ofrece «Eliminar» solo cuando el préstamo está anulado', () => {
     const findDelete = () =>
       Array.from(

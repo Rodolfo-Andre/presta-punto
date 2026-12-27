@@ -154,15 +154,17 @@ import { ReportsError } from '../services/reports.service';
                   <td class="text-right tabular-nums whitespace-nowrap font-semibold app-text">
                     {{ formatCurrency(row.balance, row.currency_code) }}
                   </td>
-                  <td class="space-y-1 whitespace-nowrap">
-                    <p-tag
-                      [severity]="statusOf(row).severity"
-                      [value]="statusOf(row).label"
-                      [icon]="statusOf(row).icon"
-                    />
-                    @if (dueSoonLabel(row.days_to_due); as label) {
-                      <p-tag severity="info" [value]="label" icon="pi pi-bell" />
-                    }
+                  <td class="whitespace-nowrap">
+                    <div class="flex flex-col items-start gap-2">
+                      <p-tag
+                        [severity]="statusOf(row).severity"
+                        [value]="statusOf(row).label"
+                        [icon]="statusOf(row).icon"
+                      />
+                      @if (dueSoonLabel(row.days_to_due, row.interest_outstanding); as label) {
+                        <p-tag severity="info" [value]="label" icon="pi pi-bell" />
+                      }
+                    </div>
                   </td>
                   <td class="whitespace-nowrap hidden lg:table-cell">
                     {{ formatDateOnly(row.disbursement_date) }}
@@ -275,15 +277,17 @@ import { ReportsError } from '../services/reports.service';
                     <td class="text-right tabular-nums whitespace-nowrap font-semibold app-text">
                       {{ formatCurrency(row.balance, row.currency_code) }}
                     </td>
-                    <td class="space-y-1 whitespace-nowrap">
-                      <p-tag
-                        [severity]="statusOf(row).severity"
-                        [value]="statusOf(row).label"
-                        [icon]="statusOf(row).icon"
-                      />
-                      @if (dueSoonLabel(row.days_to_due); as label) {
-                        <p-tag severity="info" [value]="label" icon="pi pi-bell" />
-                      }
+                    <td class="whitespace-nowrap">
+                      <div class="flex flex-col items-start gap-2">
+                        <p-tag
+                          [severity]="statusOf(row).severity"
+                          [value]="statusOf(row).label"
+                          [icon]="statusOf(row).icon"
+                        />
+                        @if (dueSoonLabel(row.days_to_due, row.interest_outstanding); as label) {
+                          <p-tag severity="info" [value]="label" icon="pi pi-bell" />
+                        }
+                      </div>
                     </td>
                     <td class="whitespace-nowrap hidden xl:table-cell">
                       {{ formatDateOnly(row.next_due_date) }}

@@ -99,4 +99,6 @@ Formato basado en Keep a Changelog.
 - Tag `contrast` de Aura: en modo oscuro se pintaba con fondo blanco; el preset lo resuelve como chip neutro oscuro.
 - Barra superior: queda fija al hacer scroll con 4rem reservados en el layout, sin afectar al menú móvil, los diálogos ni el login.
 - SonarQube Cloud: 0 líneas duplicadas, 0 issues abiertos, `new_coverage` 90,0 % y quality gate OK; 310 pruebas unitarias en verde tras el refactor.
+- Columna «Estado» de las grillas de Préstamos y Reportes: las etiquetas de estado financiero y aviso «Vence en N d» se apilan en columna con separación de 8 px; antes `space-y-1` no aplicaba a etiquetas `inline-flex` y quedaban pegadas.
+- Spec 018 (`due-soon-period-interest`): migración 030 que recrea `v_loan_alerts` para exigir interés pendiente del periodo mayor que 0.00 en «Por vencer» y «Vencido» (RN-37 v2); `dueSoonLabel` recibe `interest_outstanding` y se ocultan los avisos de vencimiento en listado, reportes y detalle cuando el interés es 0.00, manteniendo estados financieros, saldos y días de atraso. CP-220 a CP-222 en `tests/due_soon_period_interest.sql` (13/13), 7 pruebas unitarias nuevas (408/408), 58/58 e2e con seed restaurado, `lint`, `ng build` y `format:check` correctos el 2026-12-26.
 
