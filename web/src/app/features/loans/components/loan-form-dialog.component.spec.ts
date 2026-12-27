@@ -22,12 +22,10 @@ describe('LoanFormDialogComponent', () => {
           useValue: {
             create: createSpy,
             update: jasmine.createSpy('update').and.resolveTo(),
-            listPeople: jasmine
-              .createSpy('listPeople')
-              .and.resolveTo([
-                { id: 'person-1', first_name: 'Ana', last_name: 'Torres', document_number: '1' },
-                { id: 'person-2', first_name: 'Beto', last_name: 'Ramos', document_number: '2' },
-              ]),
+            listPeople: jasmine.createSpy('listPeople').and.resolveTo([
+              { id: 'person-1', first_name: 'Ana', last_name: 'Torres', document_number: '1' },
+              { id: 'person-2', first_name: 'Beto', last_name: 'Ramos', document_number: '2' },
+            ]),
             listCurrencies: jasmine
               .createSpy('listCurrencies')
               .and.resolveTo([{ id: 'pen', code: 'PEN', name: 'Sol peruano' }]),

@@ -5,7 +5,12 @@ import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
 import { SelectModule } from 'primeng/select';
 import { distinctUntilChanged } from 'rxjs';
-import { parseDateOnly, personLabel, startOfToday, toDateOnly } from '../../loans/utils/loan-format';
+import {
+  parseDateOnly,
+  personLabel,
+  startOfToday,
+  toDateOnly,
+} from '../../loans/utils/loan-format';
 import {
   OWNER_BENEFICIARY_ID,
   ReportCurrency,

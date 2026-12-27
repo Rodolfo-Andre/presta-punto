@@ -46,9 +46,7 @@ interface SelectOption<T> {
       <header class="app-page-header">
         <div>
           <h1 class="app-page-title">Catálogos</h1>
-          <p class="app-page-subtitle">
-            Monedas, modalidades de pago y tipos de documento.
-          </p>
+          <p class="app-page-subtitle">Monedas, modalidades de pago y tipos de documento.</p>
         </div>
         <p-button
           label="Nuevo catálogo"
@@ -59,11 +57,7 @@ interface SelectOption<T> {
       </header>
 
       @if (error()) {
-        <div
-          class="app-card app-alert"
-          role="alert"
-          aria-live="assertive"
-        >
+        <div class="app-card app-alert" role="alert" aria-live="assertive">
           <i class="pi pi-exclamation-circle text-2xl app-danger" aria-hidden="true"></i>
           <p class="app-text">{{ error() }}</p>
           <p-button label="Reintentar" icon="pi pi-refresh" (onClick)="load()" />
@@ -83,13 +77,7 @@ interface SelectOption<T> {
           </div>
 
           <div class="app-field sm:w-56">
-            <label
-              id="catalogs-type-label"
-              for="catalogs-type"
-              class="app-label"
-            >
-              Tipo
-            </label>
+            <label id="catalogs-type-label" for="catalogs-type" class="app-label"> Tipo </label>
             <p-select
               inputId="catalogs-type"
               [formControl]="typeControl"
@@ -113,11 +101,7 @@ interface SelectOption<T> {
         </div>
 
         @if (loading() && catalogs().length === 0) {
-          <div
-            class="app-card app-card-pad space-y-4"
-            aria-busy="true"
-            aria-live="polite"
-          >
+          <div class="app-card app-card-pad space-y-4" aria-busy="true" aria-live="polite">
             <span class="sr-only">Cargando catálogos…</span>
             @for (row of skeletonRows; track $index) {
               <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -187,7 +171,9 @@ interface SelectOption<T> {
                 <ng-template #body let-catalog>
                   <tr>
                     <td class="font-medium app-text">{{ catalog.name }}</td>
-                    <td class="app-text"><code>{{ catalog.code }}</code></td>
+                    <td class="app-text">
+                      <code>{{ catalog.code }}</code>
+                    </td>
                     <td class="app-text hidden md:table-cell">{{ typeName(catalog.type) }}</td>
                     <td class="app-text text-right hidden lg:table-cell">
                       {{ catalog.sort_order }}
@@ -314,9 +300,7 @@ export class CatalogsComponent implements OnInit {
         return true;
       }
 
-      return (
-        catalog.name.toLowerCase().includes(term) || catalog.code.toLowerCase().includes(term)
-      );
+      return catalog.name.toLowerCase().includes(term) || catalog.code.toLowerCase().includes(term);
     });
   });
 

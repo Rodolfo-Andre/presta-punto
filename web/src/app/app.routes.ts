@@ -22,7 +22,9 @@ export const routes: Routes = [
       {
         path: 'dashboard',
         loadComponent: () =>
-          import('./features/reports/components/dashboard.component').then((m) => m.DashboardComponent),
+          import('./features/reports/components/dashboard.component').then(
+            (m) => m.DashboardComponent,
+          ),
       },
       {
         path: 'loans',
@@ -42,7 +44,9 @@ export const routes: Routes = [
       {
         path: 'catalogs',
         loadComponent: () =>
-          import('./features/catalogs/components/catalogs.component').then((m) => m.CatalogsComponent),
+          import('./features/catalogs/components/catalogs.component').then(
+            (m) => m.CatalogsComponent,
+          ),
       },
     ],
   },

@@ -10,13 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  FormArray,
-  FormControl,
-  FormGroup,
-  ReactiveFormsModule,
-  Validators,
-} from '@angular/forms';
+import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
@@ -27,12 +21,7 @@ import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
 import { canCloseDialog, isControlInvalid } from '../../../shared/forms/dialog-state';
-import {
-  formatCurrency,
-  parseDateOnly,
-  personLabel,
-  startOfToday,
-} from '../utils/loan-format';
+import { formatCurrency, parseDateOnly, personLabel, startOfToday } from '../utils/loan-format';
 import { CatalogOption, Loan, LoanBeneficiary, LoanPerson } from '../models/loan.model';
 import {
   INTEREST_TYPE_FIXED_AMOUNT,
@@ -353,9 +342,7 @@ interface LoanFormControls {
                 Selecciona la modalidad de pago.
               </small>
             }
-            <small class="app-help">
-              Es informativa: no altera el vencimiento ni los pagos.
-            </small>
+            <small class="app-help"> Es informativa: no altera el vencimiento ni los pagos. </small>
           </div>
 
           <div class="app-field">
@@ -448,8 +435,8 @@ interface LoanFormControls {
 
           <p class="app-help">
             Los beneficiarios son las personas que aportan el capital del préstamo. Si no agregas
-            ninguno, el capital lo aporta el prestamista. Si agregas, la suma debe ser igual al monto
-            del préstamo.
+            ninguno, el capital lo aporta el prestamista. Si agregas, la suma debe ser igual al
+            monto del préstamo.
           </p>
 
           @if (isLockedByPayments()) {
@@ -518,8 +505,8 @@ interface LoanFormControls {
               </span>
               de
               <span class="font-medium app-text tabular-nums">
-                {{ formatAmount(form.controls.amount.value ?? 0) }}
-              </span>.
+                {{ formatAmount(form.controls.amount.value ?? 0) }} </span
+              >.
               @if (beneficiaryDifference() > 0.004) {
                 Faltan {{ formatAmount(beneficiaryDifference()) }}.
               } @else if (beneficiaryDifference() < -0.004) {
@@ -602,7 +589,9 @@ export class LoanFormDialogComponent implements OnInit {
   );
   beneficiaryOptions(): { label: string; value: string }[] {
     const debtorId =
-      (this.form?.controls.person_id.getRawValue() as string | null) ?? this.loan()?.person_id ?? null;
+      (this.form?.controls.person_id.getRawValue() as string | null) ??
+      this.loan()?.person_id ??
+      null;
     return this.personOptions().filter((option) => option.value !== debtorId);
   }
   readonly currencyOptions = computed(() =>
@@ -846,9 +835,7 @@ export class LoanFormDialogComponent implements OnInit {
   }
 
   assignedTotal(): number {
-    return this.beneficiaries
-      .getRawValue()
-      .reduce((total, row) => total + (row.amount ?? 0), 0);
+    return this.beneficiaries.getRawValue().reduce((total, row) => total + (row.amount ?? 0), 0);
   }
 
   beneficiaryDifference(): number {

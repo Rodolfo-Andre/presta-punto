@@ -153,8 +153,6 @@ describe('describeCatalogMetadata', () => {
   });
 
   it('devuelve un guion cuando no hay metadatos', () => {
-    expect(describeCatalogMetadata(catalog({ type: 'payment_modality', metadata: {} }))).toBe(
-      '—',
-    );
+    expect(describeCatalogMetadata(catalog({ type: 'payment_modality', metadata: {} }))).toBe('—');
   });
 });

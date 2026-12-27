@@ -31,10 +31,7 @@ export const LOAN_STATUS_DISPLAY: Record<LoanFinancialStatus, LoanStatusDisplay>
 };
 
 /** Estado de un periodo de interés del cronograma (spec 009). */
-export const INTEREST_PERIOD_STATUS_DISPLAY: Record<
-  LoanInterestPeriodStatus,
-  LoanStatusDisplay
-> = {
+export const INTEREST_PERIOD_STATUS_DISPLAY: Record<LoanInterestPeriodStatus, LoanStatusDisplay> = {
   pending: { label: 'Pendiente', severity: 'secondary', icon: 'pi pi-hourglass' },
   paid: { label: 'Pagado', severity: 'success', icon: 'pi pi-check-circle' },
   due: { label: 'Vencido', severity: 'danger', icon: 'pi pi-exclamation-triangle' },

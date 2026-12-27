@@ -21,9 +21,7 @@ import { Person } from '../models/person.model';
     >
       <div class="app-detail-stack">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h3 class="app-section-title">
-            {{ person().last_name }}, {{ person().first_name }}
-          </h3>
+          <h3 class="app-section-title">{{ person().last_name }}, {{ person().first_name }}</h3>
           @if (person().deleted_at) {
             <p-tag severity="secondary" value="Dada de baja" icon="pi pi-ban" />
           } @else {
