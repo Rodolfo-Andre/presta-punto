@@ -142,6 +142,11 @@ const LOAN_BUSINESS_RULES: readonly ErrorMessageRule[] = [
     'Con pagos vigentes no se pueden modificar monto, interés, moneda ni fecha de desembolso.',
   ],
   ['motivo de anulación', 'El motivo de anulación es obligatorio.'],
+  ['motivo de eliminación', 'El motivo de eliminación es obligatorio.'],
+  ['Solo se puede eliminar un préstamo anulado', 'Solo se puede eliminar un préstamo anulado.'],
+  ['ya se encuentra eliminado', 'El préstamo ya fue eliminado.'],
+  ['eliminado no puede modificarse', 'Un préstamo eliminado no se puede modificar ni restaurar.'],
+  ['eliminarse sin modificar', 'Un préstamo solo se puede eliminar sin modificar sus demás datos.'],
   ['RN-14', 'No se puede anular: el préstamo tiene pagos vigentes.'],
   ['RN-19', 'La fecha de desembolso no puede ser futura.'],
   ['RN-20', 'La persona de un préstamo no se puede cambiar.'],
@@ -338,6 +343,23 @@ export class LoansService {
     }
 
     const { error } = await this.supabase.client.rpc('void_loan', {
+      p_loan_id: id,
+      p_reason: cleanReason,
+    });
+
+    if (error) {
+      throw new LoansError(translateLoansError(error));
+    }
+  }
+
+  /** Elimina lógicamente un préstamo anulado con motivo obligatorio (RN-57). */
+  async softDelete(id: string, reason: string): Promise<void> {
+    const cleanReason = reason.trim();
+    if (cleanReason.length === 0) {
+      throw new LoansError('El motivo de eliminación es obligatorio.');
+    }
+
+    const { error } = await this.supabase.client.rpc('soft_delete_loan', {
       p_loan_id: id,
       p_reason: cleanReason,
     });

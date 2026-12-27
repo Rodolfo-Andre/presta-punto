@@ -174,6 +174,27 @@ describe('translateLoansError', () => {
     );
   });
 
+  it('traduce los errores de eliminación lógica (RN-57)', () => {
+    expect(
+      translateLoansError(
+        postgrestError('P0001', 'El motivo de eliminación es obligatorio (RN-57)'),
+      ),
+    ).toBe('El motivo de eliminación es obligatorio.');
+    expect(
+      translateLoansError(
+        postgrestError('P0001', 'Solo se puede eliminar un préstamo anulado (RN-57)'),
+      ),
+    ).toBe('Solo se puede eliminar un préstamo anulado.');
+    expect(
+      translateLoansError(postgrestError('P0001', 'El préstamo ya se encuentra eliminado')),
+    ).toBe('El préstamo ya fue eliminado.');
+    expect(
+      translateLoansError(
+        postgrestError('P0001', 'Un préstamo eliminado no puede modificarse (RN-57)'),
+      ),
+    ).toBe('Un préstamo eliminado no se puede modificar ni restaurar.');
+  });
+
   it('usa un mensaje genérico para errores desconocidos', () => {
     expect(translateLoansError(postgrestError('XX000', 'internal error'))).toBe(
       'No se pudo guardar el préstamo. Inténtalo de nuevo.',
@@ -229,6 +250,38 @@ describe('LoansService', () => {
     await expectAsync(service.void('prestamo-1', 'Motivo')).toBeRejectedWithError(
       LoansError,
       'No se puede anular: el préstamo tiene pagos vigentes.',
+    );
+  });
+
+  it('elimina lógicamente un préstamo anulado con la RPC y el motivo recortado', async () => {
+    rpc.and.resolveTo({ data: true, error: null });
+
+    await service.softDelete('prestamo-1', '  Registrado por error  ');
+
+    expect(rpc).toHaveBeenCalledWith('soft_delete_loan', {
+      p_loan_id: 'prestamo-1',
+      p_reason: 'Registrado por error',
+    });
+  });
+
+  it('no llama a la RPC de eliminación si el motivo está vacío', async () => {
+    await expectAsync(service.softDelete('prestamo-1', '   ')).toBeRejectedWithError(
+      LoansError,
+      'El motivo de eliminación es obligatorio.',
+    );
+
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('traduce el rechazo de la eliminación de un préstamo no anulado', async () => {
+    rpc.and.resolveTo({
+      data: null,
+      error: postgrestError('P0001', 'Solo se puede eliminar un préstamo anulado (RN-57)'),
+    });
+
+    await expectAsync(service.softDelete('prestamo-1', 'Motivo')).toBeRejectedWithError(
+      LoansError,
+      'Solo se puede eliminar un préstamo anulado.',
     );
   });
 

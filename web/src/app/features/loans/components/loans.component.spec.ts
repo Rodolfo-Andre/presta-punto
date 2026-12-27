@@ -3,6 +3,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import type { TableLazyLoadEvent } from 'primeng/types/table';
+import { makeLoan } from '../../payments/testing/payment.testing';
 import { LoansComponent } from './loans.component';
 import { LoansService } from '../services/loans.service';
 
@@ -10,6 +11,7 @@ describe('LoansComponent con el listado vacío', () => {
   let fixture: ComponentFixture<LoansComponent>;
   let component: LoansComponent;
   let listSpy: jasmine.Spy;
+  let addSpy: jasmine.Spy;
 
   beforeEach(async () => {
     listSpy = jasmine.createSpy('list').and.resolveTo({ rows: [], total: 0 });
@@ -26,6 +28,7 @@ describe('LoansComponent con el listado vacío', () => {
             list: listSpy,
             listPeople: jasmine.createSpy('listPeople').and.resolveTo([]),
             getById: jasmine.createSpy('getById').and.resolveTo(null),
+            softDelete: jasmine.createSpy('softDelete').and.resolveTo(),
           },
         },
       ],
@@ -33,6 +36,7 @@ describe('LoansComponent con el listado vacío', () => {
 
     fixture = TestBed.createComponent(LoansComponent);
     component = fixture.componentInstance;
+    addSpy = spyOn(fixture.debugElement.injector.get(MessageService), 'add');
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -125,5 +129,50 @@ describe('LoansComponent con el listado vacío', () => {
     expect(last.page).toBe(1);
     expect(component.searchControl.value).toBe('');
     expect(component.statusControl.value).toBe('all');
+  });
+
+  it('ofrece «Eliminar» en el menú solo para préstamos anulados', () => {
+    component.menuLoan.set(makeLoan({ status: 'active' }));
+    expect(component.rowMenuItems().map((item) => item.label)).toEqual([
+      'Ver detalle',
+      'Editar',
+      'Anular',
+    ]);
+
+    component.menuLoan.set(makeLoan({ status: 'voided', financial_status: 'voided' }));
+    expect(component.rowMenuItems().map((item) => item.label)).toEqual(['Ver detalle', 'Eliminar']);
+  });
+
+  it('abre el diálogo de eliminación y actualiza la grilla al confirmar', async () => {
+    const loan = makeLoan({ status: 'voided', financial_status: 'voided' });
+    component.rows.set([loan]);
+    component.page.set(2);
+    component.detailLoan.set(loan);
+    component.openDelete(loan);
+
+    expect(component.deleteTarget()).toEqual(loan);
+
+    await component.onDeleted();
+
+    expect(component.deleteTarget()).toBeNull();
+    expect(component.detailLoan()).toBeNull();
+    expect(component.page()).toBe(1);
+    expect(addSpy).toHaveBeenCalledWith({
+      severity: 'success',
+      summary: 'Préstamo eliminado',
+      detail: 'El préstamo ya no aparece en el listado y conserva su historial.',
+    });
+    expect(listSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('mantiene la página al eliminar si quedan filas o es la primera', async () => {
+    const loan = makeLoan({ status: 'voided', financial_status: 'voided' });
+    component.rows.set([loan, makeLoan({ id: 'prestamo-2' })]);
+    component.page.set(2);
+    component.openDelete(loan);
+
+    await component.onDeleted();
+
+    expect(component.page()).toBe(2);
   });
 });

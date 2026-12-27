@@ -43,6 +43,7 @@ import {
   LoanSortField,
   LoanSortOrder,
 } from '../models/loan.model';
+import { LoanDeleteDialogComponent } from './loan-delete-dialog.component';
 import { LoanDetailDialogComponent } from './loan-detail-dialog.component';
 import { LoanFormDialogComponent } from './loan-form-dialog.component';
 import { LoanVoidDialogComponent } from './loan-void-dialog.component';
@@ -78,6 +79,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
     TableModule,
     TagModule,
     ToastModule,
+    LoanDeleteDialogComponent,
     LoanFormDialogComponent,
     LoanDetailDialogComponent,
     LoanVoidDialogComponent,
@@ -385,6 +387,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
         [loan]="loan"
         (edit)="openEdit($event)"
         (voidRequested)="openVoid($event)"
+        (deleteRequested)="openDelete($event)"
         (loanUpdated)="onLoanUpdated($event)"
         (closed)="closeDetail()"
       />
@@ -392,6 +395,10 @@ const SORT_FIELDS: readonly LoanSortField[] = [
 
     @if (voidTarget(); as loan) {
       <app-loan-void-dialog [loan]="loan" (voided)="onVoided()" (closed)="closeVoid()" />
+    }
+
+    @if (deleteTarget(); as loan) {
+      <app-loan-delete-dialog [loan]="loan" (deleted)="onDeleted()" (closed)="closeDelete()" />
     }
   `,
 })
@@ -467,6 +474,7 @@ export class LoansComponent implements OnInit {
   readonly formLoan = signal<Loan | null>(null);
   readonly detailLoan = signal<Loan | null>(null);
   readonly voidTarget = signal<Loan | null>(null);
+  readonly deleteTarget = signal<Loan | null>(null);
   readonly menuLoan = signal<Loan | null>(null);
 
   readonly rowMenuItems = computed<MenuItem[]>(() => {
@@ -495,6 +503,12 @@ export class LoansComponent implements OnInit {
           command: () => this.openVoid(loan),
         });
       }
+    } else if (loan.status === 'voided') {
+      items.push({
+        label: 'Eliminar',
+        icon: 'pi pi-trash',
+        command: () => this.openDelete(loan),
+      });
     }
 
     return items;
@@ -707,6 +721,10 @@ export class LoansComponent implements OnInit {
     this.voidTarget.set(loan);
   }
 
+  openDelete(loan: Loan): void {
+    this.deleteTarget.set(loan);
+  }
+
   openRowMenu(event: Event, loan: Loan, menu: Menu): void {
     event.stopPropagation();
     this.menuLoan.set(loan);
@@ -729,6 +747,10 @@ export class LoansComponent implements OnInit {
 
   closeVoid(): void {
     this.voidTarget.set(null);
+  }
+
+  closeDelete(): void {
+    this.deleteTarget.set(null);
   }
 
   onSaved(mode: 'create' | 'edit'): void {
@@ -774,6 +796,28 @@ export class LoansComponent implements OnInit {
       severity: 'success',
       summary: 'Préstamo anulado',
       detail: 'El préstamo quedó anulado y conserva su historial.',
+    });
+
+    void this.load();
+  }
+
+  async onDeleted(): Promise<void> {
+    const target = this.deleteTarget();
+    const wasLastRowOnPage = this.rows().length === 1 && this.page() > 1;
+    this.closeDelete();
+
+    if (wasLastRowOnPage) {
+      this.page.update((page) => page - 1);
+    }
+
+    if (target && this.detailLoan()?.id === target.id) {
+      this.detailLoan.set(null);
+    }
+
+    this.messageService.add({
+      severity: 'success',
+      summary: 'Préstamo eliminado',
+      detail: 'El préstamo ya no aparece en el listado y conserva su historial.',
     });
 
     void this.load();

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
+  deleteLoanDialog,
   detailDialog,
   gotoReports,
   openSelect,
@@ -142,6 +143,46 @@ async function tableRowCells(table: Locator): Promise<string[][]> {
         .map((cell) => (cell as HTMLElement).innerText.replace(/\s+/g, ' ').trim()),
     ),
   );
+}
+
+async function createDisposableLoan(page: Page, amount: number): Promise<void> {
+  await page.getByRole('button', { name: 'Registrar préstamo' }).first().click();
+  const form = page.getByRole('dialog');
+  await expect(form).toBeVisible();
+
+  await pickOption(page, '#person_id', /Ramos, QA Luis/);
+  await page.locator('#amount').fill(String(amount));
+  await page.locator('#interest_rate').fill('10');
+  await pickDate(page, '#disbursement_date', 0);
+  await pickOption(page, '#payment_modality_id', 'Pago libre');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+
+  await expect(toast(page, 'Préstamo registrado')).toBeVisible();
+  await expect(form).toBeHidden();
+  await expect(report(page)).toContainText('Mostrando 1 a 10 de 17');
+  await expect
+    .poll(async () => (await rowTexts(page))[0]?.split('|').slice(0, 2))
+    .toEqual(['Ramos, QA Luis', `S/ ${amount.toFixed(2)}`]);
+}
+
+async function voidFirstLoan(page: Page, reason: string): Promise<Locator> {
+  const row = page.locator('table tbody tr').first();
+  await row.getByRole('button').first().click();
+  const detail = detailDialog(page);
+  await expect(detail).toBeVisible();
+
+  await detail.getByRole('button', { name: 'Anular' }).click();
+  const form = page.getByRole('dialog').filter({ has: page.locator('#void_reason') });
+  await expect(form).toBeVisible();
+  await page.locator('#void_reason').fill(reason);
+  await form.getByRole('button', { name: 'Anular préstamo' }).click();
+
+  await expect(toast(page, 'Préstamo anulado')).toBeVisible();
+  await expect(form).toBeHidden();
+  await expect(detail.getByRole('button', { name: 'Eliminar' })).toBeVisible();
+  await expect(detail.getByRole('button', { name: 'Registrar pago' })).toHaveCount(0);
+
+  return detail;
 }
 
 test.describe('Préstamos (CP-31 a CP-38)', () => {
@@ -846,6 +887,127 @@ test.describe('Historial y orden por creación (CP-127 y CP-128)', () => {
         ['Torres, QA Ana', 'S/ 1,000.00'],
         ['Ramos, QA Luis', 'S/ 1,000.00'],
         ['Ramos, QA Luis', 'S/ 500.00'],
+      ]);
+  });
+});
+
+test.describe('Eliminación lógica de préstamos anulados (CP-129 y CP-130)', () => {
+  test('CP-129 elimina desde el menú de fila con motivo obligatorio', async ({ page }) => {
+    const posts: Array<Record<string, unknown>> = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/rest/v1/rpc/soft_delete_loan')) {
+        posts.push(request.postDataJSON() as Record<string, unknown>);
+      }
+    });
+
+    await gotoLoans(page);
+    await createDisposableLoan(page, 100);
+    const detail = await voidFirstLoan(page, 'QA · Préstamo desechable anulado');
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+
+    const row = page.locator('table tbody tr').first();
+    await expect(row).toContainText('Anulado');
+    await expect
+      .poll(async () => (await rowTexts(page))[0]?.split('|').slice(0, 2))
+      .toEqual(['Ramos, QA Luis', 'S/ 100.00']);
+    const actionsButton = row.getByRole('button', {
+      name: 'Acciones del préstamo de Ramos, QA Luis',
+    });
+    // La tabla desborda unos píxeles: esperamos el scroll de Playwright antes de abrir
+    // el menú para que su evento no lo cierre de inmediato.
+    await actionsButton.scrollIntoViewIfNeeded();
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
+    );
+    await actionsButton.click();
+    const deleteItem = page.getByRole('menuitem', { name: 'Eliminar' });
+    await expect(deleteItem).toBeVisible();
+    await deleteItem.click();
+
+    const dialog = deleteLoanDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Vas a eliminar el préstamo de');
+    await expect(dialog).toContainText('Ramos, QA Luis');
+    await expect(dialog).toContainText('S/ 100.00');
+    await expect(dialog).toContainText(
+      'Dejará de aparecer en el listado; su historial se conservará.',
+    );
+
+    await dialog.getByRole('button', { name: 'Eliminar' }).click();
+    await expect(dialog).toContainText('El motivo es obligatorio.');
+    expect(posts).toHaveLength(0);
+
+    await page.locator('#delete_loan_reason').fill('   ');
+    await dialog.getByRole('button', { name: 'Eliminar' }).click();
+    await expect(dialog).toContainText('El motivo es obligatorio.');
+    expect(posts).toHaveLength(0);
+
+    await page.locator('#delete_loan_reason').fill('QA · Eliminado desde el menú');
+    await dialog.getByRole('button', { name: 'Eliminar' }).click();
+    await expect(toast(page, 'Préstamo eliminado')).toBeVisible();
+    await expect(
+      toast(page, 'El préstamo ya no aparece en el listado y conserva su historial.'),
+    ).toBeVisible();
+    await expect(dialog).toBeHidden();
+    expect(posts).toEqual([
+      {
+        p_loan_id: expect.any(String),
+        p_reason: 'QA · Eliminado desde el menú',
+      },
+    ]);
+
+    await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
+    await expect
+      .poll(async () => (await rowTexts(page))[0]?.split('|').slice(0, 2))
+      .toEqual(['Torres, QA Ana', 'S/ 600.00']);
+
+    await pickOption(page, '#loans-status', 'Anulados');
+    await expect(report(page)).toContainText('Mostrando 1 a 2 de 2');
+    await expect
+      .poll(() => tableRowCells(page.locator('table').first()))
+      .toEqual([
+        ['Ramos, QA Luis', 'S/ 1,100.00'],
+        ['Torres, QA Ana', 'S/ 750.00'],
+      ]);
+  });
+
+  test('CP-130 elimina desde el detalle y lo cierra', async ({ page }) => {
+    await gotoLoans(page);
+    await createDisposableLoan(page, 200);
+    const detail = await voidFirstLoan(page, 'QA · Segundo préstamo desechable');
+    await expect(detail.getByRole('button', { name: 'Editar' })).toHaveCount(0);
+    await expect(detail.getByRole('button', { name: 'Anular' })).toHaveCount(0);
+    await expect(detail.getByRole('button', { name: 'Registrar pago' })).toHaveCount(0);
+
+    await detail.getByRole('button', { name: 'Eliminar' }).click();
+    const dialog = deleteLoanDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Ramos, QA Luis');
+    await expect(dialog).toContainText('S/ 200.00');
+    await expect(dialog).not.toContainText('El motivo es obligatorio.');
+
+    await page.locator('#delete_loan_reason').fill('QA · Eliminado desde el detalle');
+    await dialog.getByRole('button', { name: 'Eliminar' }).click();
+
+    await expect(toast(page, 'Préstamo eliminado')).toBeVisible();
+    await expect(
+      toast(page, 'El préstamo ya no aparece en el listado y conserva su historial.'),
+    ).toBeVisible();
+    await expect(dialog).toBeHidden();
+    await expect(detail).toBeHidden();
+    await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
+
+    await pickOption(page, '#loans-status', 'Anulados');
+    await expect(report(page)).toContainText('Mostrando 1 a 2 de 2');
+    await expect
+      .poll(() => tableRowCells(page.locator('table').first()))
+      .toEqual([
+        ['Ramos, QA Luis', 'S/ 1,100.00'],
+        ['Torres, QA Ana', 'S/ 750.00'],
       ]);
   });
 });

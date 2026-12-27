@@ -379,4 +379,27 @@ describe('LoanDetailDialogComponent con pagos', () => {
     expect(component.paymentFormVisible()).toBeFalse();
     expect(component.quickPaymentPeriod()).toBeNull();
   });
+
+  it('ofrece «Eliminar» solo cuando el préstamo está anulado', () => {
+    const findDelete = () =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+      ).find((button) => button.textContent?.includes('Eliminar'));
+
+    expect(findDelete()).toBeUndefined();
+
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({ status: 'voided', financial_status: 'voided' }),
+    );
+    fixture.detectChanges();
+
+    const emitted: Loan[] = [];
+    component.deleteRequested.subscribe((loan) => emitted.push(loan));
+    findDelete()?.click();
+    fixture.detectChanges();
+
+    expect(emitted.length).toBe(1);
+    expect(emitted[0].status).toBe('voided');
+  });
 });

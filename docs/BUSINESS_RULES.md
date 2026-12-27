@@ -88,7 +88,7 @@ Un pago de capital de 100 → capital pendiente 900, interés pagado 100, saldo 
 
 ## 5. Estados
 
-**Estado guardado del préstamo:** `active` o `voided` (voided = registrado por error).
+**Estado guardado del préstamo:** `active` o `voided` (voided = registrado por error). Un préstamo anulado puede eliminarse lógicamente con motivo (RN-57) y deja de aparecer en la interfaz.
 
 **Estado financiero** (derivado, nunca guardado):
 
@@ -130,9 +130,9 @@ Las definiciones vigentes son las de la sección 10.4 (v2, desde la migración 0
 
 ## 9. Pendientes
 
-Las specs 008 a 016 están implementadas (migraciones 020 a 028): las secciones 10.1 a 10.7 rigen; las secciones 10.2 a 10.6 sustituyen las definiciones previas y la sección 10.7 añade el pago rápido y los órdenes.
+Las specs 008 a 017 están implementadas (migraciones 020 a 029): las secciones 10.1 a 10.8 rigen; las secciones 10.2 a 10.6 sustituyen las definiciones previas y las secciones 10.7 y 10.8 añaden el pago rápido, los órdenes y la eliminación lógica.
 
-## 10. Reglas de las specs 008–016
+## 10. Reglas de las specs 008–017
 
 ### 10.1 Términos (spec 008, implementada)
 
@@ -230,3 +230,13 @@ Los filtros no cambian: moneda obligatoria, rango de desembolso, persona y estad
 - Historial de movimientos: orden por `created_at` de la acción descendente (en anulaciones, el timestamp de la anulación); desempate `movement_date desc`, `movement_type asc`, `movement_id asc`. La fecha mostrada en cada fila sigue siendo `movement_date`.
 - Orden por defecto de los listados de registros: Préstamos `created_at desc, id asc`; Personas `created_at desc, last_name asc, first_name asc, id asc`; Catálogos `created_at desc, type asc, sort_order asc, name asc, id asc`; Reportes de préstamos `created_at desc, id asc`. No cambian el reporte por beneficiario, el dashboard, el cronograma, los beneficiarios del detalle ni los selectores.
 
+### 10.8 Eliminación lógica de préstamos anulados (spec 017)
+
+> Detalle en `specs/017-loan-soft-delete/spec.md`.
+
+| ID | Regla |
+|---|---|
+| RN-57 | Un préstamo con estado guardado Anulado (`voided`) puede eliminarse lógicamente con motivo obligatorio. La eliminación conserva el registro, sus pagos, devoluciones y beneficiarios para auditoría; no se revierte desde la interfaz y lo oculta del listado y del detalle. Un préstamo activo no se elimina: primero se anula (RN-14). Un préstamo eliminado no cuenta como uso de catálogos (RN-24). |
+
+- «Eliminar» existe solo en el menú de fila y en el detalle de préstamos anulados, con confirmación y motivo obligatorio. No hay filtro de eliminados ni restauración desde la interfaz.
+- Un préstamo eliminado queda fuera de `v_loans_overview` y de las vistas, alertas, reportes y beneficiarios que dependen de ella. Su fila, pagos, devoluciones y beneficiarios se conservan en la base de datos; no se permite modificar ni restaurar un préstamo eliminado.

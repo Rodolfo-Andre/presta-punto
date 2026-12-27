@@ -171,17 +171,19 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 - Botón primario a la derecha; se deshabilita y muestra progreso mientras se envía.
 - La validación del formulario es ayuda de usuario; la validación real está en la base de datos.
 
-### Acciones destructivas (anular)
+### Acciones destructivas (anular, eliminar)
 
 - Diálogo de confirmación con el motivo como campo obligatorio.
 - Botón en color de peligro, con texto explícito ("Anular pago", no "Aceptar").
-- Se usa siempre "Anular"; "Eliminar" no existe para pagos ni préstamos. Para personas se usa "Dar de baja".
+- Pagos y préstamos activos no se eliminan: se usa "Anular" con motivo obligatorio; para personas se usa "Dar de baja".
+- «Eliminar» existe solo para préstamos anulados (`status = 'voided'`), desde el menú de fila y el detalle, con confirmación y motivo obligatorio. Es una baja lógica irreversible desde la interfaz: el préstamo deja de aparecer en el listado y su historial se conserva en la base de datos. No hay filtro de eliminados ni restauración. Un préstamo activo o cancelado no ofrece «Eliminar».
 - Si la regla de negocio impide la acción (por ejemplo, pagos vigentes), se muestra deshabilitada con una explicación breve; no se ofrece un enlace a pantallas que aún no existen.
 
 ### Préstamos
 
 - El tipo de interés es un desplegable obligatorio («Porcentaje» o «Monto fijo»). Con «Porcentaje» se muestra la tasa mensual (%) y con «Monto fijo» el importe mensual en la moneda del préstamo; solo se envía el valor del tipo elegido.
 - La fecha límite es opcional; sin ella el préstamo no vence por calendario y el listado y los reportes muestran `—`.
+- Menú de fila: «Ver detalle»; en préstamos activos conserva «Editar» y, sin pagos vigentes, «Anular»; en préstamos anulados muestra «Eliminar».
 - La sección «Beneficiarios (opcional)» registra a las personas que **aportan el capital** del préstamo con «Agregar beneficiario» y «Quitar». Ayuda: «Los beneficiarios son las personas que aportan el capital del préstamo. Si no agregas ninguno, el capital lo aporta el prestamista. Si agregas, la suma debe ser igual al monto del préstamo». Sin filas se muestra «Sin beneficiarios: el capital lo aporta el prestamista». Si hay filas, no se repite ninguna persona y la suma debe ser exactamente el monto; el total asignado y los avisos «Faltan», «Sobran» o «Reparto completo» se actualizan al escribir. El deudor nunca aparece como beneficiario.
 - Con pagos vigentes, monto, tipo y valor del interés, moneda y fecha de desembolso quedan bloqueados con una explicación; el reparto de beneficiarios pasa a solo lectura con su propio aviso.
 
@@ -195,7 +197,7 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 - Con capital pendiente cero y prepagado mayor que cero aparece «Devolver prepagado», que abre un diálogo con monto (máximo el prepagado), fecha no futura y motivo obligatorio.
 - Tabla «Beneficiarios» con persona, monto (capital aportado), porcentaje del capital, interés acumulado, interés pendiente, interés recuperado, interés prepagado, capital pendiente y saldo. Sin aportantes explícitos se muestra una fila «Prestamista» al 100 % con la etiqueta «Aporte propio»; nunca se etiqueta al deudor como beneficiario.
 - Estado del préstamo visible junto al título.
-- Botón primario "Registrar pago" si el préstamo está activo y tiene saldo; si está cancelado se deshabilita con una explicación breve, y si está anulado no se muestra.
+- Botón primario "Registrar pago" si el préstamo está activo y tiene saldo; si está cancelado se deshabilita con una explicación breve, y si está anulado no se muestra. Si el préstamo está anulado, el pie muestra «Cerrar» y «Eliminar»; al confirmar con motivo se cierra el detalle, se muestra el toast «Préstamo eliminado» / «El préstamo ya no aparece en el listado y conserva su historial.» y se recarga la grilla.
 - Historial de movimientos debajo del resumen y de los datos del préstamo (ver "Pagos").
 - Después de registrar o anular un pago o una devolución se refrescan el préstamo y el historial y se muestra un toast.
 

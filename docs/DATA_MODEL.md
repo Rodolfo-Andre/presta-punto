@@ -8,7 +8,7 @@
 
 - Tablas, columnas, vistas y funciones en inglés y `snake_case`. El glosario español-inglés está en `docs/BUSINESS_RULES.md`, sección 2.
 - El saldo y los estados financieros se **derivan** de los datos, nunca se guardan (RN-03).
-- Pagos y préstamos no se borran; se anulan (`voided`).
+- Pagos y préstamos no se borran físicamente: los pagos y préstamos activos se anulan (`voided`) y los préstamos anulados admiten baja lógica (`deleted_at`, RN-57).
 - Todas las tablas de negocio llevan `owner_id` (referencia a `auth.users`) y RLS.
 - No hay tabla `profiles` en el MVP: con un solo usuario y un solo rol no hace falta.
 - El historial de movimientos de un préstamo es una **vista**, no una tabla.
@@ -99,9 +99,11 @@ El trigger `trg_people_enforce_rules` (creado en la 013 y reemplazado en la 015)
 | description | text null | |
 | status | text | `active` o `voided` |
 | void_reason, voided_at | text, timestamptz null | Obligatorios si `status = 'voided'` |
+| deleted_at | timestamptz null | Baja lógica (RN-57); solo si `status = 'voided'` |
+| deleted_reason | text null | Obligatorio y no vacío si `deleted_at` no es nulo (RN-57) |
 | created_at, updated_at | timestamptz | |
 
-Una persona puede tener varios préstamos activos (RN-22); no hay restricción de unicidad por `person_id`. La migración 015 añade los triggers de alta y edición que validan persona activa, desembolso no futuro (RN-19), persona inmutable (RN-20), fecha límite frente a pagos vigentes (RN-21) y los bloqueos de concurrencia de QA-12. La 016 precisa que RN-15 solo se aplica al alta y exige catálogos activos al crear un préstamo, permitiendo conservar uno desactivado al editar. La 020 reemplaza la columna de texto `interest_type` por el catálogo `interest_type_id`, añade `fixed_interest_amount`, hace opcionales `interest_rate` y `due_date`, deriva `interest_amount` del tipo (RN-25) y desactiva la modalidad `single_payment` (RN-23 v2). La 021 permite omitir `interest_type_id` en el alta y lo deduce del único valor de interés informado.
+Una persona puede tener varios préstamos activos (RN-22); no hay restricción de unicidad por `person_id`. La migración 015 añade los triggers de alta y edición que validan persona activa, desembolso no futuro (RN-19), persona inmutable (RN-20), fecha límite frente a pagos vigentes (RN-21) y los bloqueos de concurrencia de QA-12. La 016 precisa que RN-15 solo se aplica al alta y exige catálogos activos al crear un préstamo, permitiendo conservar uno desactivado al editar. La 020 reemplaza la columna de texto `interest_type` por el catálogo `interest_type_id`, añade `fixed_interest_amount`, hace opcionales `interest_rate` y `due_date`, deriva `interest_amount` del tipo (RN-25) y desactiva la modalidad `single_payment` (RN-23 v2). La 021 permite omitir `interest_type_id` en el alta y lo deduce del único valor de interés informado. La 029 agrega `deleted_at` y `deleted_reason` con las restricciones `loans_deleted_reason_check` y `loans_deleted_status_check`, fuerza ambos campos a `null` en el alta y hace inmutable el préstamo eliminado; la eliminación solo se permite desde `voided` mediante `soft_delete_loan` (RN-57).
 
 ### 3.5 `payments`
 
@@ -171,17 +173,17 @@ left join lateral (
 
 ### 5.1 `v_loans_overview`
 
-Vista `security_invoker = true` para el listado de préstamos. Parte de `v_loan_balances` y añade el nombre completo de la persona, su documento (solo para búsqueda, no como columna visible), los códigos y nombres de moneda, modalidad y tipo de interés (`interest_type_code`, `interest_type_name`), y `active_payments_count` / `latest_active_payment_date` de los pagos vigentes. No replica cálculos: `total_due`, `paid_amount`, `balance`, `interest_recovered`, `principal_recovered` y `financial_status` siguen saliendo de `v_loan_balances`. Los dos campos de pagos permiten que la interfaz aplique RN-13, RN-14 y RN-21 sin consultar `payments` ni inferir estados.
+Vista `security_invoker = true` para el listado de préstamos. Parte de `v_loan_balances` y añade el nombre completo de la persona, su documento (solo para búsqueda, no como columna visible), los códigos y nombres de moneda, modalidad y tipo de interés (`interest_type_code`, `interest_type_name`), y `active_payments_count` / `latest_active_payment_date` de los pagos vigentes. No replica cálculos: `total_due`, `paid_amount`, `balance`, `interest_recovered`, `principal_recovered` y `financial_status` siguen saliendo de `v_loan_balances`. Los dos campos de pagos permiten que la interfaz aplique RN-13, RN-14 y RN-21 sin consultar `payments` ni inferir estados. Excluye los préstamos con `deleted_at` no nulo (migración 029, RN-57); las vistas que dependen de ella dejan de incluir eliminados.
 
 ## 6. Vista de movimientos
 
-`v_loan_movements` une, por préstamo: el desembolso (desde `loans`), cada pago con su fecha original, estado y tipo (desde `payments`), cada anulación de pago con su fecha y motivo, cada devolución de prepagado como `interest_refund`, cada anulación de devolución como `interest_refund_voided` y la anulación del préstamo si existe. Un pago anulado aparece como dos movimientos: el pago original con estado `voided` y la anulación. Incluye `movement_id` (id del pago, la devolución o el préstamo), `movement_type`, `movement_date`, `amount`, `notes`, `void_reason`, `payment_status`, `payment_type_id`, `payment_type_name` y `created_at`. El desembolso, la anulación del préstamo y las devoluciones llevan el tipo en `null`. No requiere tabla propia. `created_at` es el timestamp de la acción: el registro del movimiento o, en anulaciones, el momento de la anulación; la fecha del hecho sigue en `movement_date`. El historial se ordena por `created_at desc`, `movement_date desc`, `movement_type asc`, `movement_id asc` (spec 016).
+`v_loan_movements` une, por préstamo: el desembolso (desde `loans`), cada pago con su fecha original, estado y tipo (desde `payments`), cada anulación de pago con su fecha y motivo, cada devolución de prepagado como `interest_refund`, cada anulación de devolución como `interest_refund_voided` y la anulación del préstamo si existe. Un pago anulado aparece como dos movimientos: el pago original con estado `voided` y la anulación. Incluye `movement_id` (id del pago, la devolución o el préstamo), `movement_type`, `movement_date`, `amount`, `notes`, `void_reason`, `payment_status`, `payment_type_id`, `payment_type_name` y `created_at`. El desembolso, la anulación del préstamo y las devoluciones llevan el tipo en `null`. No requiere tabla propia. `created_at` es el timestamp de la acción: el registro del movimiento o, en anulaciones, el momento de la anulación; la fecha del hecho sigue en `movement_date`. El historial se ordena por `created_at desc`, `movement_date desc`, `movement_type asc`, `movement_id asc` (spec 016). El historial de un préstamo eliminado permanece en la base de datos para auditoría, aunque no es accesible desde la interfaz.
 
 ## 6. Vistas de reportes
 
 ### 6.1 `v_report_loans`
 
-Vista `security_invoker = true` sobre `v_loans_overview` que excluye los préstamos anulados (`financial_status = 'voided'`). Expone solo las columnas del reporte: `id`, `owner_id`, `person_id`, `person_full_name`, `amount`, `interest_accrued`, `interest_paid`, `interest_refunded`, `interest_recovered`, `interest_prepaid`, `interest_outstanding`, `total_due`, `paid_amount`, `balance`, `disbursement_date`, `due_date`, `next_due_date`, `financial_status`, `currency_id`, `currency_code`, `currency_name` y `created_at` (desde la 028, para el orden por defecto). No incluye el documento de identidad. No recalcula importes ni estados.
+Vista `security_invoker = true` sobre `v_loans_overview` que excluye los préstamos anulados (`financial_status = 'voided'`, incluidos los eliminados). Expone solo las columnas del reporte: `id`, `owner_id`, `person_id`, `person_full_name`, `amount`, `interest_accrued`, `interest_paid`, `interest_refunded`, `interest_recovered`, `interest_prepaid`, `interest_outstanding`, `total_due`, `paid_amount`, `balance`, `disbursement_date`, `due_date`, `next_due_date`, `financial_status`, `currency_id`, `currency_code`, `currency_name` y `created_at` (desde la 028, para el orden por defecto). No incluye el documento de identidad. No recalcula importes ni estados.
 
 ### 6.2 `v_report_currencies`
 
@@ -194,12 +196,13 @@ Vista `security_invoker = true` con las monedas que tienen al menos un préstamo
 | `fn_loan_interest_periods(p_loan_id)` | Nueva función (028): periodos de interés iniciados por préstamo, con interés, pagado FIFO (incluye prepagado neto de devoluciones), pendiente y estado. La comparten `v_loan_interest_periods` y el pago rápido. `security invoker`, `stable`. |
 | `register_payment(p_loan_id, p_amount, p_payment_date, p_payment_type_id, p_notes)` | v5: bloquea la fila del préstamo y valida RN-07 v4, RN-08, RN-11, RN-38, RN-47, RN-48 y RN-49 v2; permite adelantar interés si hay capital pendiente. Normaliza notas vacías a `null` e inserta el pago. |
 | `register_period_interest_payment(p_loan_id, p_period_index)` | RPC de la migración 028 (conservada): bloquea el préstamo, valida el primer periodo con `interest_outstanding > 0` a hoy y registra un pago de tipo «Interés» por el pendiente exacto con `register_payment`. Desde el ajuste del 2026-12-25 la interfaz no la invoca: el pago rápido reutiliza «Registrar pago» y llama a `register_payment`. |
+| `soft_delete_loan(p_loan_id, p_reason)` | Nueva RPC (029): exige sesión y motivo no vacío, bloquea el préstamo del propietario, rechaza si no está anulado o ya está eliminado, fija `deleted_at`, `deleted_reason` y `updated_at` y devuelve `true` (RN-57). |
 | `register_interest_refund(p_loan_id, p_amount, p_refund_date, p_reason)` | Nueva RPC transaccional: valida RN-53 y registra la devolución del prepagado con motivo. |
 | `void_interest_refund(p_refund_id, p_reason)` | Nueva RPC: anula una devolución con motivo, sin borrarla (RN-54). |
 | `void_payment(p_payment_id, p_reason)` | Marca el pago como anulado con motivo (RN-09); rechaza la anulación si deja devoluciones de prepagado vigentes sin respaldo (RN-54). |
 | `void_loan(p_loan_id, p_reason)` | Valida RN-14 y anula el préstamo; rechaza la anulación si tiene devoluciones vigentes (RN-54). |
 | `get_report_summary(p_currency_code, p_from, p_to, p_person_id, p_status)` | Resumen de cartera para una moneda obligatoria y filtros opcionales: total prestado, recuperado, intereses generados, recuperados y prepagados, saldo pendiente y conteos por estado. `security invoker` |
-| `get_catalog_usage(p_catalog_id)` | Devuelve `loans_count`, `people_count` y `total_count` de las referencias visibles al catálogo. `security invoker`, `stable`; alimenta el bloqueo de desactivación (RN-24) |
+| `get_catalog_usage(p_catalog_id)` | Devuelve `loans_count`, `people_count` y `total_count` de las referencias visibles al catálogo; excluye préstamos con `deleted_at` no nulo. `security invoker`, `stable`; alimenta el bloqueo de desactivación (RN-24, RN-57) |
 | `today()` | Fecha actual en la zona horaria de negocio (`America/Lima`) |
 
 Las funciones de escritura son `security definer`, con `search_path` fijo y comprobación explícita de que el registro pertenece a `auth.uid()`. Se retira a `authenticated` el permiso de `INSERT`, `UPDATE` y `DELETE` directo sobre `payments`.
@@ -209,13 +212,13 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 | Tabla | Lectura | Escritura |
 |---|---|---|
 | people | `owner_id = (select auth.uid())` | Mismo criterio; `INSERT` y `UPDATE`. Sin `DELETE`: la baja es lógica (`deleted_at`, RN-15). |
-| loans | `owner_id = (select auth.uid())` | Mismo criterio; `INSERT` y `UPDATE` acotado por RN-13. La anulación va por `void_loan` (RN-14). Sin `DELETE`. |
+| loans | `owner_id = (select auth.uid())` | Mismo criterio; `INSERT` y `UPDATE` acotado por RN-13. La anulación va por `void_loan` (RN-14) y la baja lógica por `soft_delete_loan` (RN-57). Sin `DELETE`. |
 | payments | `owner_id = (select auth.uid())` | Solo mediante las funciones RPC |
 | loan_refunds | `owner_id = (select auth.uid())` | Solo mediante las funciones RPC; `authenticated` solo tiene `select` |
 | catalogs | `owner_id is null or owner_id = (select auth.uid())` | Solo filas propias con `is_system = false`; sin `DELETE` |
 | catalog_types | `true` para `authenticated` | Sin escritura para usuarios; se mantiene por migración/seed |
 
-`people`, `loans`, `payments` y `catalogs` no conceden `DELETE` a `authenticated`: los pagos y préstamos se anulan, las personas se dan de baja de forma lógica (RN-09, RN-14, RN-15) y los catálogos se desactivan (RN-24). Ninguna tabla concede `TRUNCATE`, `REFERENCES` ni `TRIGGER`.
+`people`, `loans`, `payments` y `catalogs` no conceden `DELETE` a `authenticated`: los pagos y préstamos activos se anulan, los préstamos anulados se eliminan lógicamente, las personas se dan de baja de forma lógica (RN-09, RN-14, RN-15, RN-57) y los catálogos se desactivan (RN-24). Ninguna tabla concede `TRUNCATE`, `REFERENCES` ni `TRIGGER`.
 
 `anon` no tiene privilegios sobre las tablas, vistas ni funciones del esquema `public`: cualquier consulta sin sesión falla con error de permisos (42501). Los catálogos del sistema se leen solo con sesión iniciada (`authenticated`).
 
@@ -227,7 +230,7 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 - `loans (owner_id, person_id)`.
 - `loans (owner_id, due_date)` donde `status = 'active'`.
 - `loans (owner_id, disbursement_date desc, id)` (`idx_loans_owner_disbursement_date`) para el orden por desembolso, que sigue disponible.
-- `loans (owner_id, created_at desc, id)` (`idx_loans_owner_created_at`) para el listado por creación (spec 016).
+- `loans (owner_id, created_at desc, id)` donde `deleted_at is null` (`idx_loans_owner_created_at`, parcial desde la 029) para el listado por creación (specs 016 y 017).
 - `payments (loan_id)` donde `status = 'active'`.
 - `payments (loan_id, payment_date, created_at)` para el historial completo, incluidos los pagos anulados.
 - `loan_refunds (loan_id)` y `loan_refunds (owner_id, loan_id)` para el historial y las devoluciones vigentes.
@@ -293,9 +296,9 @@ Documentados en `specs/015-initial-and-prepaid-interest/`. Aplicados en desarrol
 | `v_loan_movements` | Incluye `interest_refund` e `interest_refund_voided` |
 | `v_loan_beneficiary_balances` / `v_report_beneficiaries` | Reparten interés recuperado, prepagado y devuelto según el capital aportado (RN-44, RN-55) |
 
-## 15. Cambios de la spec 016 (aplicados)
+## 15. Cambios de las specs 016 y 017 (aplicados)
 
-Documentado en `specs/016-quick-interest-and-ordering/`. Aplicado en desarrollo con la migración 028.
+Documentados en `specs/016-quick-interest-and-ordering/` y `specs/017-loan-soft-delete/`. Aplicados en desarrollo con las migraciones 028 y 029.
 
 | Elemento | Cambio |
 |---|---|
@@ -304,4 +307,9 @@ Documentado en `specs/016-quick-interest-and-ordering/`. Aplicado en desarrollo 
 | `v_loan_interest_periods` (028) | Se redefine sobre `fn_loan_interest_periods` conservando columnas y permisos |
 | `v_loan_movements` (028) | Sin cambios estructurales; `created_at` documenta el timestamp de la acción (en anulaciones, el de la anulación) |
 | `v_report_loans` (028) | Agrega `created_at` al final para el orden por creación; `v_report_currencies` no cambia |
-| Índices (028) | `idx_people_owner_created_at` y `idx_loans_owner_created_at`; se conserva `idx_loans_owner_disbursement_date` |
+| `loans` (029) | `deleted_at` y `deleted_reason` con `loans_deleted_reason_check` y `loans_deleted_status_check` (solo préstamos anulados) |
+| `fn_loans_enforce_insert_rules` / `fn_loans_enforce_update_rules` (029) | El alta fuerza los campos de eliminación a `null`; el préstamo eliminado es inmutable y no se restaura, y solo se permite eliminar desde `voided` con motivo y sin cambiar el resto de campos (RN-57) |
+| `soft_delete_loan` (029) | RPC de baja lógica con bloqueo, propietario, estado anulado, no eliminado y motivo obligatorio (RN-57) |
+| `v_loans_overview` y vistas dependientes (029) | El listado excluye préstamos con `deleted_at` no nulo; `v_loan_alerts`, `v_report_loans`, `v_report_currencies`, beneficiarios y reportes dejan de incluirlos |
+| `fn_catalogs_enforce_rules` / `get_catalog_usage` (029) | No cuentan préstamos eliminados para bloquear la desactivación de catálogos (RN-24, RN-57) |
+| Índices (028 y 029) | `idx_people_owner_created_at` y `idx_loans_owner_created_at` (parcial `where deleted_at is null`); se conserva `idx_loans_owner_disbursement_date` |

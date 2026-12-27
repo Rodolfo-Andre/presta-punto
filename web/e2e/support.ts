@@ -151,6 +151,10 @@ export function voidPaymentDialog(page: Page): Locator {
   return page.getByRole('dialog').filter({ has: page.locator('#void_payment_reason') });
 }
 
+export function deleteLoanDialog(page: Page): Locator {
+  return page.getByRole('dialog').filter({ has: page.locator('#delete_loan_reason') });
+}
+
 export function toast(page: Page, text: string | RegExp): Locator {
   return page.locator('.p-toast-message').filter({ hasText: text });
 }

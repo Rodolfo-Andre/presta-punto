@@ -517,7 +517,14 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
             [text]="true"
             (onClick)="visible.set(false)"
           />
-          @if (!isVoided()) {
+          @if (isVoided()) {
+            <p-button
+              label="Eliminar"
+              icon="pi pi-trash"
+              severity="danger"
+              (onClick)="deleteRequested.emit(loan())"
+            />
+          } @else {
             <p-button
               label="Editar"
               icon="pi pi-pencil"
@@ -587,6 +594,7 @@ export class LoanDetailDialogComponent implements OnInit {
   readonly loan = input.required<Loan>();
   readonly edit = output<Loan>();
   readonly voidRequested = output<Loan>();
+  readonly deleteRequested = output<Loan>();
   readonly loanUpdated = output<Loan>();
   readonly closed = output<void>();
 

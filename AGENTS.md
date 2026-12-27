@@ -19,7 +19,7 @@ Metodología: Spec-Driven Development (SDD). Las especificaciones son la fuente 
 1. Primero especificar, después implementar. Sin spec en estado "Aprobada" no se escribe código de la funcionalidad.
 2. Ante una contradicción, ambigüedad o decisión pendiente: detenerse, anotarla en la sección "Preguntas abiertas" de la spec y preguntar al usuario. No asumir reglas de negocio.
 3. La lógica financiera vive en la base de datos (vistas y funciones RPC). El frontend nunca recalcula saldos ni estados.
-4. Pagos y préstamos no se borran: se anulan con motivo.
+4. Pagos y préstamos no se borran físicamente: los pagos y préstamos activos se anulan con motivo; los préstamos anulados pueden eliminarse lógicamente (`deleted_at`) con motivo obligatorio.
 5. RLS en todas las tablas. Ningún secreto en el repo. No registrar documentos de identidad en logs ni errores.
 6. Los cambios de base de datos se hacen solo con migraciones versionadas en `supabase/migrations/`.
 7. TypeScript estricto, sin `any`. Modelos centralizados y tipos generados desde Supabase.
