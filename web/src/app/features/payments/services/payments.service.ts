@@ -107,15 +107,16 @@ export function translatePaymentsError(error: PostgrestError): string {
 export class PaymentsService {
   private readonly supabase = inject(SupabaseService);
 
-  /** Historial completo del préstamo, del más reciente al más antiguo (PA-03). */
+  /** Historial completo del préstamo ordenado por timestamp de la acción (spec 016). */
   async listMovements(loanId: string): Promise<PaymentMovement[]> {
     const { data, error } = await this.supabase.client
       .from('v_loan_movements')
       .select(MOVEMENT_COLUMNS)
       .eq('loan_id', loanId)
-      .order('movement_date', { ascending: false })
       .order('created_at', { ascending: false })
-      .order('movement_type', { ascending: true });
+      .order('movement_date', { ascending: false })
+      .order('movement_type', { ascending: true })
+      .order('movement_id', { ascending: true });
 
     if (error) {
       throw new PaymentsError('No se pudo cargar el historial de movimientos.');

@@ -3,6 +3,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { DatePicker } from 'primeng/datepicker';
 import { PaymentFormDialogComponent } from './payment-form-dialog.component';
 import { makeLoan } from '../testing/payment.testing';
+import { PaymentFormPrefill } from '../models/payment.model';
 import { PaymentsService } from '../services/payments.service';
 
 const PAYMENT_TYPES = [
@@ -139,4 +140,91 @@ describe('PaymentFormDialogComponent', () => {
     expect(component.form.controls.payment_date.hasError('dateAfterToday')).toBeTrue();
     expect(registerSpy).not.toHaveBeenCalled();
   });
+
+  it('precarga tipo, monto y notas y deja todos los campos editables', async () => {
+    const created = await createWithPrefill({
+      payment_type_code: 'interest',
+      amount: 30,
+      notes: 'Pago de interés del periodo 1',
+    });
+
+    expect(created.component.form.controls.payment_type_id.value).toBe('tipo-interes');
+    expect(created.component.form.controls.amount.value).toBe(30);
+    expect(created.component.form.controls.notes.value).toBe('Pago de interés del periodo 1');
+    expect(created.component.form.controls.payment_date.value).toEqual(created.component.today);
+    expect(created.component.form.controls.payment_type_id.enabled).toBeTrue();
+
+    created.component.form.controls.payment_type_id.setValue('tipo-capital');
+    expect(created.component.selectedTypeCode()).toBe('capital');
+    expect(created.component.form.controls.amount.enabled).toBeTrue();
+    expect(created.component.form.controls.payment_date.enabled).toBeTrue();
+    expect(created.component.form.controls.notes.enabled).toBeTrue();
+  });
+
+  it('registra el pago precargado después de editar monto y fecha', async () => {
+    const created = await createWithPrefill({
+      payment_type_code: 'interest',
+      amount: 30,
+      notes: 'Pago de interés del periodo 1',
+    });
+
+    created.component.form.controls.amount.setValue(10);
+    created.component.form.controls.payment_date.setValue(new Date(2026, 11, 2));
+    await created.component.onSubmit();
+
+    expect(registerSpy).toHaveBeenCalledWith('prestamo-1', {
+      amount: 10,
+      payment_date: '2026-12-02',
+      payment_type_id: 'tipo-interes',
+      notes: 'Pago de interés del periodo 1',
+    });
+  });
+
+  it('mantiene el pago parcial dentro del interés pendiente sin capital', async () => {
+    const created = await createWithPrefill({
+      payment_type_code: 'interest',
+      amount: 30,
+      notes: 'Pago de interés del periodo 1',
+    });
+
+    created.component.form.controls.amount.setValue(10);
+    expect(created.component.form.controls.amount.valid).toBeTrue();
+
+    created.component.form.controls.amount.setValue(31);
+    expect(created.component.form.controls.amount.hasError('amountAboveAvailable')).toBeTrue();
+  });
+
+  it('muestra un error si el tipo precargado no está disponible', async () => {
+    listTypesSpy.and.resolveTo([{ id: 'tipo-capital', code: 'capital' as const, name: 'Capital' }]);
+
+    const created = await createWithPrefill({
+      payment_type_code: 'interest',
+      amount: 30,
+      notes: 'Pago de interés del periodo 1',
+    });
+
+    expect(created.component.formError()).toBe('El tipo de pago de interés no está disponible.');
+    expect(created.component.form.controls.amount.value).toBe(30);
+  });
+
+  async function createWithPrefill(prefill: PaymentFormPrefill): Promise<{
+    fixture: ComponentFixture<PaymentFormDialogComponent>;
+    component: PaymentFormDialogComponent;
+  }> {
+    const prefillFixture = TestBed.createComponent(PaymentFormDialogComponent);
+    prefillFixture.componentRef.setInput(
+      'loan',
+      makeLoan({
+        capital_outstanding: 0,
+        interest_outstanding: 30,
+        balance: 30,
+      }),
+    );
+    prefillFixture.componentRef.setInput('prefill', prefill);
+    prefillFixture.detectChanges();
+    await prefillFixture.whenStable();
+    prefillFixture.detectChanges();
+
+    return { fixture: prefillFixture, component: prefillFixture.componentInstance };
+  }
 });

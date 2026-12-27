@@ -101,9 +101,11 @@ export class CatalogsService {
     const { data, error } = await this.supabase.client
       .from('catalogs')
       .select(CATALOG_COLUMNS)
+      .order('created_at', { ascending: false })
       .order('type', { ascending: true })
       .order('sort_order', { ascending: true })
-      .order('name', { ascending: true });
+      .order('name', { ascending: true })
+      .order('id', { ascending: true });
 
     if (error) {
       throw new CatalogsError('No se pudieron cargar los catálogos.');

@@ -1,11 +1,14 @@
+import { TestBed } from '@angular/core/testing';
 import { PostgrestError } from '@supabase/supabase-js';
+import { SupabaseService } from '../../../core/supabase/supabase.service';
 import {
   PeopleError,
+  PeopleService,
   normalizePersonInput,
   sanitizeSearch,
   translatePeopleError,
 } from './people.service';
-import { PersonInput } from '../models/person.model';
+import { PersonFilters, PersonInput } from '../models/person.model';
 
 function postgrestError(code: string, message: string): PostgrestError {
   return new PostgrestError({ code, message, details: '', hint: '' });
@@ -99,5 +102,32 @@ describe('PeopleError', () => {
 
     expect(error.message).toBe('Mensaje de prueba');
     expect(error.name).toBe('PeopleError');
+  });
+});
+
+describe('PeopleService', () => {
+  it('ordena el listado por creación descendente con desempates estables', async () => {
+    const range = jasmine.createSpy('range').and.resolveTo({ data: [], error: null, count: 0 });
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'is', 'order']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    query['range'] = range;
+    const from = jasmine.createSpy('from').and.returnValue(query);
+    TestBed.configureTestingModule({
+      providers: [PeopleService, { provide: SupabaseService, useValue: { client: { from } } }],
+    });
+    const service = TestBed.inject(PeopleService);
+    const filters: PersonFilters = { search: '', status: 'active', page: 1, pageSize: 10 };
+
+    await service.list(filters);
+
+    expect(query['order'].calls.allArgs()).toEqual([
+      ['created_at', { ascending: false }],
+      ['last_name', { ascending: true }],
+      ['first_name', { ascending: true }],
+      ['id', { ascending: true }],
+    ]);
+    expect(range).toHaveBeenCalledWith(0, 9);
   });
 });

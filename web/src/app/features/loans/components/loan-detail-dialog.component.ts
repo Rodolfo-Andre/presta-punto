@@ -26,7 +26,11 @@ import { InterestRefundDialogComponent } from '../../payments/components/interes
 import { InterestRefundVoidDialogComponent } from '../../payments/components/interest-refund-void-dialog.component';
 import { PaymentFormDialogComponent } from '../../payments/components/payment-form-dialog.component';
 import { PaymentVoidDialogComponent } from '../../payments/components/payment-void-dialog.component';
-import { PaymentMovement } from '../../payments/models/payment.model';
+import {
+  PAYMENT_TYPE_INTEREST,
+  PaymentFormPrefill,
+  PaymentMovement,
+} from '../../payments/models/payment.model';
 import { PaymentsError, PaymentsService } from '../../payments/services/payments.service';
 
 @Component({
@@ -54,7 +58,7 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
       [closeOnEscape]="
         !paymentFormVisible() && !voidPayment() && !refundFormVisible() && !voidRefund()
       "
-      styleClass="app-dialog-lg"
+      styleClass="app-dialog-xl"
       header="Detalle del préstamo"
     >
       <div class="app-detail-stack">
@@ -339,7 +343,8 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
                     <th scope="col" class="py-2 pr-3 text-right font-medium">Interés</th>
                     <th scope="col" class="py-2 pr-3 text-right font-medium">Pagado</th>
                     <th scope="col" class="py-2 pr-3 text-right font-medium">Pendiente</th>
-                    <th scope="col" class="py-2 text-left font-medium">Estado</th>
+                    <th scope="col" class="py-2 pr-3 text-left font-medium">Estado</th>
+                    <th scope="col" class="py-2 text-right font-medium">Acción</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -360,12 +365,24 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
                       <td class="py-2 pr-3 text-right tabular-nums font-medium">
                         {{ formatCurrency(period.interest_outstanding, loan().currency_code) }}
                       </td>
-                      <td class="py-2">
+                      <td class="py-2 pr-3">
                         <p-tag
                           [severity]="periodStatus.severity"
                           [value]="periodStatus.label"
                           [icon]="periodStatus.icon"
                         />
+                      </td>
+                      <td class="py-2 text-right">
+                        @if (period.period_index === quickPaymentPeriodIndex()) {
+                          <p-button
+                            label="Pagar interés"
+                            icon="pi pi-money-bill"
+                            size="small"
+                            styleClass="app-touch-mobile"
+                            [ariaLabel]="quickPaymentLabel(period)"
+                            (onClick)="openQuickPayment(period)"
+                          />
+                        }
                       </td>
                     </tr>
                   }
@@ -529,8 +546,9 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
     @if (paymentFormVisible()) {
       <app-payment-form-dialog
         [loan]="loan()"
+        [prefill]="quickPaymentPrefill()"
         (saved)="onPaymentSaved()"
-        (closed)="paymentFormVisible.set(false)"
+        (closed)="onPaymentFormClosed()"
       />
     }
 
@@ -586,6 +604,7 @@ export class LoanDetailDialogComponent implements OnInit {
   readonly voidPayment = signal<PaymentMovement | null>(null);
   readonly refundFormVisible = signal<boolean>(false);
   readonly voidRefund = signal<PaymentMovement | null>(null);
+  readonly quickPaymentPeriod = signal<LoanInterestPeriod | null>(null);
 
   readonly dueSoonLabel = dueSoonLabel;
   readonly formatCurrency = formatCurrency;
@@ -611,6 +630,28 @@ export class LoanDetailDialogComponent implements OnInit {
       this.loan().interest_prepaid > 0 &&
       this.loan().capital_outstanding <= 0,
   );
+  /** Índice del primer periodo con interés pendiente en un préstamo activo (RN-56). */
+  readonly quickPaymentPeriodIndex = computed<number | null>(() => {
+    if (this.loan().status !== 'active') {
+      return null;
+    }
+
+    const period = this.periods().find((item) => item.interest_outstanding > 0);
+    return period ? period.period_index : null;
+  });
+  /** Valores iniciales para reutilizar «Registrar pago» desde el pago rápido (RN-56). */
+  readonly quickPaymentPrefill = computed<PaymentFormPrefill | null>(() => {
+    const period = this.quickPaymentPeriod();
+    if (!period) {
+      return null;
+    }
+
+    return {
+      payment_type_code: PAYMENT_TYPE_INTEREST,
+      amount: period.interest_outstanding,
+      notes: `Pago de interés del periodo ${period.period_index}`,
+    };
+  });
   readonly status = computed(() => LOAN_STATUS_DISPLAY[this.loan().financial_status]);
 
   ngOnInit(): void {
@@ -687,6 +728,7 @@ export class LoanDetailDialogComponent implements OnInit {
 
   openPaymentForm(): void {
     if (this.canRegisterPayment()) {
+      this.quickPaymentPeriod.set(null);
       this.paymentFormVisible.set(true);
     }
   }
@@ -705,8 +747,24 @@ export class LoanDetailDialogComponent implements OnInit {
     this.voidRefund.set(movement);
   }
 
-  async onPaymentSaved(): Promise<void> {
+  quickPaymentLabel(period: LoanInterestPeriod): string {
+    return `Pagar interés del periodo del ${formatDateOnly(period.period_start)} al ${formatDateOnly(period.period_end)}`;
+  }
+
+  openQuickPayment(period: LoanInterestPeriod): void {
+    if (period.interest_outstanding > 0 && this.quickPaymentPeriodIndex() === period.period_index) {
+      this.quickPaymentPeriod.set(period);
+      this.paymentFormVisible.set(true);
+    }
+  }
+
+  onPaymentFormClosed(): void {
     this.paymentFormVisible.set(false);
+    this.quickPaymentPeriod.set(null);
+  }
+
+  async onPaymentSaved(): Promise<void> {
+    this.onPaymentFormClosed();
     await this.afterPaymentChange('Pago registrado', 'El pago se registró correctamente.');
   }
 

@@ -42,10 +42,10 @@ describe('LoansComponent con el listado vacío', () => {
     expect(listSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('usa el orden por defecto: desembolso descendente', () => {
+  it('usa el orden por defecto: creado más reciente primero', () => {
     const filters = listSpy.calls.mostRecent().args[0];
 
-    expect(filters.sortField).toBe('disbursement_date');
+    expect(filters.sortField).toBe('created_at');
     expect(filters.sortOrder).toBe('desc');
     expect(filters.page).toBe(1);
   });
@@ -60,7 +60,7 @@ describe('LoansComponent con el listado vacío', () => {
     component.onLazyLoad({
       first: 0,
       rows: 10,
-      sortField: 'disbursement_date',
+      sortField: 'created_at',
       sortOrder: -1,
     } as TableLazyLoadEvent);
 
@@ -83,7 +83,7 @@ describe('LoansComponent con el listado vacío', () => {
     component.onLazyLoad({
       first: 10,
       rows: 10,
-      sortField: 'disbursement_date',
+      sortField: 'created_at',
       sortOrder: -1,
     } as TableLazyLoadEvent);
 
@@ -107,5 +107,23 @@ describe('LoansComponent con el listado vacío', () => {
     expect(last.sortField).toBe('amount');
     expect(last.sortOrder).toBe('asc');
     expect(last.page).toBe(1);
+  });
+
+  it('restablece filtros y orden por creación al registrar un préstamo', () => {
+    component.onLazyLoad({
+      first: 0,
+      rows: 10,
+      sortField: 'amount',
+      sortOrder: 1,
+    } as TableLazyLoadEvent);
+
+    component.onSaved('create');
+
+    const last = listSpy.calls.mostRecent().args[0];
+    expect(last.sortField).toBe('created_at');
+    expect(last.sortOrder).toBe('desc');
+    expect(last.page).toBe(1);
+    expect(component.searchControl.value).toBe('');
+    expect(component.statusControl.value).toBe('all');
   });
 });

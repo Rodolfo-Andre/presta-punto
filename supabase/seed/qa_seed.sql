@@ -10,8 +10,12 @@
 -- préstamos con la misma fecha de desembolso (desempate por id), un pago
 -- anulado con su motivo, interés inicial pendiente, prepago de interés y una
 -- devolución de prepagado, con fechas relativas a `public.today()` para que el
--- dataset no caduque. Todos usan interés porcentual; el tipo lo deduce el
--- trigger de la migración 021 a partir de la tasa informada (RN-25).
+-- dataset no caduque. Desde la spec 016 el orden por defecto es `created_at`
+-- descendente: las fechas de creación se escalonan de forma determinista para
+-- que el orden visible sea estable (Vega, Ramos, Torres en personas; orden por
+-- desembolso con desempate por id en préstamos). Todos usan interés porcentual;
+-- el tipo lo deduce el trigger de la migración 021 a partir de la tasa
+-- informada (RN-25).
 --
 -- Desde la spec 011 los beneficiarios son opcionales y el deudor no puede ser
 -- beneficiario. Desde la spec 014 el beneficiario aporta el capital: solo el
@@ -86,6 +90,20 @@ values
     '99990003',
     '923456789',
     'QA · Persona de pruebas'
+  );
+
+-- 4b. Orden por creación de personas (spec 016): Vega > Ramos > Torres.
+update public.people
+set created_at = case id
+  when '11111111-1111-4111-8111-000000000003' then now() - interval '1 day'
+  when '11111111-1111-4111-8111-000000000002' then now() - interval '2 days'
+  when '11111111-1111-4111-8111-000000000001' then now() - interval '3 days'
+end
+where owner_id = current_setting('qa.owner_id')::uuid
+  and id in (
+    '11111111-1111-4111-8111-000000000001',
+    '11111111-1111-4111-8111-000000000002',
+    '11111111-1111-4111-8111-000000000003'
   );
 
 -- 5. Préstamos.
@@ -181,6 +199,20 @@ values
    public.today() - 20, public.today() + 40,
    (select id from public.catalogs where type = 'payment_modality' and code = 'free_payment'),
    'QA · Anulado');
+
+-- 5b. Orden por creación de préstamos (spec 016): una marca por fecha de
+--     desembolso, de la más reciente a la más antigua. Los empates conservan
+--     el desempate por id ascendente del listado.
+update public.loans l
+set created_at = now() - r.rank * interval '1 minute'
+from (
+  select
+    id,
+    dense_rank() over (order by disbursement_date desc) as rank
+  from public.loans
+  where owner_id = current_setting('qa.owner_id')::uuid
+) r
+where l.id = r.id;
 
 -- 6. Beneficiarios (specs 011 y 014). El aporte es opcional y el deudor no
 --    puede ser beneficiario. El préstamo 003 (deudor Luis) reparte el capital

@@ -24,7 +24,7 @@ catalogs ──(document_type)───────────────> peo
 
 ## 3. Tablas
 
-> Las columnas de `loans` y las vistas de esta sección y de las secciones 4 a 7 describen el modelo previo a las specs 009 y 010. Los cambios vigentes están en las secciones 11 a 14.
+> Las columnas de `loans` y las vistas de esta sección y de las secciones 4 a 7 describen el modelo previo a las specs 009 y 010. Los cambios vigentes están en las secciones 11 a 15.
 
 ### 3.1 `catalog_types` (tipos extensibles)
 
@@ -175,13 +175,13 @@ Vista `security_invoker = true` para el listado de préstamos. Parte de `v_loan_
 
 ## 6. Vista de movimientos
 
-`v_loan_movements` une, por préstamo: el desembolso (desde `loans`), cada pago con su fecha original, estado y tipo (desde `payments`), cada anulación de pago con su fecha y motivo, cada devolución de prepagado como `interest_refund`, cada anulación de devolución como `interest_refund_voided` y la anulación del préstamo si existe. Un pago anulado aparece como dos movimientos: el pago original con estado `voided` y la anulación. Incluye `movement_id` (id del pago, la devolución o el préstamo), `movement_type`, `movement_date`, `amount`, `notes`, `void_reason`, `payment_status`, `payment_type_id`, `payment_type_name` y `created_at`. El desembolso, la anulación del préstamo y las devoluciones llevan el tipo en `null`. No requiere tabla propia y se ordena del más reciente al más antiguo.
+`v_loan_movements` une, por préstamo: el desembolso (desde `loans`), cada pago con su fecha original, estado y tipo (desde `payments`), cada anulación de pago con su fecha y motivo, cada devolución de prepagado como `interest_refund`, cada anulación de devolución como `interest_refund_voided` y la anulación del préstamo si existe. Un pago anulado aparece como dos movimientos: el pago original con estado `voided` y la anulación. Incluye `movement_id` (id del pago, la devolución o el préstamo), `movement_type`, `movement_date`, `amount`, `notes`, `void_reason`, `payment_status`, `payment_type_id`, `payment_type_name` y `created_at`. El desembolso, la anulación del préstamo y las devoluciones llevan el tipo en `null`. No requiere tabla propia. `created_at` es el timestamp de la acción: el registro del movimiento o, en anulaciones, el momento de la anulación; la fecha del hecho sigue en `movement_date`. El historial se ordena por `created_at desc`, `movement_date desc`, `movement_type asc`, `movement_id asc` (spec 016).
 
 ## 6. Vistas de reportes
 
 ### 6.1 `v_report_loans`
 
-Vista `security_invoker = true` sobre `v_loans_overview` que excluye los préstamos anulados (`financial_status = 'voided'`). Expone solo las columnas del reporte: `id`, `owner_id`, `person_id`, `person_full_name`, `amount`, `interest_accrued`, `interest_paid`, `interest_refunded`, `interest_recovered`, `interest_prepaid`, `interest_outstanding`, `total_due`, `paid_amount`, `balance`, `disbursement_date`, `due_date`, `next_due_date`, `financial_status`, `currency_id`, `currency_code` y `currency_name`. No incluye el documento de identidad. No recalcula importes ni estados.
+Vista `security_invoker = true` sobre `v_loans_overview` que excluye los préstamos anulados (`financial_status = 'voided'`). Expone solo las columnas del reporte: `id`, `owner_id`, `person_id`, `person_full_name`, `amount`, `interest_accrued`, `interest_paid`, `interest_refunded`, `interest_recovered`, `interest_prepaid`, `interest_outstanding`, `total_due`, `paid_amount`, `balance`, `disbursement_date`, `due_date`, `next_due_date`, `financial_status`, `currency_id`, `currency_code`, `currency_name` y `created_at` (desde la 028, para el orden por defecto). No incluye el documento de identidad. No recalcula importes ni estados.
 
 ### 6.2 `v_report_currencies`
 
@@ -191,7 +191,9 @@ Vista `security_invoker = true` con las monedas que tienen al menos un préstamo
 
 | Función | Qué hace |
 |---|---|
+| `fn_loan_interest_periods(p_loan_id)` | Nueva función (028): periodos de interés iniciados por préstamo, con interés, pagado FIFO (incluye prepagado neto de devoluciones), pendiente y estado. La comparten `v_loan_interest_periods` y el pago rápido. `security invoker`, `stable`. |
 | `register_payment(p_loan_id, p_amount, p_payment_date, p_payment_type_id, p_notes)` | v5: bloquea la fila del préstamo y valida RN-07 v4, RN-08, RN-11, RN-38, RN-47, RN-48 y RN-49 v2; permite adelantar interés si hay capital pendiente. Normaliza notas vacías a `null` e inserta el pago. |
+| `register_period_interest_payment(p_loan_id, p_period_index)` | RPC de la migración 028 (conservada): bloquea el préstamo, valida el primer periodo con `interest_outstanding > 0` a hoy y registra un pago de tipo «Interés» por el pendiente exacto con `register_payment`. Desde el ajuste del 2026-12-25 la interfaz no la invoca: el pago rápido reutiliza «Registrar pago» y llama a `register_payment`. |
 | `register_interest_refund(p_loan_id, p_amount, p_refund_date, p_reason)` | Nueva RPC transaccional: valida RN-53 y registra la devolución del prepagado con motivo. |
 | `void_interest_refund(p_refund_id, p_reason)` | Nueva RPC: anula una devolución con motivo, sin borrarla (RN-54). |
 | `void_payment(p_payment_id, p_reason)` | Marca el pago como anulado con motivo (RN-09); rechaza la anulación si deja devoluciones de prepagado vigentes sin respaldo (RN-54). |
@@ -221,9 +223,11 @@ Las funciones de escritura son `security definer`, con `search_path` fijo y comp
 
 - `people (owner_id)` y el único parcial de documento.
 - `people (owner_id, last_name, first_name)` donde `deleted_at is null`, para el listado de activas.
+- `people (owner_id, created_at desc, id)` (`idx_people_owner_created_at`) para el orden por creación (spec 016).
 - `loans (owner_id, person_id)`.
 - `loans (owner_id, due_date)` donde `status = 'active'`.
-- `loans (owner_id, disbursement_date desc, id)` para el listado por defecto de la spec 003.
+- `loans (owner_id, disbursement_date desc, id)` (`idx_loans_owner_disbursement_date`) para el orden por desembolso, que sigue disponible.
+- `loans (owner_id, created_at desc, id)` (`idx_loans_owner_created_at`) para el listado por creación (spec 016).
 - `payments (loan_id)` donde `status = 'active'`.
 - `payments (loan_id, payment_date, created_at)` para el historial completo, incluidos los pagos anulados.
 - `loan_refunds (loan_id)` y `loan_refunds (owner_id, loan_id)` para el historial y las devoluciones vigentes.
@@ -288,3 +292,16 @@ Documentados en `specs/015-initial-and-prepaid-interest/`. Aplicados en desarrol
 | `v_report_loans` / `v_report_currencies` | Columnas de interés recuperado y prepagado; las monedas se derivan de la cartera vigente |
 | `v_loan_movements` | Incluye `interest_refund` e `interest_refund_voided` |
 | `v_loan_beneficiary_balances` / `v_report_beneficiaries` | Reparten interés recuperado, prepagado y devuelto según el capital aportado (RN-44, RN-55) |
+
+## 15. Cambios de la spec 016 (aplicados)
+
+Documentado en `specs/016-quick-interest-and-ordering/`. Aplicado en desarrollo con la migración 028.
+
+| Elemento | Cambio |
+|---|---|
+| `fn_loan_interest_periods` (028) | Cálculo por préstamo de los periodos iniciados, con interés, pagado FIFO, pendiente y estado; lo comparten la vista y la RPC conservada (RN-56) |
+| `register_period_interest_payment` (028) | RPC transaccional conservada que bloquea el préstamo, exige el primer periodo con pendiente y registra el pago de tipo «Interés» por el pendiente exacto con fecha `today()`; la interfaz ya no la invoca y el pago rápido usa `register_payment` con el formulario precargado |
+| `v_loan_interest_periods` (028) | Se redefine sobre `fn_loan_interest_periods` conservando columnas y permisos |
+| `v_loan_movements` (028) | Sin cambios estructurales; `created_at` documenta el timestamp de la acción (en anulaciones, el de la anulación) |
+| `v_report_loans` (028) | Agrega `created_at` al final para el orden por creación; `v_report_currencies` no cambia |
+| Índices (028) | `idx_people_owner_created_at` y `idx_loans_owner_created_at`; se conserva `idx_loans_owner_disbursement_date` |

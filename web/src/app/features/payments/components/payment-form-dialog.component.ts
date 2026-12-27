@@ -28,6 +28,7 @@ import { Loan } from '../../loans/models/loan.model';
 import {
   PAYMENT_TYPE_CAPITAL,
   PAYMENT_TYPE_INTEREST,
+  PaymentFormPrefill,
   PaymentTypeOption,
 } from '../models/payment.model';
 import {
@@ -249,6 +250,7 @@ export class PaymentFormDialogComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly loan = input.required<Loan>();
+  readonly prefill = input<PaymentFormPrefill | null>(null);
   readonly saved = output<void>();
   readonly closed = output<void>();
 
@@ -296,9 +298,10 @@ export class PaymentFormDialogComponent implements OnInit {
 
   ngOnInit(): void {
     const loan = this.loan();
+    const prefill = this.prefill();
 
     this.form = new FormGroup<PaymentFormControls>({
-      amount: new FormControl<number | null>(null, {
+      amount: new FormControl<number | null>(prefill?.amount ?? null, {
         validators: [requiredNumber, paymentAmountValidator(this.maxAvailable())],
       }),
       payment_date: new FormControl<Date | null>(this.today, {
@@ -310,7 +313,7 @@ export class PaymentFormDialogComponent implements OnInit {
       payment_type_id: new FormControl<string | null>(null, {
         validators: [requiredTrimmed],
       }),
-      notes: new FormControl('', { nonNullable: true }),
+      notes: new FormControl(prefill?.notes ?? '', { nonNullable: true }),
     });
 
     this.form.controls.payment_type_id.valueChanges
@@ -393,11 +396,32 @@ export class PaymentFormDialogComponent implements OnInit {
 
   private async loadPaymentTypes(): Promise<void> {
     try {
-      this.paymentTypes.set(await this.paymentsService.listPaymentTypes());
+      const types = await this.paymentsService.listPaymentTypes();
+      this.paymentTypes.set(types);
+      this.applyPrefill(types);
     } catch (error) {
       this.formError.set(
         error instanceof PaymentsError ? error.message : 'No se pudieron cargar los tipos de pago.',
       );
     }
+  }
+
+  private applyPrefill(types: PaymentTypeOption[]): void {
+    const prefill = this.prefill();
+    if (!prefill) {
+      return;
+    }
+
+    const type = types.find((option) => option.code === prefill.payment_type_code);
+    if (!type) {
+      this.formError.set(
+        prefill.payment_type_code === PAYMENT_TYPE_INTEREST
+          ? 'El tipo de pago de interés no está disponible.'
+          : 'El tipo de pago seleccionado no está disponible.',
+      );
+      return;
+    }
+
+    this.form.controls.payment_type_id.setValue(type.id);
   }
 }

@@ -1,5 +1,7 @@
+import { TestBed } from '@angular/core/testing';
 import { PostgrestError } from '@supabase/supabase-js';
-import { CatalogsError, translateCatalogsError } from './catalogs.service';
+import { SupabaseService } from '../../../core/supabase/supabase.service';
+import { CatalogsError, CatalogsService, translateCatalogsError } from './catalogs.service';
 
 function postgrestError(code: string, message: string): PostgrestError {
   return new PostgrestError({ code, message, details: '', hint: '' });
@@ -116,5 +118,34 @@ describe('CatalogsError', () => {
 
     expect(error.message).toBe('Mensaje de prueba');
     expect(error.name).toBe('CatalogsError');
+  });
+});
+
+describe('CatalogsService', () => {
+  it('ordena el listado por creación descendente con desempates estables', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'order']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    const from = jasmine.createSpy('from').and.returnValue(query);
+    let orderCalls = 0;
+    query['order'].and.callFake(() => {
+      orderCalls += 1;
+      return orderCalls < 5 ? query : Promise.resolve({ data: [], error: null });
+    });
+    TestBed.configureTestingModule({
+      providers: [CatalogsService, { provide: SupabaseService, useValue: { client: { from } } }],
+    });
+    const service = TestBed.inject(CatalogsService);
+
+    await service.list();
+
+    expect(query['order'].calls.allArgs()).toEqual([
+      ['created_at', { ascending: false }],
+      ['type', { ascending: true }],
+      ['sort_order', { ascending: true }],
+      ['name', { ascending: true }],
+      ['id', { ascending: true }],
+    ]);
   });
 });

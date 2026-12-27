@@ -52,6 +52,7 @@ export interface ReportLoan {
   currency_id: string;
   currency_code: string;
   currency_name: string | null;
+  created_at: string;
 }
 
 export interface ReportPage {

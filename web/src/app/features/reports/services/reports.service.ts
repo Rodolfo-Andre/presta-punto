@@ -41,6 +41,7 @@ const REPORT_COLUMNS = [
   'currency_id',
   'currency_code',
   'currency_name',
+  'created_at',
 ].join(',');
 
 const BENEFICIARY_COLUMNS = [
@@ -212,7 +213,7 @@ export class ReportsService {
 
     const { from, to } = reportRange(page, pageSize);
     const { data, error, count } = await query
-      .order('disbursement_date', { ascending: false })
+      .order('created_at', { ascending: false })
       .order('id', { ascending: true })
       .range(from, to);
 

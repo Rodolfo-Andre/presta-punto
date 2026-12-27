@@ -81,7 +81,7 @@ Un pago de capital de 100 → capital pendiente 900, interés pagado 100, saldo 
 | RN-07 | El monto de un pago debe ser mayor que 0 y no puede superar el componente pendiente del tipo elegido (RN-07 v3 de la sección 10.2). |
 | RN-08 | Solo se registran pagos en préstamos activos (no anulados) con saldo mayor que 0. |
 | RN-09 | Los pagos no se editan ni se borran. Se **anulan** con un motivo obligatorio y el registro se conserva. Una anulación no se revierte: se registra un pago nuevo. |
-| RN-10 | Registrar y anular pagos se hace mediante funciones transaccionales en la base de datos (`register_payment`, `void_payment`, `void_loan`), que bloquean el préstamo para evitar pagos simultáneos que superen el saldo. No hay inserciones directas desde el cliente. |
+| RN-10 | Registrar y anular pagos se hace mediante funciones transaccionales en la base de datos (`register_payment`, `register_period_interest_payment`, `void_payment`, `void_loan`), que bloquean el préstamo para evitar pagos simultáneos que superen el saldo. No hay inserciones directas desde el cliente. |
 | RN-11 | La fecha de pago no puede ser anterior a la fecha de desembolso del préstamo. |
 
 **Fecha de pago:** RN-11 fija el límite inferior y RN-38 el superior; no se permiten pagos con fecha futura. Anular un pago puede reabrir un préstamo cancelado; el saldo y el estado se recalculan en la base de datos (PA-04).
@@ -130,9 +130,9 @@ Las definiciones vigentes son las de la sección 10.4 (v2, desde la migración 0
 
 ## 9. Pendientes
 
-La spec 008 (términos del préstamo) está implementada desde la migración 020. Las specs 009, 010, 011, 012 y 014 también están implementadas (migraciones 022 a 026): las secciones 10.2 a 10.5 rigen y sustituyen a las secciones 3 a 7.
+Las specs 008 a 016 están implementadas (migraciones 020 a 028): las secciones 10.1 a 10.7 rigen; las secciones 10.2 a 10.6 sustituyen las definiciones previas y la sección 10.7 añade el pago rápido y los órdenes.
 
-## 10. Reglas de las specs 008–014
+## 10. Reglas de las specs 008–016
 
 ### 10.1 Términos (spec 008, implementada)
 
@@ -218,3 +218,15 @@ Los filtros no cambian: moneda obligatoria, rango de desembolso, persona y estad
 | RN-53 | Con capital pendiente cero, el prepagado se devuelve mediante un movimiento con fecha no futura y motivo obligatorio; la devolución no supera el prepagado vigente a esa fecha ni al día de hoy. |
 | RN-54 | Las devoluciones reducen el interés recuperado y el prepagado; no se editan ni se borran. Un error se corrige anulando la devolución con motivo. No se puede anular un pago de interés que deje devoluciones vigentes sin respaldo ni un préstamo con devoluciones vigentes. |
 | RN-55 | El interés prepagado se reparte entre los beneficiarios en la misma proporción que el capital aportado (RN-44); las devoluciones reducen ese reparto. |
+
+### 10.7 Pago rápido de interés y orden (spec 016)
+
+> Complementa RN-07 v4, RN-08, RN-09, RN-11, RN-32 v3, RN-38, RN-47, RN-48 y RN-49 v2. Detalle en `specs/016-quick-interest-and-ordering/spec.md`.
+
+| ID | Regla |
+|---|---|
+| RN-56 | En el cronograma de un préstamo activo, el pago rápido se ofrece solo para el periodo más antiguo con `interest_outstanding > 0`, sea vencido (`due`), vencido con pago parcial (`partial`) o en curso (`pending`). La acción abre «Registrar pago» con los campos precargados: tipo «Interés», monto igual al interés pendiente del periodo, fecha `today()` y nota «Pago de interés del periodo N». Todos los campos son editables y no aplica ninguna restricción adicional: es un pago normal que se rige por RN-07 v4, RN-32 v3, RN-38, RN-47 y RN-48, y se anula con motivo como cualquier pago (RN-09). |
+
+- Historial de movimientos: orden por `created_at` de la acción descendente (en anulaciones, el timestamp de la anulación); desempate `movement_date desc`, `movement_type asc`, `movement_id asc`. La fecha mostrada en cada fila sigue siendo `movement_date`.
+- Orden por defecto de los listados de registros: Préstamos `created_at desc, id asc`; Personas `created_at desc, last_name asc, first_name asc, id asc`; Catálogos `created_at desc, type asc, sort_order asc, name asc, id asc`; Reportes de préstamos `created_at desc, id asc`. No cambian el reporte por beneficiario, el dashboard, el cronograma, los beneficiarios del detalle ni los selectores.
+

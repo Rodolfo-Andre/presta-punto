@@ -475,3 +475,246 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     await expect(detail).toBeHidden();
   });
 });
+
+test.describe('Pago rápido de interés (CP-125, CP-126 y CP-131)', () => {
+  test('CP-125 paga el interés pendiente del primer periodo con «Registrar pago» precargado', async ({
+    page,
+  }) => {
+    const requests: Array<{ body: Record<string, unknown> }> = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/rest/v1/rpc/register_payment')) {
+        requests.push({ body: request.postDataJSON() as Record<string, unknown> });
+      }
+    });
+    const today = limaDate(0);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const todayIso = `${today.year}-${pad(today.month)}-${pad(today.day)}`;
+
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+    await expect(detail).toContainText('S/ 660.00');
+
+    const periods = detail.locator('table').filter({ hasText: 'Acción' });
+    await expect(periods.locator('tbody tr')).toHaveCount(1);
+    const firstRow = periods.locator('tbody tr').first();
+    await expect(firstRow).toContainText('S/ 60.00');
+    await expect(firstRow).toContainText('Pendiente');
+
+    // El detalle ampliado no debe tener scroll horizontal en escritorio (1280 px).
+    await expect(detail.locator('.p-skeleton')).toHaveCount(0);
+    const hasHorizontalScroll = await detail.evaluate((dialog) =>
+      Array.from(dialog.querySelectorAll('.app-table-scroll')).some(
+        (container) => container.scrollWidth > container.clientWidth + 1,
+      ),
+    );
+    expect(hasHorizontalScroll).toBe(false);
+
+    const quickButton = firstRow.getByRole('button', {
+      name: /^Pagar interés del periodo del .+ al .+$/,
+    });
+    await expect(quickButton).toHaveCount(1);
+    await quickButton.click();
+
+    const form = paymentDialog(page);
+    await expect(form).toBeVisible();
+    await expect(form.locator('p-select')).toContainText('Interés');
+    await expect(form.locator('p-select')).not.toHaveClass(/p-disabled/);
+    expect(Number(await page.locator('#payment_amount').inputValue())).toBe(60);
+    await expect(page.locator('#payment_date')).toHaveValue(
+      `${pad(today.day)}/${pad(today.month)}/${today.year}`,
+    );
+    await expect(page.locator('#payment_notes')).toHaveValue('Pago de interés del periodo 1');
+    expect(requests).toHaveLength(0);
+
+    await form.getByRole('button', { name: 'Registrar pago' }).click();
+
+    await expect(toast(page, 'Pago registrado')).toBeVisible();
+    await expect(toast(page, 'El pago se registró correctamente.')).toBeVisible();
+    await expect(form).toBeHidden();
+    await expect(detail).toContainText('S/ 600.00');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body['p_amount']).toBe(60);
+    expect(requests[0]?.body['p_payment_date']).toBe(todayIso);
+    expect(requests[0]?.body['p_notes']).toBe('Pago de interés del periodo 1');
+    expect(typeof requests[0]?.body['p_payment_type_id']).toBe('string');
+    expect(typeof requests[0]?.body['p_loan_id']).toBe('string');
+
+    await expect(periods.locator('tbody tr').first()).toContainText('Pagado');
+    await expect(
+      detail.getByRole('button', { name: /^Pagar interés del periodo del / }),
+    ).toHaveCount(0);
+    const history = detail.locator('ul.divide-y > li');
+    await expect(history.first()).toContainText('Pago');
+    await expect(history.first()).toContainText('Interés');
+    await expect(history.first()).toContainText('Pago de interés del periodo 1');
+
+    await detail.getByRole('button', { name: 'Anular pago' }).first().click();
+    const voidDialog = voidPaymentDialog(page);
+    await expect(voidDialog).toBeVisible();
+    await page.locator('#void_payment_reason').fill('QA · Pago rápido revertido');
+    await voidDialog.getByRole('button', { name: 'Anular pago' }).click();
+
+    await expect(toast(page, 'Pago anulado')).toBeVisible();
+    await expect(voidDialog).toBeHidden();
+    await expect(detail).toContainText('S/ 660.00');
+    await expect(periods.locator('tbody tr').first()).toContainText('Pendiente');
+    await expect(
+      periods
+        .locator('tbody tr')
+        .first()
+        .getByRole('button', { name: /^Pagar interés del periodo del / }),
+    ).toHaveCount(1);
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-126 cancela el pago rápido sin peticiones y oculta la acción cuando no aplica', async ({
+    page,
+  }) => {
+    const posts = paymentPosts(page);
+
+    await gotoLoans(page);
+    await page.locator('#loans-search').fill('Luis');
+    await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 7 de 7');
+    const overdueRow = page
+      .locator('table tbody tr')
+      .filter({ hasText: 'Ramos, QA Luis' })
+      .filter({ hasText: 'S/ 10,000.00' });
+    await expect(overdueRow).toHaveCount(1);
+    await overdueRow.getByRole('button').first().click();
+
+    const detail = detailDialog(page);
+    await expect(detail).toBeVisible();
+    const periods = detail.locator('table').filter({ hasText: 'Acción' });
+    await expect(periods.locator('tbody tr')).not.toHaveCount(0);
+    await expect(periods.locator('tbody tr').nth(1)).toBeVisible();
+
+    // Prestamo vencido con dos periodos iniciados: solo la primera fila ofrece la accion.
+    const firstPeriod = periods.locator('tbody tr').first();
+    const quickButton = firstPeriod.getByRole('button', {
+      name: /^Pagar interés del periodo del .+ al .+$/,
+    });
+    await expect(quickButton).toHaveCount(1);
+    await expect(periods.getByRole('button', { name: /Pagar interés/ })).toHaveCount(1);
+
+    await quickButton.click();
+    const dialog = paymentDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('p-select')).toContainText('Interés');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(detail).toBeVisible();
+    expect(posts).toHaveLength(0);
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+
+    // Prestamo anulado: sin accion de pago rapido.
+    await page.locator('#loans-search').fill('');
+    await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 16');
+    await pickOption(page, '#loans-status', 'Anulados');
+    await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 2 de 2');
+    await page.locator('table tbody tr').first().getByRole('button').first().click();
+
+    const voidedDetail = detailDialog(page);
+    await expect(voidedDetail).toBeVisible();
+    await expect(voidedDetail).toContainText('Anulado');
+    await expect(
+      voidedDetail.getByRole('button', { name: /^Pagar interés del periodo del / }),
+    ).toHaveCount(0);
+    await voidedDetail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(voidedDetail).toBeHidden();
+
+    // Prestamo sin interes pendiente: sin accion de pago rapido.
+    await pickOption(page, '#loans-status', 'Cancelados');
+    await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 3 de 3');
+    const paidRow = page
+      .locator('table tbody tr')
+      .filter({ hasText: 'Torres, QA Ana' })
+      .filter({ hasText: 'S/ 800.00' });
+    await expect(paidRow).toHaveCount(1);
+    await paidRow.getByRole('button').first().click();
+
+    const paidDetail = detailDialog(page);
+    await expect(paidDetail).toBeVisible();
+    await expect(paidDetail).toContainText('Cancelado');
+    const paidPeriods = paidDetail.locator('table').filter({ hasText: 'Acción' });
+    await expect(paidPeriods.locator('tbody tr')).not.toHaveCount(0);
+    await expect(paidPeriods.getByRole('button', { name: /Pagar interés/ })).toHaveCount(0);
+
+    await paidDetail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(paidDetail).toBeHidden();
+  });
+
+  test('CP-131 registra un pago parcial con fecha editada y precarga el nuevo pendiente', async ({
+    page,
+  }) => {
+    const requests: Array<{ body: Record<string, unknown> }> = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/rest/v1/rpc/register_payment')) {
+        requests.push({ body: request.postDataJSON() as Record<string, unknown> });
+      }
+    });
+    const yesterday = limaDate(-1);
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const yesterdayIso = `${yesterday.year}-${pad(yesterday.month)}-${pad(yesterday.day)}`;
+
+    await gotoLoans(page);
+    const detail = await openFirstDetail(page);
+    await expect(detail).toContainText('S/ 660.00');
+    const periods = detail.locator('table').filter({ hasText: 'Acción' });
+    const firstRow = periods.locator('tbody tr').first();
+    await expect(firstRow).toContainText('S/ 60.00');
+    await expect(firstRow).toContainText('Pendiente');
+
+    await firstRow
+      .getByRole('button', { name: /^Pagar interés del periodo del .+ al .+$/ })
+      .click();
+    const form = paymentDialog(page);
+    await expect(form).toBeVisible();
+    await expect(form.locator('p-select')).toContainText('Interés');
+
+    await page.locator('#payment_amount').fill('25');
+    await pickDate(page, '#payment_date', -1);
+    await form.getByRole('button', { name: 'Registrar pago' }).click();
+
+    await expect(toast(page, 'Pago registrado')).toBeVisible();
+    await expect(form).toBeHidden();
+    await expect(detail).toContainText('S/ 635.00');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body['p_amount']).toBe(25);
+    expect(requests[0]?.body['p_payment_date']).toBe(yesterdayIso);
+    expect(requests[0]?.body['p_notes']).toBe('Pago de interés del periodo 1');
+
+    // El periodo en curso sigue «Pendiente» con pago parcial (RN-36); «Parcial» es para vencidos.
+    await expect(firstRow).toContainText('Pendiente');
+    await expect(firstRow).toContainText('S/ 25.00');
+    await expect(firstRow).toContainText('S/ 35.00');
+    const quickButton = firstRow.getByRole('button', {
+      name: /^Pagar interés del periodo del .+ al .+$/,
+    });
+    await expect(quickButton).toHaveCount(1);
+    await quickButton.click();
+
+    const nextForm = paymentDialog(page);
+    await expect(nextForm).toBeVisible();
+    expect(Number(await page.locator('#payment_amount').inputValue())).toBe(35);
+    await nextForm.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(nextForm).toBeHidden();
+    expect(requests).toHaveLength(1);
+
+    await detail.getByRole('button', { name: 'Anular pago' }).first().click();
+    const voidDialog = voidPaymentDialog(page);
+    await expect(voidDialog).toBeVisible();
+    await page.locator('#void_payment_reason').fill('QA · Pago parcial revertido');
+    await voidDialog.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(toast(page, 'Pago anulado')).toBeVisible();
+    await expect(detail).toContainText('S/ 660.00');
+    await expect(firstRow).toContainText('Pendiente');
+    await expect(firstRow).toContainText('S/ 60.00');
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+  });
+});

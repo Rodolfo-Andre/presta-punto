@@ -392,7 +392,7 @@ describe('LoansService', () => {
       sortOrder: 'desc',
     });
 
-    expect(orderField).toHaveBeenCalledWith('disbursement_date', {
+    expect(orderField).toHaveBeenCalledWith('created_at', {
       ascending: false,
       nullsFirst: false,
     });

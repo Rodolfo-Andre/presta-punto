@@ -37,6 +37,7 @@ function makeLoan(overrides: Partial<ReportLoan> = {}): ReportLoan {
     currency_id: 'cur-pen',
     currency_code: 'PEN',
     currency_name: 'Sol',
+    created_at: '2026-11-01T10:00:00Z',
     ...overrides,
   };
 }

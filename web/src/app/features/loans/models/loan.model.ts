@@ -5,7 +5,13 @@ export type LoanFinancialStatus = 'current' | 'overdue' | 'paid' | 'voided';
 export type LoanFinancialStatusFilter = LoanFinancialStatus | 'all';
 
 export type LoanSortField =
-  'person_full_name' | 'amount' | 'balance' | 'disbursement_date' | 'due_date' | 'financial_status';
+  | 'person_full_name'
+  | 'amount'
+  | 'balance'
+  | 'disbursement_date'
+  | 'due_date'
+  | 'financial_status'
+  | 'created_at';
 
 export type LoanSortOrder = 'asc' | 'desc';
 

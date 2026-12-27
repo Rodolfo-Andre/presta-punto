@@ -60,6 +60,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
   'disbursement_date',
   'due_date',
   'financial_status',
+  'created_at',
 ];
 
 @Component({
@@ -404,7 +405,7 @@ export class LoansComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly page = signal<number>(1);
   readonly pageSize = signal<number>(10);
-  readonly sortField = signal<LoanSortField>('disbursement_date');
+  readonly sortField = signal<LoanSortField>('created_at');
   readonly sortOrder = signal<LoanSortOrder>('desc');
 
   readonly people = signal<LoanPerson[]>([]);
@@ -785,7 +786,7 @@ export class LoansComponent implements OnInit {
 
   private resetFiltersForCreate(): void {
     this.resetFilterControls();
-    this.sortField.set('disbursement_date');
+    this.sortField.set('created_at');
     this.sortOrder.set('desc');
   }
 
@@ -808,6 +809,6 @@ export class LoansComponent implements OnInit {
       return field as LoanSortField;
     }
 
-    return 'disbursement_date';
+    return 'created_at';
   }
 }

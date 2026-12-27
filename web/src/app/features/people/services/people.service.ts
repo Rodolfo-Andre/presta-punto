@@ -144,6 +144,7 @@ export class PeopleService {
     const { from, to } = pageRange(filters.page, filters.pageSize);
 
     const { data, error, count } = await query
+      .order('created_at', { ascending: false })
       .order('last_name', { ascending: true })
       .order('first_name', { ascending: true })
       .order('id', { ascending: true })

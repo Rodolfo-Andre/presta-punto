@@ -149,9 +149,11 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 | Tabla | `app-table-card`, `app-table-scroll`, `app-empty-cell` |
 | Formulario | `app-form-stack`, `app-form-grid`, `app-span-2`, `app-field`, `app-label`, `app-help`, `app-error`, `app-actions` |
 | Estados de pantalla | `app-alert` (error), `app-empty` (vacío) |
-| Diálogo | `app-dialog-xs`, `app-dialog-sm`, `app-dialog-md`, `app-dialog-lg` |
+| Diálogo | `app-dialog-xs`, `app-dialog-sm`, `app-dialog-md`, `app-dialog-lg`, `app-dialog-xl` |
 | Navegación | `app-nav-link`, `app-menu-active` |
-| Foco y área táctil | `app-focus`, `app-touch` |
+| Foco y área táctil | `app-focus`, `app-touch`, `app-touch-mobile` |
+
+`app-dialog-xl` tiene un ancho máximo de 64 rem y se usa en el detalle del préstamo para que sus tablas no tengan scroll horizontal en escritorio. `app-touch-mobile` mantiene el área táctil de 44 px en móvil y deja el botón compacto desde 768 px.
 
 ### Tablas
 
@@ -159,7 +161,7 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 - La paginación y el selector de filas por página (10, 20 y 50) viven en el paginador de la tabla; no se duplican como campos de filtro. Los desplegables del paginador se abren fuera de la tarjeta de la tabla para no recortarse ni generar scroll interno.
 - El nombre de la fila es un botón que abre el detalle; las acciones secundarias van en un menú de fila. La fila no es clicable para no duplicar destinos de foco.
 - En listados financieros, una sola columna de estado financiero; montos a la derecha, con moneda y cifras tabulares; el saldo pendiente se destaca.
-- Filtros del listado de préstamos: búsqueda por nombre, apellidos o documento; estado financiero; persona; rango de fechas de desembolso. Orden por defecto: desembolso descendente.
+- Filtros del listado de préstamos: búsqueda por nombre, apellidos o documento; estado financiero; persona; rango de fechas de desembolso. Orden por defecto de los listados de registros: creados más recientes primero (`created_at desc`), con desempates estables: Préstamos (`id asc`), Personas (`last_name asc, first_name asc, id asc`), Catálogos (`type asc, sort_order asc, name asc, id asc`) y tabla de Reportes de préstamos (`id asc`). El orden analítico por beneficiario, el dashboard, el cronograma, los beneficiarios del detalle y los selectores conservan su orden actual.
 - En móvil: scroll horizontal controlado o columnas reducidas a las esenciales (persona, saldo, estado).
 
 ### Formularios
@@ -187,7 +189,9 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 
 - Resumen superior con capital, tasa o interés fijo mensual, interés acumulado, interés pagado, interés pendiente, **interés prepagado** (cuando es mayor que cero), capital pendiente y **saldo pendiente** (el saldo se destaca). El interés prepagado se muestra aparte con la ayuda «Se aplicará automáticamente a los próximos periodos».
 - Alerta de vencimiento cuando corresponde («Por vencer» o «Vencido» con los días transcurridos) y próximo cierre del periodo.
-- Cronograma de periodos mensuales con capital base, días, interés, pagado, pendiente y estado; solo periodos iniciados. Un periodo cubierto por prepagado aparece como pagado; un periodo abierto sin pago aparece como pendiente y no como vencido.
+- Cronograma de periodos mensuales con capital base, días, interés, pagado, pendiente, estado y columna «Acción» al final; solo periodos iniciados. Un periodo cubierto por prepagado aparece como pagado; un periodo abierto sin pago aparece como pendiente y no como vencido.
+- En la columna «Acción» del cronograma, solo la fila del primer periodo con interés pendiente mayor que cero de un préstamo activo muestra el botón «Pagar interés» (con nombre accesible que incluye el rango del periodo), compacto en escritorio y con área táctil de 44 px en móvil (`size="small"` y `app-touch-mobile`). Al pulsarlo se abre «Registrar pago» con los campos precargados: tipo de pago «Interés», monto con el interés pendiente del periodo, fecha de pago de hoy y nota «Pago de interés del periodo N». Todos los campos quedan editables como en un pago normal, sin restricciones adicionales; «Cancelar» no envía peticiones. El pago se registra mediante `register_payment` con los valores finales; tras el éxito se refrescan préstamo, cronograma, historial y beneficiarios y se muestra el toast «Pago registrado» / «El pago se registró correctamente.». Si el pago es parcial, el periodo sigue siendo el primero con pendiente.
+- El detalle del préstamo usa `app-dialog-xl` para evitar scroll horizontal en escritorio; en móvil las tablas de cronograma y beneficiarios conservan su scroll horizontal controlado.
 - Con capital pendiente cero y prepagado mayor que cero aparece «Devolver prepagado», que abre un diálogo con monto (máximo el prepagado), fecha no futura y motivo obligatorio.
 - Tabla «Beneficiarios» con persona, monto (capital aportado), porcentaje del capital, interés acumulado, interés pendiente, interés recuperado, interés prepagado, capital pendiente y saldo. Sin aportantes explícitos se muestra una fila «Prestamista» al 100 % con la etiqueta «Aporte propio»; nunca se etiqueta al deudor como beneficiario.
 - Estado del préstamo visible junto al título.
@@ -199,7 +203,8 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 
 - Se registran y anulan desde el detalle del préstamo; no hay una pantalla global de pagos.
 - Formulario de registro con tipo de pago obligatorio («Capital» o «Interés»), monto, fecha y notas opcionales. Muestra el disponible del componente elegido y advierte que el pago se aplica solo a ese componente; para pagar ambos se registran dos pagos. Con «Capital», el monto no supera el capital pendiente. Con «Interés» y capital pendiente, se permite cualquier monto y el texto indica «Interés pendiente: … Puedes adelantar cualquier monto: el exceso queda prepagado»; sin capital pendiente, el monto no supera el interés pendiente. La fecha no puede ser anterior al desembolso ni futura.
-- El historial muestra fecha, movimiento, tipo, monto, estado y detalle o motivo, del más reciente al más antiguo. Un pago anulado aparece como pago original con estado "Anulado" y como movimiento de anulación con su fecha y motivo; el desembolso y la anulación del préstamo muestran «—» en el tipo.
+- El mismo formulario se abre precargado desde «Pagar interés» del cronograma: tipo «Interés», monto del periodo, fecha de hoy y nota «Pago de interés del periodo N». Todos los campos, incluido el tipo, son editables con el mismo comportamiento y validaciones que un pago normal; no aplica ninguna restricción adicional.
+- El historial muestra fecha, movimiento, tipo, monto, estado y detalle o motivo, ordenado por el timestamp de la acción desencadenada descendente (`created_at` del registro; en anulaciones, el timestamp de la anulación), con desempate por fecha del hecho, tipo e id. La fecha mostrada en cada fila sigue siendo la fecha del hecho (pago, desembolso, devolución o anulación). Un pago anulado aparece como pago original con estado "Anulado" y como movimiento de anulación con su fecha y motivo; el desembolso y la anulación del préstamo muestran «—» en el tipo.
 - Las devoluciones de prepagado aparecen como «Devolución de interés prepagado» con estado Vigente/Anulado y su anulación como «Anulación de devolución» con motivo; ambas se registran, nunca se borran.
 - Estados del pago: Vigente (verde/success) y Anulado (gris/secondary), siempre con texto e icono.
 - La anulación exige confirmación y motivo obligatorio. Si el préstamo estaba cancelado, se advierte que volverá a vigente o vencido.

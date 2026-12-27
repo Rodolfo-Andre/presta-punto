@@ -1,5 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
-import { detailDialog, openSelect, paymentDialog, toast, voidPaymentDialog } from './support';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  detailDialog,
+  gotoReports,
+  openSelect,
+  paymentDialog,
+  pickDate as pickSupportDate,
+  toast,
+  voidPaymentDialog,
+} from './support';
 
 const MONTHS = [
   'enero',
@@ -115,6 +123,27 @@ async function rowTexts(page: Page): Promise<string[]> {
   );
 }
 
+/** Fecha en el formato de `formatDateOnly` (DatePipe `mediumDate` en es-PE). */
+function mediumDate(offsetDays: number): string {
+  const target = limaDate(offsetDays);
+  return new Intl.DateTimeFormat('es-PE', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(target.year, target.month - 1, target.day)));
+}
+
+async function tableRowCells(table: Locator): Promise<string[][]> {
+  return table.locator('tbody tr').evaluateAll((rows) =>
+    rows.map((row) =>
+      Array.from(row.querySelectorAll('td'))
+        .slice(0, 2)
+        .map((cell) => (cell as HTMLElement).innerText.replace(/\s+/g, ' ').trim()),
+    ),
+  );
+}
+
 test.describe('Préstamos (CP-31 a CP-38)', () => {
   test('CP-31 filtra por búsqueda, estado, persona y fechas', async ({ page }) => {
     await gotoLoans(page);
@@ -158,7 +187,7 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await expect(page.locator('#loans-status')).toContainText('Todos');
   });
 
-  test('CP-32 pagina sin duplicados y conserva el orden por desembolso', async ({ page }) => {
+  test('CP-32 pagina sin duplicados y conserva el orden por creación', async ({ page }) => {
     const requests: URLSearchParams[] = [];
     page.on('request', (request) => {
       if (request.url().includes('v_loans_overview')) {
@@ -168,18 +197,38 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
 
     await gotoLoans(page);
     const page1 = await rowTexts(page);
+    expect(page1.map((row) => row.split('|').slice(0, 2))).toEqual([
+      ['Torres, QA Ana', 'S/ 600.00'],
+      ['Torres, QA Ana', 'S/ 300.00'],
+      ['Ramos, QA Luis', 'S/ 450.00'],
+      ['Ramos, QA Luis', 'S/ 1,234.56'],
+      ['Torres, QA Ana', 'S/ 1,000.00'],
+      ['Torres, QA Ana', 'S/ 1,500.50'],
+      ['Vega, QA Rosa', 'S/ 1,000.00'],
+      ['Ramos, QA Luis', 'S/ 1,100.00'],
+      ['Torres, QA Ana', 'S/ 1,000.00'],
+      ['Ramos, QA Luis', 'S/ 1,000.00'],
+    ]);
 
     await page.getByRole('button', { name: 'Página siguiente' }).click();
     await expect(report(page)).toContainText('Mostrando 11 a 16 de 16');
     await expect(page.locator('table tbody tr')).toHaveCount(6);
     const page2 = await rowTexts(page);
+    expect(page2.map((row) => row.split('|').slice(0, 2))).toEqual([
+      ['Ramos, QA Luis', 'S/ 500.00'],
+      ['Torres, QA Ana', 'S/ 750.00'],
+      ['Ramos, QA Luis', 'S/ 10,000.00'],
+      ['Torres, QA Ana', 'S/ 2,000.00'],
+      ['Torres, QA Ana', 'S/ 800.00'],
+      ['Ramos, QA Luis', 'S/ 900.00'],
+    ]);
 
     expect(new Set([...page1, ...page2]).size).toBe(16);
 
     const last = requests[requests.length - 1];
     expect(last.get('offset')).toBe('10');
     expect(last.get('limit')).toBe('10');
-    expect(last.get('order')).toBe('disbursement_date.desc.nullslast,id.asc');
+    expect(last.get('order')).toBe('created_at.desc.nullslast,id.asc');
 
     for (const size of [20, 50]) {
       await page.locator('.p-paginator-rpp-dropdown').first().click();
@@ -613,5 +662,190 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await voidForm.getByRole('button', { name: 'Anular pago' }).click();
     await expect(toast(page, 'Pago anulado')).toBeVisible();
     await expect(voidForm).toBeHidden();
+  });
+});
+
+test.describe('Historial y orden por creación (CP-127 y CP-128)', () => {
+  test('CP-127 ordena el historial por acción y conserva la fecha del hecho', async ({ page }) => {
+    await gotoLoans(page);
+    await page.locator('table tbody tr').first().getByRole('button').first().click();
+    const detail = detailDialog(page);
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText('S/ 660.00');
+
+    const history = detail.locator('ul.divide-y > li');
+
+    async function registerPayment(amount: string, notes: string, dateOffset = 0): Promise<void> {
+      await detail.getByRole('button', { name: 'Registrar pago' }).click();
+      const form = paymentDialog(page);
+      await expect(form).toBeVisible();
+      await pickOption(page, '#payment_type', 'Capital');
+      await page.locator('#payment_amount').fill(amount);
+      await page.locator('#payment_notes').fill(notes);
+      if (dateOffset !== 0) {
+        await pickSupportDate(page, '#payment_date', dateOffset);
+      }
+      await form.getByRole('button', { name: 'Registrar pago' }).click();
+      await expect(toast(page, 'Pago registrado').last()).toBeVisible();
+      await expect(form).toBeHidden();
+    }
+
+    // T1: pago de hoy que después se anula.
+    await registerPayment('5', 'QA · Pago T1');
+    await expect(history.first()).toContainText('Detalle: QA · Pago T1');
+
+    await detail.getByRole('button', { name: 'Anular pago' }).first().click();
+    const voidT1 = voidPaymentDialog(page);
+    await expect(voidT1).toBeVisible();
+    await page.locator('#void_payment_reason').fill('QA · Anulación T2');
+    await voidT1.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(toast(page, 'Pago anulado').last()).toBeVisible();
+    await expect(voidT1).toBeHidden();
+    await expect(history.first()).toContainText('Anulación de pago');
+    await expect(history.first()).toContainText('Motivo: QA · Anulación T2');
+
+    // T3: pago posterior con fecha retroactiva (ayer). Debe quedar primero porque
+    // el historial ordena por timestamp de la acción, no por la fecha del hecho.
+    await registerPayment('5', 'QA · Pago T3', -1);
+
+    const today = mediumDate(0);
+    const yesterday = mediumDate(-1);
+    await expect(history).toHaveCount(4);
+
+    await expect(history.nth(0).locator('span').first()).toHaveText('Pago');
+    await expect(history.nth(0)).toContainText('Vigente');
+    await expect(history.nth(0)).toContainText('Capital');
+    await expect(history.nth(0)).toContainText(yesterday);
+    await expect(history.nth(0)).toContainText('Detalle: QA · Pago T3');
+    await expect(history.nth(0).getByRole('button', { name: 'Anular pago' })).toHaveCount(1);
+
+    await expect(history.nth(1).locator('span').first()).toHaveText('Anulación de pago');
+    await expect(history.nth(1)).toContainText('Anulado');
+    await expect(history.nth(1)).toContainText('Capital');
+    await expect(history.nth(1)).toContainText(today);
+    await expect(history.nth(1)).toContainText('Motivo: QA · Anulación T2');
+    await expect(history.nth(1).getByRole('button', { name: 'Anular pago' })).toHaveCount(0);
+
+    await expect(history.nth(2).locator('span').first()).toHaveText('Pago');
+    await expect(history.nth(2)).toContainText('Anulado');
+    await expect(history.nth(2)).toContainText('Capital');
+    await expect(history.nth(2)).toContainText(today);
+    await expect(history.nth(2)).toContainText('Detalle: QA · Pago T1');
+    await expect(history.nth(2).getByRole('button', { name: 'Anular pago' })).toHaveCount(0);
+
+    await expect(history.nth(3).locator('span').first()).toHaveText('Desembolso');
+    await expect(history.nth(3)).toContainText('QA · Reciente');
+
+    // Se anula T3 para devolver el préstamo a su estado inicial.
+    await history.nth(0).getByRole('button', { name: 'Anular pago' }).click();
+    const voidT3 = voidPaymentDialog(page);
+    await expect(voidT3).toBeVisible();
+    await page.locator('#void_payment_reason').fill('QA · Anulación T3');
+    await voidT3.getByRole('button', { name: 'Anular pago' }).click();
+    await expect(toast(page, 'Pago anulado').last()).toBeVisible();
+    await expect(voidT3).toBeHidden();
+    await expect(detail).toContainText('S/ 660.00');
+
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toBeHidden();
+  });
+
+  test('CP-128 abre Préstamos, Personas, Catálogos y Reportes con orden por creación', async ({
+    page,
+  }) => {
+    const orders: {
+      overview: string[];
+      people: string[];
+      catalogs: string[];
+      reports: string[];
+    } = { overview: [], people: [], catalogs: [], reports: [] };
+
+    page.on('request', (request) => {
+      if (request.method() !== 'GET') {
+        return;
+      }
+      const url = new URL(request.url());
+      const order = url.searchParams.get('order');
+      if (!order || !url.pathname.startsWith('/rest/v1/')) {
+        return;
+      }
+      if (url.pathname === '/rest/v1/v_loans_overview') {
+        orders.overview.push(order);
+      } else if (url.pathname === '/rest/v1/people') {
+        orders.people.push(order);
+      } else if (url.pathname === '/rest/v1/catalogs') {
+        orders.catalogs.push(order);
+      } else if (url.pathname === '/rest/v1/v_report_loans') {
+        orders.reports.push(order);
+      }
+    });
+
+    await gotoLoans(page);
+    expect(orders.overview.at(-1)).toBe('created_at.desc.nullslast,id.asc');
+    const loansTable = page.locator('table').first();
+    await expect
+      .poll(() => tableRowCells(loansTable))
+      .toEqual([
+        ['Torres, QA Ana', 'S/ 600.00'],
+        ['Torres, QA Ana', 'S/ 300.00'],
+        ['Ramos, QA Luis', 'S/ 450.00'],
+        ['Ramos, QA Luis', 'S/ 1,234.56'],
+        ['Torres, QA Ana', 'S/ 1,000.00'],
+        ['Torres, QA Ana', 'S/ 1,500.50'],
+        ['Vega, QA Rosa', 'S/ 1,000.00'],
+        ['Ramos, QA Luis', 'S/ 1,100.00'],
+        ['Torres, QA Ana', 'S/ 1,000.00'],
+        ['Ramos, QA Luis', 'S/ 1,000.00'],
+      ]);
+
+    await page.getByRole('button', { name: 'Página siguiente' }).click();
+    await expect(report(page)).toContainText('Mostrando 11 a 16 de 16');
+    await expect
+      .poll(() => tableRowCells(loansTable))
+      .toEqual([
+        ['Ramos, QA Luis', 'S/ 500.00'],
+        ['Torres, QA Ana', 'S/ 750.00'],
+        ['Ramos, QA Luis', 'S/ 10,000.00'],
+        ['Torres, QA Ana', 'S/ 2,000.00'],
+        ['Torres, QA Ana', 'S/ 800.00'],
+        ['Ramos, QA Luis', 'S/ 900.00'],
+      ]);
+
+    await page.goto('/people');
+    await expect(page.getByRole('heading', { name: 'Personas', level: 1 })).toBeVisible();
+    await expect(page.locator('table tbody tr')).toHaveCount(3);
+    expect(orders.people.at(-1)).toBe('created_at.desc,last_name.asc,first_name.asc,id.asc');
+    await expect(page.locator('table tbody tr td:first-child')).toHaveText([
+      'Vega, QA Rosa',
+      'Ramos, QA Luis',
+      'Torres, QA Ana',
+    ]);
+
+    await page.goto('/catalogs');
+    await expect(page.getByRole('heading', { name: 'Catálogos', level: 1 })).toBeVisible();
+    await expect(page.locator('table tbody tr').first()).toBeVisible();
+    expect(orders.catalogs.at(-1)).toBe('created_at.desc,type.asc,sort_order.asc,name.asc,id.asc');
+    const catalogNames = page.locator('table tbody tr td:first-child');
+    await expect(catalogNames.nth(0)).toHaveText(/^QA Documento [A-Z0-9]+$/);
+    await expect(catalogNames.nth(1)).toHaveText(/^QA Modalidad [A-Z0-9]+$/);
+    await expect(catalogNames.nth(2)).toHaveText(/^QA Moneda [A-Z0-9]+ editada$/);
+
+    await gotoReports(page);
+    expect(orders.reports.at(-1)).toBe('created_at.desc,id.asc');
+    const reportsTable = page.locator('table').first();
+    await expect
+      .poll(() => tableRowCells(reportsTable))
+      .toEqual([
+        ['Torres, QA Ana', 'S/ 600.00'],
+        ['Torres, QA Ana', 'S/ 300.00'],
+        ['Ramos, QA Luis', 'S/ 450.00'],
+        ['Ramos, QA Luis', 'S/ 1,234.56'],
+        ['Torres, QA Ana', 'S/ 1,000.00'],
+        ['Torres, QA Ana', 'S/ 1,500.50'],
+        ['Vega, QA Rosa', 'S/ 1,000.00'],
+        ['Torres, QA Ana', 'S/ 1,000.00'],
+        ['Ramos, QA Luis', 'S/ 1,000.00'],
+        ['Ramos, QA Luis', 'S/ 500.00'],
+      ]);
   });
 });

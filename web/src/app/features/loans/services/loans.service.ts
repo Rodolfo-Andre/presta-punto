@@ -71,6 +71,7 @@ const LOAN_SORT_FIELDS = new Set<LoanSortField>([
   'disbursement_date',
   'due_date',
   'financial_status',
+  'created_at',
 ]);
 
 export class LoansError extends Error {
@@ -221,9 +222,7 @@ export class LoansService {
       query = query.or(search);
     }
 
-    const sortField = LOAN_SORT_FIELDS.has(filters.sortField)
-      ? filters.sortField
-      : 'disbursement_date';
+    const sortField = LOAN_SORT_FIELDS.has(filters.sortField) ? filters.sortField : 'created_at';
     const { from, to } = loanRange(filters.page, filters.pageSize);
 
     const { data, error, count } = await query

@@ -215,6 +215,18 @@
     min-height: 2.75rem;
   }
 
+  .app-touch-mobile {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  @media (min-width: 768px) {
+    .app-touch-mobile {
+      min-width: 0;
+      min-height: 0;
+    }
+  }
+
   /* Estructura de página. */
   .app-page-stack {
     display: flex;
@@ -544,6 +556,10 @@
 
   .app-dialog-lg {
     width: min(42rem, calc(100vw - 2rem));
+  }
+
+  .app-dialog-xl {
+    width: min(64rem, calc(100vw - 2rem));
   }
 
   /* Acceso. */

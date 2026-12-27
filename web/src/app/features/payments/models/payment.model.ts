@@ -41,6 +41,13 @@ export interface PaymentInput {
   notes: string | null;
 }
 
+/** Valores iniciales para abrir «Registrar pago» precargado (RN-56). */
+export interface PaymentFormPrefill {
+  payment_type_code: PaymentTypeCode;
+  amount: number;
+  notes: string;
+}
+
 /** Devolución de interés prepagado registrada por `loan_refunds` (spec 015). */
 export interface InterestRefund {
   id: string;

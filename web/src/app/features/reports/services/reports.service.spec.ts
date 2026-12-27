@@ -194,8 +194,9 @@ describe('ReportsService', () => {
     expect(query['lte']).toHaveBeenCalledWith('disbursement_date', '2026-11-30');
     expect(query['eq']).toHaveBeenCalledWith('person_id', 'persona-1');
     expect(query['eq']).toHaveBeenCalledWith('financial_status', 'current');
-    expect(query['order']).toHaveBeenCalledWith('disbursement_date', { ascending: false });
+    expect(query['order']).toHaveBeenCalledWith('created_at', { ascending: false });
     expect(query['order']).toHaveBeenCalledWith('id', { ascending: true });
+    expect(query['select'].calls.mostRecent().args[0]).toContain('created_at');
     expect(query['range']).toHaveBeenCalledWith(10, 19);
   });
 

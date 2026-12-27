@@ -18,6 +18,7 @@ describe('LoanDetailDialogComponent con pagos', () => {
   let listPeriodsSpy: jasmine.Spy;
   let listBeneficiariesSpy: jasmine.Spy;
   let getByIdSpy: jasmine.Spy;
+  let listPaymentTypesSpy: jasmine.Spy;
   let addSpy: jasmine.Spy;
 
   const updatedLoan = makeLoan({
@@ -63,6 +64,10 @@ describe('LoanDetailDialogComponent con pagos', () => {
       },
     ]);
     getByIdSpy = jasmine.createSpy('getById').and.resolveTo(updatedLoan);
+    listPaymentTypesSpy = jasmine.createSpy('listPaymentTypes').and.resolveTo([
+      { id: 'tipo-capital', code: 'capital', name: 'Capital' },
+      { id: 'tipo-interes', code: 'interest', name: 'Interés' },
+    ]);
     addSpy = jasmine.createSpy('add');
 
     await TestBed.configureTestingModule({
@@ -75,6 +80,7 @@ describe('LoanDetailDialogComponent con pagos', () => {
             listMovements: listMovementsSpy,
             register: jasmine.createSpy('register').and.resolveTo(),
             void: jasmine.createSpy('void').and.resolveTo(),
+            listPaymentTypes: listPaymentTypesSpy,
           },
         },
         {
@@ -258,5 +264,119 @@ describe('LoanDetailDialogComponent con pagos', () => {
     expect(addSpy).toHaveBeenCalledWith(
       jasmine.objectContaining({ severity: 'success', summary: 'Pago anulado' }),
     );
+  });
+
+  it('muestra «Pagar interés» solo en el primer periodo con pendiente de un préstamo activo', async () => {
+    listPeriodsSpy.and.resolveTo([
+      {
+        loan_id: 'prestamo-1',
+        period_index: 1,
+        period_start: '2026-10-01',
+        period_end: '2026-10-31',
+        base_capital: 100,
+        days: 31,
+        interest: 10,
+        interest_paid: 10,
+        interest_outstanding: 0,
+        status: 'paid',
+      },
+      {
+        loan_id: 'prestamo-1',
+        period_index: 2,
+        period_start: '2026-11-01',
+        period_end: '2026-11-30',
+        base_capital: 100,
+        days: 30,
+        interest: 10,
+        interest_paid: 0,
+        interest_outstanding: 10,
+        status: 'due',
+      },
+      {
+        loan_id: 'prestamo-1',
+        period_index: 3,
+        period_start: '2026-12-01',
+        period_end: '2026-12-31',
+        base_capital: 100,
+        days: 31,
+        interest: 10,
+        interest_paid: 5,
+        interest_outstanding: 5,
+        status: 'partial',
+      },
+    ]);
+    await component.loadPeriods();
+    fixture.detectChanges();
+
+    expect(component.quickPaymentPeriodIndex()).toBe(2);
+    const buttons = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).filter((button) => button.textContent?.includes('Pagar interés'));
+    expect(buttons.length).toBe(1);
+    expect(buttons[0].getAttribute('aria-label')).toBe(
+      'Pagar interés del periodo del 1 nov. 2026 al 30 nov. 2026',
+    );
+    expect(buttons[0].classList.contains('app-touch-mobile')).toBeTrue();
+    expect(buttons[0].classList.contains('p-button-sm')).toBeTrue();
+
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({ status: 'voided', financial_status: 'voided' }),
+    );
+    fixture.detectChanges();
+    expect(component.quickPaymentPeriodIndex()).toBeNull();
+  });
+
+  it('abre «Registrar pago» precargado con el periodo y refresca tras pagar', async () => {
+    const period = component.periods()[0];
+    component.openQuickPayment(period);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.paymentFormVisible()).toBeTrue();
+    expect(component.quickPaymentPeriod()).toEqual(period);
+    expect(component.quickPaymentPrefill()).toEqual({
+      payment_type_code: 'interest',
+      amount: 10,
+      notes: 'Pago de interés del periodo 1',
+    });
+
+    const emitted: Loan[] = [];
+    component.loanUpdated.subscribe((loan) => emitted.push(loan));
+    await component.onPaymentSaved();
+
+    expect(component.paymentFormVisible()).toBeFalse();
+    expect(component.quickPaymentPeriod()).toBeNull();
+    expect(listMovementsSpy).toHaveBeenCalledTimes(2);
+    expect(listPeriodsSpy).toHaveBeenCalledTimes(2);
+    expect(listBeneficiariesSpy).toHaveBeenCalledTimes(2);
+    expect(getByIdSpy).toHaveBeenCalledWith('prestamo-1');
+    expect(emitted).toEqual([updatedLoan]);
+    expect(addSpy).toHaveBeenCalledWith({
+      severity: 'success',
+      summary: 'Pago registrado',
+      detail: 'El pago se registró correctamente.',
+    });
+  });
+
+  it('cierra el formulario precargado sin refrescar cuando se cancela', async () => {
+    const period = component.periods()[0];
+    component.openQuickPayment(period);
+    fixture.detectChanges();
+
+    component.onPaymentFormClosed();
+
+    expect(component.paymentFormVisible()).toBeFalse();
+    expect(component.quickPaymentPeriod()).toBeNull();
+    expect(getByIdSpy).not.toHaveBeenCalled();
+  });
+
+  it('no abre el pago rápido con un periodo que no es el primero pendiente', () => {
+    const period = component.periods()[0];
+
+    component.openQuickPayment({ ...period, interest_outstanding: 0 });
+
+    expect(component.paymentFormVisible()).toBeFalse();
+    expect(component.quickPaymentPeriod()).toBeNull();
   });
 });

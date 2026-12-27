@@ -207,7 +207,7 @@ describe('PaymentsService', () => {
     service = TestBed.inject(PaymentsService);
   });
 
-  it('consulta el historial en una sola petición y con el orden de PA-03', async () => {
+  it('consulta el historial en una sola petición y ordenado por timestamp de la acción', async () => {
     const query = thenableQuery({ data: MOVEMENTS, error: null });
     from.and.returnValue(query);
 
@@ -216,9 +216,10 @@ describe('PaymentsService', () => {
     expect(from).toHaveBeenCalledWith('v_loan_movements');
     expect(query.eq).toHaveBeenCalledWith('loan_id', 'prestamo-1');
     expect(query.order.calls.allArgs()).toEqual([
-      ['movement_date', { ascending: false }],
       ['created_at', { ascending: false }],
+      ['movement_date', { ascending: false }],
       ['movement_type', { ascending: true }],
+      ['movement_id', { ascending: true }],
     ]);
     expect(movements).toEqual(MOVEMENTS);
   });
