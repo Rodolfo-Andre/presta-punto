@@ -141,6 +141,7 @@ interface InterestRefundFormControls {
               [readonlyInput]="true"
               [showOnFocus]="false"
               [showIcon]="true"
+              appendTo="body"
               (click)="openDateOnClick($event, refundDatePicker)"
               [fluid]="true"
               [invalid]="isInvalid('refund_date')"

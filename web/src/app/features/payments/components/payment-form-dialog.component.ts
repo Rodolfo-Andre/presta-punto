@@ -184,6 +184,7 @@ interface PaymentFormControls {
               [readonlyInput]="true"
               [showOnFocus]="false"
               [showIcon]="true"
+              appendTo="body"
               (click)="openDateOnClick($event, paymentDatePicker)"
               [fluid]="true"
               [invalid]="isInvalid('payment_date')"

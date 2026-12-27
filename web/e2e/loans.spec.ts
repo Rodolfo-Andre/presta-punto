@@ -82,7 +82,7 @@ async function pickDate(page: Page, inputId: string, offsetDays: number): Promis
   await page.locator(inputId).click();
 
   const panel = page
-    .locator('.p-datepicker:visible')
+    .locator('.p-datepicker-panel:visible')
     .filter({ has: page.locator('span[data-date]') })
     .first();
   await expect(panel).toBeVisible();

@@ -49,6 +49,13 @@ test.describe('Pagos (CP-63 a CP-68)', () => {
     );
     await page.locator('#payment_date').click();
     await expect(datePanel).toBeVisible();
+    // El calendario se monta en body para no ensanchar ni desplazar el modal.
+    await expect(page.locator('.p-dialog .p-datepicker-panel')).toHaveCount(0);
+    expect(
+      await form
+        .locator('.p-dialog-content')
+        .evaluate((element) => element.scrollWidth > element.clientWidth),
+    ).toBe(false);
     await expect(yesterdayDay).toHaveCount(1);
     await page.waitForTimeout(250);
     await yesterdayDay.evaluate((element) => (element as HTMLElement).click());

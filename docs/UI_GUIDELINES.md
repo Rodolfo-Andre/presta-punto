@@ -153,7 +153,7 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 | Navegación | `app-nav-link`, `app-menu-active` |
 | Foco y área táctil | `app-focus`, `app-touch`, `app-touch-mobile` |
 
-`app-dialog-xl` tiene un ancho máximo de 64 rem y se usa en el detalle del préstamo para que sus tablas no tengan scroll horizontal en escritorio. `app-touch-mobile` mantiene el área táctil de 44 px en móvil y deja el botón compacto desde 768 px.
+`app-dialog-xl` tiene un ancho máximo de 64 rem y se usa en el detalle del préstamo para que sus tablas no tengan scroll horizontal en escritorio. `app-touch-mobile` mantiene el área táctil de 44 px en móvil y deja el botón compacto desde 768 px. Los calendarios (`p-datepicker`) de diálogos y filtros se abren en `body` (`appendTo="body"`) para que el panel no desborde el contenedor ni genere scroll interno.
 
 ### Tablas
 

@@ -104,6 +104,7 @@ test.describe('Catálogos (CP-86 a CP-100)', () => {
     await createCatalog(page, 'Modalidad de pago', modalityCode, modalityName);
     await expect(toast(page, 'Catálogo creado').last()).toBeVisible();
     await searchCatalogs(page, modalityCode);
+    await expect(catalogRowByCode(page, modalityCode)).toContainText(modalityName);
 
     const documentForm = await createCatalog(
       page,

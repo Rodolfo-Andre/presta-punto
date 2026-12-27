@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { DatePicker } from 'primeng/datepicker';
 import { PaymentFormDialogComponent } from './payment-form-dialog.component';
@@ -67,6 +68,13 @@ describe('PaymentFormDialogComponent', () => {
       picker,
     );
     expect(showOverlay).not.toHaveBeenCalled();
+  });
+
+  it('monta el calendario en body para no generar scroll dentro del diálogo', () => {
+    const picker = fixture.debugElement.query(By.directive(DatePicker))
+      .componentInstance as DatePicker;
+
+    expect(picker.appendTo()).toBe('body');
   });
 
   it('no registra el pago sin tipo', async () => {
