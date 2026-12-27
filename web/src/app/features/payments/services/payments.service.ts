@@ -69,6 +69,7 @@ const PAYMENT_BUSINESS_RULES: readonly ErrorMessageRule[] = [
     'No se puede anular el préstamo porque tiene devoluciones de interés prepagado vigentes.',
   ],
   ['RN-08', 'El préstamo no está disponible para recibir pagos.'],
+  ['No autenticado', 'Inicia sesión para continuar.'],
   ['RN-11', 'La fecha de pago no puede ser anterior al desembolso.'],
   ['fecha de pago es obligatoria', 'La fecha de pago es obligatoria.'],
   ['Pago no encontrado', 'El pago no existe o no tienes permiso para verlo.'],
