@@ -36,7 +36,7 @@ import { PaymentsError, PaymentsService } from '../services/payments.service';
         <div>
           <dt class="app-text-muted">Monto</dt>
           <dd class="app-text font-medium tabular-nums text-right">
-            {{ formatCurrency(payment().amount, loan().currency_code) }}
+            {{ formatCurrency(payment().amount ?? 0, loan().currency_code) }}
           </dd>
         </div>
         <div>

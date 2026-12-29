@@ -128,7 +128,57 @@ describe('LoansComponent con el listado vacío', () => {
     expect(last.sortOrder).toBe('desc');
     expect(last.page).toBe(1);
     expect(component.searchControl.value).toBe('');
-    expect(component.statusControl.value).toBe('all');
+    expect(component.statusControl.value).toEqual([]);
+    expect(component.personControl.value).toEqual([]);
+  });
+
+  it('ofrece los estados múltiples de préstamos sin opción «Todos»', () => {
+    expect(component.statusOptions).toEqual([
+      { label: 'Vigentes', value: 'current' },
+      { label: 'Vencidos', value: 'overdue' },
+      { label: 'Cancelados', value: 'paid' },
+      { label: 'Anulados', value: 'voided' },
+    ]);
+  });
+
+  it('aplica varios estados y personas con .in y vuelve a la página 1', async () => {
+    component.onLazyLoad({
+      first: 10,
+      rows: 10,
+      sortField: 'created_at',
+      sortOrder: -1,
+    } as TableLazyLoadEvent);
+    const callsBefore = listSpy.calls.count();
+
+    component.statusControl.setValue(['current', 'overdue']);
+    component.personControl.setValue(['persona-1', 'persona-2']);
+    await fixture.whenStable();
+
+    expect(listSpy.calls.count()).toBe(callsBefore + 2);
+    const last = listSpy.calls.mostRecent().args[0];
+    expect(last.page).toBe(1);
+    expect(last.financialStatuses).toEqual(['current', 'overdue']);
+    expect(last.personIds).toEqual(['persona-1', 'persona-2']);
+  });
+
+  it('limpia los filtros dejando arreglos vacíos y página 1', async () => {
+    component.statusControl.setValue(['paid']);
+    component.personControl.setValue(['persona-1']);
+    await fixture.whenStable();
+    component.page.set(3);
+
+    component.clearFilters();
+    await fixture.whenStable();
+
+    expect(component.searchControl.value).toBe('');
+    expect(component.statusControl.value).toEqual([]);
+    expect(component.personControl.value).toEqual([]);
+    expect(component.fromControl.value).toBeNull();
+    expect(component.toControl.value).toBeNull();
+    expect(component.page()).toBe(1);
+    const last = listSpy.calls.mostRecent().args[0];
+    expect(last.financialStatuses).toEqual([]);
+    expect(last.personIds).toEqual([]);
   });
 
   it('ofrece «Eliminar» en el menú solo para préstamos anulados', () => {

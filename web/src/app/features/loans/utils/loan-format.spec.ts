@@ -1,4 +1,10 @@
-import { dueSoonLabel, formatCurrency, formatInterestTerms } from './loan-format';
+import {
+  dueSoonLabel,
+  formatCurrency,
+  formatDateOnly,
+  formatDateTime,
+  formatInterestTerms,
+} from './loan-format';
 
 describe('formatCurrency', () => {
   it('formatea en soles con dos decimales por defecto', () => {
@@ -61,5 +67,23 @@ describe('dueSoonLabel', () => {
   it('muestra el aviso con interés pendiente', () => {
     expect(dueSoonLabel(5, 10)).toBe('Vence en 5 d');
     expect(dueSoonLabel(0, 10)).toBe('Vence hoy');
+  });
+});
+
+describe('formatDateTime', () => {
+  it('formatea el timestamp en America/Lima como dd/MM/yyyy HH:mm', () => {
+    expect(formatDateTime('2026-12-27T15:30:00Z')).toBe('27/12/2026 10:30');
+  });
+
+  it('muestra un guion con valor vacío o inválido', () => {
+    expect(formatDateTime(null)).toBe('—');
+    expect(formatDateTime('no-es-fecha')).toBe('—');
+  });
+});
+
+describe('formatDateOnly', () => {
+  it('formatea fechas YYYY-MM-DD sin hora y muestra guion si faltan', () => {
+    expect(formatDateOnly('2026-11-01')).toContain('2026');
+    expect(formatDateOnly(null)).toBe('—');
   });
 });

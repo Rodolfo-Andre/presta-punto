@@ -123,9 +123,9 @@ export class PeopleService {
   async list(filters: PersonFilters): Promise<PeoplePage> {
     let query = this.supabase.client.from('people').select(PERSON_COLUMNS, { count: 'exact' });
 
-    if (filters.status === 'active') {
+    if (filters.statuses.length === 1 && filters.statuses[0] === 'active') {
       query = query.is('deleted_at', null);
-    } else if (filters.status === 'inactive') {
+    } else if (filters.statuses.length === 1 && filters.statuses[0] === 'inactive') {
       query = query.not('deleted_at', 'is', null);
     }
 

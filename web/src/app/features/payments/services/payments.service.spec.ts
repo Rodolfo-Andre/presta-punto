@@ -26,6 +26,9 @@ const MOVEMENTS: PaymentMovement[] = [
     payment_type_id: 'tipo-capital',
     payment_type_name: 'Capital',
     created_at: '2026-12-01T10:00:00Z',
+    previous_payment_date: null,
+    new_payment_date: null,
+    changed_by_email: null,
   },
   {
     movement_id: 'prestamo-1',
@@ -39,6 +42,9 @@ const MOVEMENTS: PaymentMovement[] = [
     payment_type_id: null,
     payment_type_name: null,
     created_at: '2026-11-01T10:00:00Z',
+    previous_payment_date: null,
+    new_payment_date: null,
+    changed_by_email: null,
   },
 ];
 
@@ -175,6 +181,57 @@ describe('translatePaymentsError', () => {
     ).toBe('El préstamo no existe o no tienes permiso para verlo.');
   });
 
+  it('traduce los errores de la corrección de fecha de pago (RN-09 v2, RN-62)', () => {
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'La fecha de pago no puede ser futura (RN-38)'),
+      ),
+    ).toBe('La fecha de pago no puede ser futura.');
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'La nueva fecha debe ser diferente a la fecha actual'),
+      ),
+    ).toBe('La nueva fecha debe ser diferente a la actual.');
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'El pago está anulado y no se puede editar (RN-09)'),
+      ),
+    ).toBe('El pago está anulado y no se puede editar.');
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'Solo se puede corregir la fecha de un pago de interés (RN-09)'),
+      ),
+    ).toBe('Solo se puede corregir la fecha de un pago de interés.');
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'No se puede corregir la fecha en un préstamo eliminado (RN-09)'),
+      ),
+    ).toBe('No se puede corregir la fecha en un préstamo eliminado.');
+    expect(
+      translatePaymentsError(
+        postgrestError('P0001', 'No se puede corregir la fecha en un préstamo anulado (RN-09)'),
+      ),
+    ).toBe('No se puede corregir la fecha en un préstamo anulado.');
+    expect(
+      translatePaymentsError(
+        postgrestError(
+          'P0001',
+          'El monto del pago supera el interés pendiente a la nueva fecha (RN-07)',
+        ),
+      ),
+    ).toBe('El monto del pago supera el interés pendiente a la nueva fecha.');
+    expect(
+      translatePaymentsError(
+        postgrestError(
+          'P0001',
+          'El cambio de fecha deja devoluciones de interés prepagado sin respaldo (RN-54)',
+        ),
+      ),
+    ).toBe(
+      'El cambio de fecha deja devoluciones de interés prepagado sin respaldo. Anula primero las devoluciones.',
+    );
+  });
+
   it('traduce el error de permisos', () => {
     expect(translatePaymentsError(postgrestError('42501', 'permission denied'))).toBe(
       'No tienes permiso para realizar esta acción.',
@@ -231,6 +288,80 @@ describe('PaymentsService', () => {
       PaymentsError,
       'No se pudo cargar el historial de movimientos.',
     );
+  });
+
+  it('carga el resumen de un pago desde el historial por su id y tipo', async () => {
+    const maybeSingle = jasmine.createSpy('maybeSingle').and.resolveTo({
+      data: MOVEMENTS[0],
+      error: null,
+    });
+    const limit = jasmine.createSpy('limit').and.returnValue({ maybeSingle });
+    const secondEq = jasmine.createSpy('secondEq').and.returnValue({ limit });
+    const firstEq = jasmine.createSpy('firstEq').and.returnValue({ eq: secondEq });
+    const select = jasmine.createSpy('select').and.returnValue({ eq: firstEq });
+    from.and.returnValue({ select });
+
+    const result = await service.getPaymentSummary('pago-1');
+
+    expect(from).toHaveBeenCalledWith('v_loan_movements');
+    expect(firstEq).toHaveBeenCalledWith('movement_id', 'pago-1');
+    expect(secondEq).toHaveBeenCalledWith('movement_type', 'payment');
+    expect(limit).toHaveBeenCalledWith(1);
+    expect(result).toEqual(MOVEMENTS[0]);
+  });
+
+  it('informa cuando no se encuentra el resumen del pago', async () => {
+    const maybeSingle = jasmine.createSpy('maybeSingle').and.resolveTo({ data: null, error: null });
+    const limit = jasmine.createSpy('limit').and.returnValue({ maybeSingle });
+    const query = {
+      eq: jasmine.createSpy('eq').and.returnValue({
+        eq: jasmine.createSpy('eq').and.returnValue({ limit }),
+      }),
+    };
+    const select = jasmine.createSpy('select').and.returnValue(query);
+    from.and.returnValue({ select });
+
+    await expectAsync(service.getPaymentSummary('pago-x')).toBeRejectedWithError(
+      PaymentsError,
+      'No se pudo cargar el pago.',
+    );
+  });
+
+  it('actualiza la fecha de pago con la RPC y el motivo recortado', async () => {
+    rpc.and.resolveTo({ data: true, error: null });
+
+    await service.updateDate('pago-1', {
+      payment_date: '2026-12-05',
+      reason: '  Fecha mal registrada  ',
+    });
+
+    expect(rpc).toHaveBeenCalledWith('update_payment_date', {
+      p_payment_id: 'pago-1',
+      p_new_date: '2026-12-05',
+      p_reason: 'Fecha mal registrada',
+    });
+  });
+
+  it('no llama a la RPC de cambio de fecha sin motivo', async () => {
+    await expectAsync(
+      service.updateDate('pago-1', { payment_date: '2026-12-05', reason: '   ' }),
+    ).toBeRejectedWithError(PaymentsError, 'El motivo del cambio de fecha es obligatorio.');
+
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('traduce el rechazo de la RPC de cambio de fecha', async () => {
+    rpc.and.resolveTo({
+      data: null,
+      error: postgrestError(
+        'P0001',
+        'La fecha de pago no puede ser anterior a la fecha de desembolso (RN-11)',
+      ),
+    });
+
+    await expectAsync(
+      service.updateDate('pago-1', { payment_date: '2026-10-01', reason: 'Corrección' }),
+    ).toBeRejectedWithError(PaymentsError, 'La fecha de pago no puede ser anterior al desembolso.');
   });
 
   it('registra el pago con la RPC y normaliza las notas', async () => {

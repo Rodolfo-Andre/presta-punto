@@ -106,10 +106,10 @@ describe('PeopleError', () => {
 });
 
 describe('PeopleService', () => {
-  it('ordena el listado por creación descendente con desempates estables', async () => {
+  function setup() {
     const range = jasmine.createSpy('range').and.resolveTo({ data: [], error: null, count: 0 });
     const query: Record<string, jasmine.Spy> = {};
-    for (const name of ['select', 'is', 'order']) {
+    for (const name of ['select', 'is', 'not', 'or', 'ilike', 'order']) {
       query[name] = jasmine.createSpy(name).and.returnValue(query);
     }
     query['range'] = range;
@@ -118,10 +118,17 @@ describe('PeopleService', () => {
       providers: [PeopleService, { provide: SupabaseService, useValue: { client: { from } } }],
     });
     const service = TestBed.inject(PeopleService);
-    const filters: PersonFilters = { search: '', status: 'active', page: 1, pageSize: 10 };
+
+    return { service, query, range };
+  }
+
+  it('ordena el listado por creación descendente con desempates estables', async () => {
+    const { service, query, range } = setup();
+    const filters: PersonFilters = { search: '', statuses: ['active'], page: 1, pageSize: 10 };
 
     await service.list(filters);
 
+    expect(query['is']).toHaveBeenCalledWith('deleted_at', null);
     expect(query['order'].calls.allArgs()).toEqual([
       ['created_at', { ascending: false }],
       ['last_name', { ascending: true }],
@@ -129,5 +136,32 @@ describe('PeopleService', () => {
       ['id', { ascending: true }],
     ]);
     expect(range).toHaveBeenCalledWith(0, 9);
+  });
+
+  it('consulta solo personas dadas de baja cuando se selecciona «Dadas de baja»', async () => {
+    const { service, query } = setup();
+
+    await service.list({ search: '', statuses: ['inactive'], page: 1, pageSize: 10 });
+
+    expect(query['not']).toHaveBeenCalledWith('deleted_at', 'is', null);
+    expect(query['is']).not.toHaveBeenCalled();
+  });
+
+  it('no filtra por estado cuando se eligen ambos o ninguno', async () => {
+    const first = setup();
+    await first.service.list({
+      search: '',
+      statuses: ['active', 'inactive'],
+      page: 1,
+      pageSize: 10,
+    });
+    expect(first.query['is']).not.toHaveBeenCalled();
+    expect(first.query['not']).not.toHaveBeenCalled();
+
+    TestBed.resetTestingModule();
+    const second = setup();
+    await second.service.list({ search: '', statuses: [], page: 1, pageSize: 10 });
+    expect(second.query['is']).not.toHaveBeenCalled();
+    expect(second.query['not']).not.toHaveBeenCalled();
   });
 });

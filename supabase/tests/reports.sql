@@ -353,8 +353,8 @@ select has_view(
 );
 
 select has_function(
-  'public', 'get_report_summary', array['text', 'date', 'date', 'uuid', 'text'],
-  'Migración 018: existe get_report_summary'
+  'public', 'get_report_summary', array['text', 'date', 'date', 'uuid[]', 'text[]'],
+  'Migración 031: existe get_report_summary con arreglos'
 );
 
 select hasnt_column(
@@ -375,19 +375,19 @@ select ok(
 select ok(
   has_function_privilege(
     'authenticated',
-    'public.get_report_summary(text,date,date,uuid,text)',
+    'public.get_report_summary(text,date,date,uuid[],text[])',
     'execute'
   ),
-  'Migración 018: authenticated puede ejecutar get_report_summary'
+  'Migración 031: authenticated puede ejecutar get_report_summary'
 );
 
 select ok(
   not has_function_privilege(
     'anon',
-    'public.get_report_summary(text,date,date,uuid,text)',
+    'public.get_report_summary(text,date,date,uuid[],text[])',
     'execute'
   ),
-  'Migración 018: anon no puede ejecutar get_report_summary'
+  'Migración 031: anon no puede ejecutar get_report_summary'
 );
 
 -- ==============================================================================
@@ -475,19 +475,19 @@ select is(
 -- CP-72: préstamos por estado
 -- ==============================================================================
 select is(
-  (select loan_count::text from public.get_report_summary('PEN', null, null, null, 'current')),
+  (select loan_count::text from public.get_report_summary('PEN', null, null, null, array['current'])),
   '2',
   'CP-72: el estado vigente incluye dos préstamos'
 );
 
 select is(
-  (select loan_count::text from public.get_report_summary('PEN', null, null, null, 'overdue')),
+  (select loan_count::text from public.get_report_summary('PEN', null, null, null, array['overdue'])),
   '3',
   'CP-72: el estado vencido incluye tres préstamos'
 );
 
 select is(
-  (select loan_count::text from public.get_report_summary('PEN', null, null, null, 'paid')),
+  (select loan_count::text from public.get_report_summary('PEN', null, null, null, array['paid'])),
   '1',
   'CP-72: el estado cancelado incluye un préstamo'
 );
@@ -526,7 +526,7 @@ select is(
   (
     select total_lent::text
     from public.get_report_summary(
-      'PEN', null, null, current_setting('test.reports_ana_id')::uuid
+      'PEN', null, null, array[current_setting('test.reports_ana_id')::uuid]
     )
   ),
   '1700.00',
@@ -537,7 +537,7 @@ select is(
   (
     select total_recovered::text
     from public.get_report_summary(
-      'PEN', null, null, current_setting('test.reports_ana_id')::uuid
+      'PEN', null, null, array[current_setting('test.reports_ana_id')::uuid]
     )
   ),
   '620.00',
@@ -548,7 +548,7 @@ select is(
   (
     select pending_balance::text
     from public.get_report_summary(
-      'PEN', null, null, current_setting('test.reports_ana_id')::uuid
+      'PEN', null, null, array[current_setting('test.reports_ana_id')::uuid]
     )
   ),
   '1596.67',
@@ -559,7 +559,7 @@ select is(
   (
     select loan_count::text
     from public.get_report_summary(
-      'PEN', null, null, current_setting('test.reports_ana_id')::uuid
+      'PEN', null, null, array[current_setting('test.reports_ana_id')::uuid]
     )
   ),
   '3',
@@ -570,43 +570,43 @@ select is(
 -- CP-76: filtro por estado financiero
 -- ==============================================================================
 select is(
-  (select total_lent::text from public.get_report_summary('PEN', null, null, null, 'current')),
+  (select total_lent::text from public.get_report_summary('PEN', null, null, null, array['current'])),
   '1150.00',
   'CP-76: total prestado de los préstamos vigentes'
 );
 
 select is(
-  (select pending_balance::text from public.get_report_summary('PEN', null, null, null, 'current')),
+  (select pending_balance::text from public.get_report_summary('PEN', null, null, null, array['current'])),
   '801.67',
   'CP-76: saldo pendiente de los préstamos vigentes'
 );
 
 select is(
-  (select loan_count::text from public.get_report_summary('PEN', null, null, null, 'current')),
+  (select loan_count::text from public.get_report_summary('PEN', null, null, null, array['current'])),
   '2',
   'CP-76: dos préstamos vigentes'
 );
 
 select is(
-  (select total_lent::text from public.get_report_summary('PEN', null, null, null, 'overdue')),
+  (select total_lent::text from public.get_report_summary('PEN', null, null, null, array['overdue'])),
   '1250.00',
   'CP-76: total prestado de los préstamos vencidos'
 );
 
 select is(
-  (select loan_count::text from public.get_report_summary('PEN', null, null, null, 'overdue')),
+  (select loan_count::text from public.get_report_summary('PEN', null, null, null, array['overdue'])),
   '3',
   'CP-76: tres préstamos vencidos'
 );
 
 select is(
-  (select total_recovered::text from public.get_report_summary('PEN', null, null, null, 'paid')),
+  (select total_recovered::text from public.get_report_summary('PEN', null, null, null, array['paid'])),
   '220.00',
   'CP-76: total recuperado de los préstamos cancelados'
 );
 
 select is(
-  (select loan_count::text from public.get_report_summary('PEN', null, null, null, 'paid')),
+  (select loan_count::text from public.get_report_summary('PEN', null, null, null, array['paid'])),
   '1',
   'CP-76: un préstamo cancelado'
 );
@@ -619,7 +619,7 @@ select is(
     select total_lent::text
     from public.get_report_summary(
       'PEN', public.today() - 60, null,
-      current_setting('test.reports_beto_id')::uuid, 'current'
+      array[current_setting('test.reports_beto_id')::uuid], array['current']
     )
   ),
   '150.00',
@@ -631,7 +631,7 @@ select is(
     select total_recovered::text
     from public.get_report_summary(
       'PEN', public.today() - 60, null,
-      current_setting('test.reports_beto_id')::uuid, 'current'
+      array[current_setting('test.reports_beto_id')::uuid], array['current']
     )
   ),
   '100.00',
@@ -643,7 +643,7 @@ select is(
     select pending_balance::text
     from public.get_report_summary(
       'PEN', public.today() - 60, null,
-      current_setting('test.reports_beto_id')::uuid, 'current'
+      array[current_setting('test.reports_beto_id')::uuid], array['current']
     )
   ),
   '55.00',
@@ -655,7 +655,7 @@ select is(
     select loan_count::text
     from public.get_report_summary(
       'PEN', public.today() - 60, null,
-      current_setting('test.reports_beto_id')::uuid, 'current'
+      array[current_setting('test.reports_beto_id')::uuid], array['current']
     )
   ),
   '1',
@@ -853,7 +853,7 @@ select throws_ok(
 );
 
 select throws_ok(
-  $sql$ select * from public.get_report_summary('PEN', null, null, null, 'voided') $sql$,
+  $sql$ select * from public.get_report_summary('PEN', null, null, null, array['voided']) $sql$,
   'P0001',
   'Estado financiero no válido: voided',
   'El resumen rechaza estados fuera del contrato'

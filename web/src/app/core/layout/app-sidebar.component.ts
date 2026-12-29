@@ -26,7 +26,7 @@ import { map } from 'rxjs';
     }
 
     <aside
-      class="fixed md:static inset-y-0 left-0 z-50 w-64 app-shell border-r app-border flex flex-col transition-transform duration-200 ease-in-out md:translate-x-0 h-full"
+      class="fixed md:static inset-y-0 left-0 z-50 w-64 app-shell border-r app-border flex flex-col min-h-0 transition-transform duration-200 ease-in-out md:translate-x-0 md:h-full"
       [class.-translate-x-full]="!mobileOpen()"
       [class.translate-x-0]="mobileOpen()"
       [attr.inert]="isMobile() && !mobileOpen() ? '' : null"
@@ -48,7 +48,10 @@ import { map } from 'rxjs';
         </button>
       </div>
 
-      <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Navegación principal">
+      <nav
+        class="flex-1 min-h-0 px-3 py-4 space-y-1 overflow-y-auto"
+        aria-label="Navegación principal"
+      >
         <a
           routerLink="/dashboard"
           routerLinkActive="app-menu-active font-semibold"

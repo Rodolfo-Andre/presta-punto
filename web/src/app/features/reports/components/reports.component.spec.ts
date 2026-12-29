@@ -192,9 +192,9 @@ describe('ReportsComponent', () => {
       currencyCode: 'PEN',
       from: '2026-01-01',
       to: null,
-      personId: null,
-      beneficiaryId: null,
-      status: 'current',
+      personIds: [],
+      beneficiaryIds: [],
+      statuses: ['current'],
     };
 
     component.onFiltersChange(filters);
@@ -211,9 +211,9 @@ describe('ReportsComponent', () => {
       currencyCode: 'PEN',
       from: '2026-01-01',
       to: null,
-      personId: 'per-1',
-      beneficiaryId: null,
-      status: 'overdue',
+      personIds: ['per-1'],
+      beneficiaryIds: [],
+      statuses: ['overdue'],
     });
     component.page.set(2);
 

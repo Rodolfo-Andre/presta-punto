@@ -12,11 +12,13 @@ import {
   dueSoonLabel,
   formatCurrency,
   formatDateOnly,
+  formatDateTime,
   formatInterestTerms,
   formatTimestampDate,
 } from '../utils/loan-format';
 import { Loan, LoanBeneficiary, LoanInterestPeriod } from '../models/loan.model';
 import { LoansService } from '../services/loans.service';
+import { PaymentDateEditDialogComponent } from '../../payments/components/payment-date-edit-dialog.component';
 import {
   PAYMENT_MOVEMENT_DISPLAY,
   movementStatusDisplay,
@@ -33,6 +35,12 @@ import {
 } from '../../payments/models/payment.model';
 import { PaymentsError, PaymentsService } from '../../payments/services/payments.service';
 
+interface PaymentDateEditContext {
+  period: LoanInterestPeriod;
+  payment: PaymentMovement;
+  affectedPeriods: LoanInterestPeriod[];
+}
+
 @Component({
   selector: 'app-loan-detail-dialog',
   imports: [
@@ -44,6 +52,7 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
     TagModule,
     InterestRefundDialogComponent,
     InterestRefundVoidDialogComponent,
+    PaymentDateEditDialogComponent,
     PaymentFormDialogComponent,
     PaymentVoidDialogComponent,
   ],
@@ -56,7 +65,11 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
       [draggable]="false"
       [resizable]="false"
       [closeOnEscape]="
-        !paymentFormVisible() && !voidPayment() && !refundFormVisible() && !voidRefund()
+        !paymentFormVisible() &&
+        !voidPayment() &&
+        !refundFormVisible() &&
+        !voidRefund() &&
+        !paymentDateEdit()
       "
       styleClass="app-dialog-xl"
       header="Detalle del préstamo"
@@ -344,6 +357,7 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
                     <th scope="col" class="py-2 pr-3 text-right font-medium">Pagado</th>
                     <th scope="col" class="py-2 pr-3 text-right font-medium">Pendiente</th>
                     <th scope="col" class="py-2 pr-3 text-left font-medium">Estado</th>
+                    <th scope="col" class="py-2 pr-3 text-left font-medium">Fecha de Pago</th>
                     <th scope="col" class="py-2 text-right font-medium">Acción</th>
                   </tr>
                 </thead>
@@ -372,17 +386,34 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
                           [icon]="periodStatus.icon"
                         />
                       </td>
-                      <td class="py-2 text-right">
-                        @if (period.period_index === quickPaymentPeriodIndex()) {
-                          <p-button
-                            label="Pagar interés"
-                            icon="pi pi-money-bill"
-                            size="small"
-                            styleClass="app-touch-mobile"
-                            [ariaLabel]="quickPaymentLabel(period)"
-                            (onClick)="openQuickPayment(period)"
-                          />
-                        }
+                      <td class="py-2 pr-3 whitespace-nowrap tabular-nums">
+                        {{ formatDateOnly(period.payment_date) }}
+                      </td>
+                      <td class="py-2 pl-3 text-right">
+                        <div class="flex flex-wrap items-center justify-end gap-2">
+                          @if (period.period_index === quickPaymentPeriodIndex()) {
+                            <p-button
+                              label="Pagar interés"
+                              icon="pi pi-money-bill"
+                              size="small"
+                              styleClass="app-touch-mobile"
+                              [ariaLabel]="quickPaymentLabel(period)"
+                              (onClick)="openQuickPayment(period)"
+                            />
+                          }
+                          @if (canEditPaymentDate(period)) {
+                            <p-button
+                              label="Editar fecha de pago"
+                              icon="pi pi-calendar"
+                              size="small"
+                              severity="secondary"
+                              [outlined]="true"
+                              styleClass="app-touch-mobile"
+                              [ariaLabel]="editPaymentDateLabel(period)"
+                              (onClick)="openEditPaymentDate(period)"
+                            />
+                          }
+                        </div>
                       </td>
                     </tr>
                   }
@@ -439,60 +470,87 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
             <ul class="divide-y app-border border app-border rounded-card">
               @for (movement of movements(); track movementTrackKey(movement)) {
                 <li class="p-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                  <div class="min-w-0 space-y-1">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <span class="inline-flex items-center gap-1.5 text-sm font-medium app-text">
-                        <i [class]="movementDisplay(movement).icon" aria-hidden="true"></i>
-                        {{ movementDisplay(movement).label }}
-                      </span>
-                      @if (movementStatus(movement); as status) {
-                        <p-tag
-                          [severity]="status.severity"
-                          [value]="status.label"
-                          [icon]="status.icon"
-                        />
-                      }
-                      @if (movement.payment_type_name) {
-                        <p-tag severity="info" [value]="movement.payment_type_name" />
+                  @if (movement.movement_type === 'payment_date_changed') {
+                    <div class="min-w-0 space-y-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="inline-flex items-center gap-1.5 text-sm font-medium app-text">
+                          <i [class]="movementDisplay(movement).icon" aria-hidden="true"></i>
+                          {{ movementDisplay(movement).label }}
+                        </span>
+                        @if (movement.payment_type_name) {
+                          <p-tag severity="info" [value]="movement.payment_type_name" />
+                        }
+                      </div>
+                      <p class="text-xs app-text">
+                        <span class="app-text-muted">Fecha de pago:</span>
+                        {{ formatDateOnly(movement.previous_payment_date) }} →
+                        {{ formatDateOnly(movement.new_payment_date) }}
+                      </p>
+                      <p class="text-xs app-text">
+                        <span class="app-text-muted">Motivo:</span> {{ display(movement.notes) }}
+                      </p>
+                      <p class="text-xs app-text">
+                        <span class="app-text-muted">Usuario:</span>
+                        {{ display(movement.changed_by_email) }}
+                      </p>
+                      <p class="app-stat-label">{{ formatDateTime(movement.created_at) }}</p>
+                    </div>
+                  } @else {
+                    <div class="min-w-0 space-y-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="inline-flex items-center gap-1.5 text-sm font-medium app-text">
+                          <i [class]="movementDisplay(movement).icon" aria-hidden="true"></i>
+                          {{ movementDisplay(movement).label }}
+                        </span>
+                        @if (movementStatus(movement); as status) {
+                          <p-tag
+                            [severity]="status.severity"
+                            [value]="status.label"
+                            [icon]="status.icon"
+                          />
+                        }
+                        @if (movement.payment_type_name) {
+                          <p-tag severity="info" [value]="movement.payment_type_name" />
+                        }
+                      </div>
+                      <p class="app-stat-label">
+                        {{ formatDateOnly(movement.movement_date) }}
+                      </p>
+                      @if (movement.void_reason) {
+                        <p class="text-xs app-text">
+                          <span class="app-text-muted">Motivo:</span> {{ movement.void_reason }}
+                        </p>
+                      } @else if (movement.notes) {
+                        <p class="text-xs app-text">
+                          <span class="app-text-muted">Detalle:</span> {{ movement.notes }}
+                        </p>
+                      } @else {
+                        <p class="app-stat-label">—</p>
                       }
                     </div>
-                    <p class="app-stat-label">
-                      {{ formatDateOnly(movement.movement_date) }}
-                    </p>
-                    @if (movement.void_reason) {
-                      <p class="text-xs app-text">
-                        <span class="app-text-muted">Motivo:</span> {{ movement.void_reason }}
+                    <div class="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
+                      <p class="app-stat-value-sm text-right">
+                        {{ formatCurrency(movement.amount ?? 0, loan().currency_code) }}
                       </p>
-                    } @else if (movement.notes) {
-                      <p class="text-xs app-text">
-                        <span class="app-text-muted">Detalle:</span> {{ movement.notes }}
-                      </p>
-                    } @else {
-                      <p class="app-stat-label">—</p>
-                    }
-                  </div>
-                  <div class="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
-                    <p class="app-stat-value-sm text-right">
-                      {{ formatCurrency(movement.amount, loan().currency_code) }}
-                    </p>
-                    @if (canVoid(movement)) {
-                      <p-button
-                        label="Anular pago"
-                        icon="pi pi-ban"
-                        severity="danger"
-                        [text]="true"
-                        (onClick)="openVoid(movement)"
-                      />
-                    } @else if (canVoidRefund(movement)) {
-                      <p-button
-                        label="Anular devolución"
-                        icon="pi pi-ban"
-                        severity="danger"
-                        [text]="true"
-                        (onClick)="openVoidRefund(movement)"
-                      />
-                    }
-                  </div>
+                      @if (canVoid(movement)) {
+                        <p-button
+                          label="Anular pago"
+                          icon="pi pi-ban"
+                          severity="danger"
+                          [text]="true"
+                          (onClick)="openVoid(movement)"
+                        />
+                      } @else if (canVoidRefund(movement)) {
+                        <p-button
+                          label="Anular devolución"
+                          icon="pi pi-ban"
+                          severity="danger"
+                          [text]="true"
+                          (onClick)="openVoidRefund(movement)"
+                        />
+                      }
+                    </div>
+                  }
                 </li>
               }
             </ul>
@@ -584,6 +642,17 @@ import { PaymentsError, PaymentsService } from '../../payments/services/payments
         (closed)="voidRefund.set(null)"
       />
     }
+
+    @if (paymentDateEdit(); as edit) {
+      <app-payment-date-edit-dialog
+        [loan]="loan()"
+        [period]="edit.period"
+        [payment]="edit.payment"
+        [affectedPeriods]="edit.affectedPeriods"
+        (saved)="onPaymentDateChanged()"
+        (closed)="paymentDateEdit.set(null)"
+      />
+    }
   `,
 })
 export class LoanDetailDialogComponent implements OnInit {
@@ -613,10 +682,12 @@ export class LoanDetailDialogComponent implements OnInit {
   readonly refundFormVisible = signal<boolean>(false);
   readonly voidRefund = signal<PaymentMovement | null>(null);
   readonly quickPaymentPeriod = signal<LoanInterestPeriod | null>(null);
+  readonly paymentDateEdit = signal<PaymentDateEditContext | null>(null);
 
   readonly dueSoonLabel = dueSoonLabel;
   readonly formatCurrency = formatCurrency;
   readonly formatDateOnly = formatDateOnly;
+  readonly formatDateTime = formatDateTime;
   readonly formatInterestTerms = formatInterestTerms;
   readonly formatTimestampDate = formatTimestampDate;
   readonly periodStatusOf = (period: LoanInterestPeriod) =>
@@ -764,6 +835,46 @@ export class LoanDetailDialogComponent implements OnInit {
       this.quickPaymentPeriod.set(period);
       this.paymentFormVisible.set(true);
     }
+  }
+
+  canEditPaymentDate(period: LoanInterestPeriod): boolean {
+    return period.payment_id !== null && !this.isVoided();
+  }
+
+  editPaymentDateLabel(period: LoanInterestPeriod): string {
+    return `Editar fecha de pago del periodo del ${formatDateOnly(period.period_start)} al ${formatDateOnly(period.period_end)}`;
+  }
+
+  async openEditPaymentDate(period: LoanInterestPeriod): Promise<void> {
+    if (!this.canEditPaymentDate(period) || !period.payment_id) {
+      return;
+    }
+
+    const paymentId = period.payment_id;
+
+    try {
+      const payment = await this.paymentsService.getPaymentSummary(paymentId);
+      const affectedPeriods = this.periods().filter((item) => item.payment_id === paymentId);
+      this.paymentDateEdit.set({
+        period,
+        payment,
+        affectedPeriods: affectedPeriods.length > 0 ? affectedPeriods : [period],
+      });
+    } catch (error) {
+      this.messageService.add({
+        severity: 'error',
+        summary: 'No se pudo abrir la edición',
+        detail: error instanceof PaymentsError ? error.message : 'No se pudo cargar el pago.',
+      });
+    }
+  }
+
+  async onPaymentDateChanged(): Promise<void> {
+    this.paymentDateEdit.set(null);
+    await this.afterPaymentChange(
+      'Fecha de pago actualizada',
+      'La fecha del pago se actualizó correctamente.',
+    );
   }
 
   onPaymentFormClosed(): void {

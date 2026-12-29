@@ -6,6 +6,7 @@ import type { ErrorMessageRule } from '../../../core/utils/postgrest-error';
 import { trimToNull } from '../../../core/utils/text';
 import {
   InterestRefundInput,
+  PaymentDateChangeInput,
   PaymentInput,
   PaymentMovement,
   PaymentTypeOption,
@@ -23,6 +24,9 @@ const MOVEMENT_COLUMNS = [
   'payment_type_id',
   'payment_type_name',
   'created_at',
+  'previous_payment_date',
+  'new_payment_date',
+  'changed_by_email',
 ].join(',');
 
 export class PaymentsError extends Error {
@@ -44,6 +48,10 @@ const PAYMENT_BUSINESS_RULES: readonly ErrorMessageRule[] = [
   ['ya anulado', 'El pago ya está anulado.'],
   ['devolución ya se encuentra anulada', 'La devolución ya está anulada.'],
   ['tipo de pago válido', 'Selecciona un tipo de pago válido.'],
+  [
+    'interés pendiente a la nueva fecha',
+    'El monto del pago supera el interés pendiente a la nueva fecha.',
+  ],
   ['supera el interés pendiente', 'El monto no puede superar el interés pendiente.'],
   ['supera el capital pendiente', 'El monto no puede superar el capital pendiente.'],
   ['superar el saldo pendiente', 'El monto no puede superar el saldo pendiente.'],
@@ -70,8 +78,32 @@ const PAYMENT_BUSINESS_RULES: readonly ErrorMessageRule[] = [
   ],
   ['RN-08', 'El préstamo no está disponible para recibir pagos.'],
   ['No autenticado', 'Inicia sesión para continuar.'],
+  ['motivo del cambio de fecha', 'El motivo del cambio de fecha es obligatorio.'],
   ['RN-11', 'La fecha de pago no puede ser anterior al desembolso.'],
   ['fecha de pago es obligatoria', 'La fecha de pago es obligatoria.'],
+  ['fecha de pago no puede ser futura', 'La fecha de pago no puede ser futura.'],
+  [
+    'nueva fecha debe ser diferente a la fecha actual',
+    'La nueva fecha debe ser diferente a la actual.',
+  ],
+  ['pago está anulado y no se puede editar', 'El pago está anulado y no se puede editar.'],
+  [
+    'Solo se puede corregir la fecha de un pago de interés',
+    'Solo se puede corregir la fecha de un pago de interés.',
+  ],
+  [
+    'corregir la fecha en un préstamo eliminado',
+    'No se puede corregir la fecha en un préstamo eliminado.',
+  ],
+  [
+    'corregir la fecha en un préstamo anulado',
+    'No se puede corregir la fecha en un préstamo anulado.',
+  ],
+  [
+    'devoluciones de interés prepagado sin respaldo',
+    'El cambio de fecha deja devoluciones de interés prepagado sin respaldo. Anula primero las devoluciones.',
+  ],
+  ['fuera de la corrección autorizada', 'No se puede modificar la fecha de este pago.'],
   ['Pago no encontrado', 'El pago no existe o no tienes permiso para verlo.'],
   ['Devolución no encontrada', 'La devolución no existe o no tienes permiso para verla.'],
   ['Préstamo no encontrado', 'El préstamo no existe o no tienes permiso para verlo.'],
@@ -124,6 +156,41 @@ export class PaymentsService {
     }
 
     return (data ?? []) as unknown as PaymentMovement[];
+  }
+
+  /** Resumen del pago vigente o anulado tomado del historial (RF-29). */
+  async getPaymentSummary(paymentId: string): Promise<PaymentMovement> {
+    const { data, error } = await this.supabase.client
+      .from('v_loan_movements')
+      .select(MOVEMENT_COLUMNS)
+      .eq('movement_id', paymentId)
+      .eq('movement_type', 'payment')
+      .limit(1)
+      .maybeSingle();
+
+    if (error || !data) {
+      throw new PaymentsError('No se pudo cargar el pago.');
+    }
+
+    return data as unknown as PaymentMovement;
+  }
+
+  /** Corrige la fecha de un pago de interés y registra la auditoría (RN-62). */
+  async updateDate(paymentId: string, input: PaymentDateChangeInput): Promise<void> {
+    const reason = input.reason.trim();
+    if (reason.length === 0) {
+      throw new PaymentsError('El motivo del cambio de fecha es obligatorio.');
+    }
+
+    const { error } = await this.supabase.client.rpc('update_payment_date', {
+      p_payment_id: paymentId,
+      p_new_date: input.payment_date,
+      p_reason: reason,
+    });
+
+    if (error) {
+      throw new PaymentsError(translatePaymentsError(error));
+    }
   }
 
   async register(loanId: string, input: PaymentInput): Promise<void> {

@@ -59,6 +59,22 @@ export function paymentDateValidator(
   };
 }
 
+/**
+ * La nueva fecha de un pago debe ser diferente a la fecha actual (RN-62).
+ */
+export function changedPaymentDateValidator(currentDate: Date | null): ValidatorFn {
+  const current = currentDate ? startOfDay(currentDate) : null;
+
+  return (control: AbstractControl): ValidationErrors | null => {
+    const value = dateValue(control);
+    if (value === null || current === null) {
+      return null;
+    }
+
+    return value.getTime() === current.getTime() ? { samePaymentDate: true } : null;
+  };
+}
+
 export interface PaymentFormRawValue {
   amount: number | null;
   payment_date: Date | null;

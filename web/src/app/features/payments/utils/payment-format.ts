@@ -19,6 +19,7 @@ export const PAYMENT_MOVEMENT_DISPLAY: Record<PaymentMovementType, PaymentMoveme
   loan_voided: { label: 'Anulación del préstamo', icon: 'pi pi-ban' },
   interest_refund: { label: 'Devolución de interés prepagado', icon: 'pi pi-replay' },
   interest_refund_voided: { label: 'Anulación de devolución', icon: 'pi pi-ban' },
+  payment_date_changed: { label: 'Cambio de fecha de pago', icon: 'pi pi-calendar' },
 };
 
 /** Etiqueta, color e icono del estado de un pago (docs/UI_GUIDELINES.md). */
@@ -27,9 +28,12 @@ export const PAYMENT_STATUS_DISPLAY: Record<PaymentStatus, PaymentStatusDisplay>
   voided: { label: 'Anulado', severity: 'secondary', icon: 'pi pi-ban' },
 };
 
-/** Estado visible de un movimiento; el desembolso no tiene estado de pago. */
+/** Estado visible de un movimiento; desembolso y auditoría de fecha no tienen estado. */
 export function movementStatusDisplay(movement: PaymentMovement): PaymentStatusDisplay | null {
-  if (movement.movement_type === 'disbursement') {
+  if (
+    movement.movement_type === 'disbursement' ||
+    movement.movement_type === 'payment_date_changed'
+  ) {
     return null;
   }
 

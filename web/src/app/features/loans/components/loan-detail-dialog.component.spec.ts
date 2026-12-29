@@ -4,12 +4,30 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MessageService } from 'primeng/api';
 import { LoanDetailDialogComponent } from './loan-detail-dialog.component';
-import { Loan } from '../models/loan.model';
+import { Loan, LoanInterestPeriod } from '../models/loan.model';
 import { LoansService } from '../services/loans.service';
 import { makeLoan, makeMovement } from '../../payments/testing/payment.testing';
-import { PaymentsService } from '../../payments/services/payments.service';
+import { PaymentsError, PaymentsService } from '../../payments/services/payments.service';
 
 registerLocaleData(localeEsPe, 'es-PE');
+
+function makePeriod(overrides: Partial<LoanInterestPeriod> = {}): LoanInterestPeriod {
+  return {
+    loan_id: 'prestamo-1',
+    period_index: 1,
+    period_start: '2026-11-01',
+    period_end: '2026-11-30',
+    base_capital: 100,
+    days: 30,
+    interest: 10,
+    interest_paid: 0,
+    interest_outstanding: 10,
+    status: 'due',
+    payment_id: null,
+    payment_date: null,
+    ...overrides,
+  };
+}
 
 describe('LoanDetailDialogComponent con pagos', () => {
   let fixture: ComponentFixture<LoanDetailDialogComponent>;
@@ -19,6 +37,7 @@ describe('LoanDetailDialogComponent con pagos', () => {
   let listBeneficiariesSpy: jasmine.Spy;
   let getByIdSpy: jasmine.Spy;
   let listPaymentTypesSpy: jasmine.Spy;
+  let getPaymentSummarySpy: jasmine.Spy;
   let addSpy: jasmine.Spy;
 
   const updatedLoan = makeLoan({
@@ -29,20 +48,7 @@ describe('LoanDetailDialogComponent con pagos', () => {
 
   beforeEach(async () => {
     listMovementsSpy = jasmine.createSpy('listMovements').and.resolveTo([makeMovement()]);
-    listPeriodsSpy = jasmine.createSpy('listInterestPeriods').and.resolveTo([
-      {
-        loan_id: 'prestamo-1',
-        period_index: 1,
-        period_start: '2026-11-01',
-        period_end: '2026-11-30',
-        base_capital: 100,
-        days: 30,
-        interest: 10,
-        interest_paid: 0,
-        interest_outstanding: 10,
-        status: 'due',
-      },
-    ]);
+    listPeriodsSpy = jasmine.createSpy('listInterestPeriods').and.resolveTo([makePeriod()]);
     listBeneficiariesSpy = jasmine.createSpy('listBeneficiaries').and.resolveTo([
       {
         beneficiary_id: 'ben-1',
@@ -68,6 +74,14 @@ describe('LoanDetailDialogComponent con pagos', () => {
       { id: 'tipo-capital', code: 'capital', name: 'Capital' },
       { id: 'tipo-interes', code: 'interest', name: 'Interés' },
     ]);
+    getPaymentSummarySpy = jasmine.createSpy('getPaymentSummary').and.resolveTo(
+      makeMovement({
+        movement_id: 'pago-1',
+        payment_type_id: 'tipo-interes',
+        payment_type_name: 'Interés',
+        amount: 10,
+      }),
+    );
     addSpy = jasmine.createSpy('add');
 
     await TestBed.configureTestingModule({
@@ -81,6 +95,8 @@ describe('LoanDetailDialogComponent con pagos', () => {
             register: jasmine.createSpy('register').and.resolveTo(),
             void: jasmine.createSpy('void').and.resolveTo(),
             listPaymentTypes: listPaymentTypesSpy,
+            getPaymentSummary: getPaymentSummarySpy,
+            updateDate: jasmine.createSpy('updateDate').and.resolveTo(),
           },
         },
         {
@@ -268,42 +284,29 @@ describe('LoanDetailDialogComponent con pagos', () => {
 
   it('muestra «Pagar interés» solo en el primer periodo con pendiente de un préstamo activo', async () => {
     listPeriodsSpy.and.resolveTo([
-      {
-        loan_id: 'prestamo-1',
+      makePeriod({
         period_index: 1,
         period_start: '2026-10-01',
         period_end: '2026-10-31',
-        base_capital: 100,
         days: 31,
-        interest: 10,
         interest_paid: 10,
         interest_outstanding: 0,
         status: 'paid',
-      },
-      {
-        loan_id: 'prestamo-1',
+      }),
+      makePeriod({
         period_index: 2,
         period_start: '2026-11-01',
         period_end: '2026-11-30',
-        base_capital: 100,
-        days: 30,
-        interest: 10,
-        interest_paid: 0,
-        interest_outstanding: 10,
-        status: 'due',
-      },
-      {
-        loan_id: 'prestamo-1',
+      }),
+      makePeriod({
         period_index: 3,
         period_start: '2026-12-01',
         period_end: '2026-12-31',
-        base_capital: 100,
         days: 31,
-        interest: 10,
         interest_paid: 5,
         interest_outstanding: 5,
         status: 'partial',
-      },
+      }),
     ]);
     await component.loadPeriods();
     fixture.detectChanges();
@@ -458,5 +461,164 @@ describe('LoanDetailDialogComponent con pagos', () => {
 
     expect(emitted.length).toBe(1);
     expect(emitted[0].status).toBe('voided');
+  });
+
+  it('muestra la columna «Fecha de Pago» con guion y sin botón cuando el periodo no tiene pago', () => {
+    const headers = Array.from(
+      fixture.nativeElement.querySelectorAll('th') as NodeListOf<HTMLTableCellElement>,
+    ).map((header) => header.textContent?.trim());
+    const paymentDateIndex = headers.indexOf('Fecha de Pago');
+    const actionIndex = headers.indexOf('Acción');
+
+    expect(paymentDateIndex).toBeGreaterThan(headers.indexOf('Estado'));
+    expect(paymentDateIndex).toBeLessThan(actionIndex);
+    expect(component.canEditPaymentDate(component.periods()[0])).toBeFalse();
+    expect(fixture.nativeElement.textContent).not.toContain('Editar fecha de pago');
+  });
+
+  it('muestra la fecha del pago y el botón de edición solo si el préstamo no está anulado', async () => {
+    const paidPeriod = makePeriod({
+      interest_paid: 10,
+      interest_outstanding: 0,
+      status: 'paid',
+      payment_id: 'pago-1',
+      payment_date: '2026-12-02',
+    });
+    listPeriodsSpy.and.resolveTo([
+      paidPeriod,
+      makePeriod({ period_index: 2, payment_id: 'pago-1', payment_date: '2026-12-02' }),
+    ]);
+    await component.loadPeriods();
+    fixture.detectChanges();
+
+    expect(component.canEditPaymentDate(paidPeriod)).toBeTrue();
+    const editButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>,
+    ).filter((button) => button.textContent?.includes('Editar fecha de pago'));
+    expect(editButtons.length).toBe(2);
+    expect(editButtons[0].getAttribute('aria-label')).toContain('Editar fecha de pago del periodo');
+    expect(editButtons[0].classList.contains('app-touch-mobile')).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('2 dic. 2026');
+
+    fixture.componentRef.setInput(
+      'loan',
+      makeLoan({ status: 'voided', financial_status: 'voided' }),
+    );
+    await component.loadPeriods();
+    fixture.detectChanges();
+
+    expect(component.canEditPaymentDate(paidPeriod)).toBeFalse();
+    expect(fixture.nativeElement.textContent).not.toContain('Editar fecha de pago');
+  });
+
+  it('abre el diálogo de edición con el resumen del pago y los periodos afectados', async () => {
+    const periods = [
+      makePeriod({
+        period_index: 1,
+        interest_paid: 10,
+        interest_outstanding: 0,
+        status: 'paid',
+        payment_id: 'pago-1',
+        payment_date: '2026-12-02',
+      }),
+      makePeriod({
+        period_index: 2,
+        interest_paid: 10,
+        interest_outstanding: 0,
+        status: 'paid',
+        payment_id: 'pago-1',
+        payment_date: '2026-12-02',
+      }),
+    ];
+    listPeriodsSpy.and.resolveTo(periods);
+    await component.loadPeriods();
+
+    await component.openEditPaymentDate(periods[1]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(getPaymentSummarySpy).toHaveBeenCalledWith('pago-1');
+    const edit = component.paymentDateEdit();
+    expect(edit?.period).toEqual(periods[1]);
+    expect(edit?.affectedPeriods.length).toBe(2);
+    expect(fixture.nativeElement.textContent).toContain('Editar fecha de pago');
+    expect(fixture.nativeElement.textContent).toContain('El cambio de fecha afectará');
+  });
+
+  it('informa si no se puede cargar el pago y no abre el diálogo de edición', async () => {
+    const period = makePeriod({ payment_id: 'pago-1', payment_date: '2026-12-02' });
+    listPeriodsSpy.and.resolveTo([period]);
+    await component.loadPeriods();
+    getPaymentSummarySpy.and.rejectWith(new PaymentsError('No se pudo cargar el pago.'));
+
+    await component.openEditPaymentDate(period);
+
+    expect(component.paymentDateEdit()).toBeNull();
+    expect(addSpy).toHaveBeenCalledWith({
+      severity: 'error',
+      summary: 'No se pudo abrir la edición',
+      detail: 'No se pudo cargar el pago.',
+    });
+  });
+
+  it('refresca el préstamo y muestra el toast tras cambiar la fecha de pago', async () => {
+    const emitted: Loan[] = [];
+    component.loanUpdated.subscribe((loan) => emitted.push(loan));
+    component.paymentDateEdit.set({
+      period: makePeriod(),
+      payment: makeMovement(),
+      affectedPeriods: [makePeriod()],
+    });
+
+    await component.onPaymentDateChanged();
+
+    expect(component.paymentDateEdit()).toBeNull();
+    expect(listMovementsSpy).toHaveBeenCalledTimes(2);
+    expect(listPeriodsSpy).toHaveBeenCalledTimes(2);
+    expect(listBeneficiariesSpy).toHaveBeenCalledTimes(2);
+    expect(getByIdSpy).toHaveBeenCalledWith('prestamo-1');
+    expect(emitted).toEqual([updatedLoan]);
+    expect(addSpy).toHaveBeenCalledWith({
+      severity: 'success',
+      summary: 'Fecha de pago actualizada',
+      detail: 'La fecha del pago se actualizó correctamente.',
+    });
+  });
+
+  it('muestra la fila de auditoría con fecha anterior y nueva, motivo, usuario y fecha y hora', async () => {
+    listMovementsSpy.and.resolveTo([
+      makeMovement({
+        movement_id: 'cambio-1',
+        movement_type: 'payment_date_changed',
+        movement_date: '2026-12-27',
+        amount: null,
+        notes: 'Corrige fecha mal registrada',
+        payment_status: null,
+        payment_type_id: 'tipo-interes',
+        payment_type_name: 'Interés',
+        created_at: '2026-12-27T15:30:00Z',
+        previous_payment_date: '2026-12-01',
+        new_payment_date: '2026-12-03',
+        changed_by_email: 'ana@example.test',
+      }),
+    ]);
+    await component.loadMovements();
+    fixture.detectChanges();
+
+    const row = Array.from(
+      fixture.nativeElement.querySelectorAll('li') as NodeListOf<HTMLElement>,
+    ).find((item) => item.textContent?.includes('Cambio de fecha de pago'));
+    const text = row?.textContent ?? '';
+    expect(text).toContain('Interés');
+    expect(text).toContain('Fecha de pago:');
+    expect(text).toContain('1 dic. 2026');
+    expect(text).toContain('→');
+    expect(text).toContain('3 dic. 2026');
+    expect(text).toContain('Motivo: Corrige fecha mal registrada');
+    expect(text).toContain('Usuario: ana@example.test');
+    expect(text).toContain('27/12/2026 10:30');
+    expect(text).not.toContain('S/');
+    expect(row?.querySelector('p-button')).toBeNull();
+    expect(row?.querySelectorAll('p-tag').length).toBe(1);
   });
 });

@@ -22,9 +22,9 @@ const FILTERS: ReportFilters = {
   currencyCode: 'PEN',
   from: '2026-11-01',
   to: '2026-11-30',
-  personId: 'persona-1',
-  beneficiaryId: null,
-  status: 'current',
+  personIds: ['persona-1'],
+  beneficiaryIds: [],
+  statuses: ['current'],
 };
 
 const SUMMARY: ReportSummary = {
@@ -112,8 +112,22 @@ describe('ReportsService', () => {
       p_currency_code: 'PEN',
       p_from: '2026-11-01',
       p_to: '2026-11-30',
-      p_person_id: 'persona-1',
-      p_status: 'current',
+      p_person_ids: ['persona-1'],
+      p_statuses: ['current'],
+    });
+  });
+
+  it('envía arreglos vacíos a la RPC cuando no hay personas ni estados seleccionados', async () => {
+    rpc.and.resolveTo({ data: [SUMMARY], error: null });
+
+    await service.summary({ ...FILTERS, personIds: [], statuses: [] });
+
+    expect(rpc).toHaveBeenCalledWith('get_report_summary', {
+      p_currency_code: 'PEN',
+      p_from: '2026-11-01',
+      p_to: '2026-11-30',
+      p_person_ids: [],
+      p_statuses: [],
     });
   });
 
@@ -179,7 +193,7 @@ describe('ReportsService', () => {
 
   it('construye el reporte con moneda, filtros, orden y rango', async () => {
     const query: Record<string, jasmine.Spy> = {};
-    for (const name of ['select', 'eq', 'gte', 'lte', 'order', 'range']) {
+    for (const name of ['select', 'eq', 'gte', 'lte', 'in', 'order', 'range']) {
       query[name] = jasmine.createSpy(name).and.returnValue(query);
     }
     query['range'].and.resolveTo({ data: [], error: null, count: 0 });
@@ -192,12 +206,25 @@ describe('ReportsService', () => {
     expect(query['eq']).toHaveBeenCalledWith('currency_code', 'PEN');
     expect(query['gte']).toHaveBeenCalledWith('disbursement_date', '2026-11-01');
     expect(query['lte']).toHaveBeenCalledWith('disbursement_date', '2026-11-30');
-    expect(query['eq']).toHaveBeenCalledWith('person_id', 'persona-1');
-    expect(query['eq']).toHaveBeenCalledWith('financial_status', 'current');
+    expect(query['in']).toHaveBeenCalledWith('person_id', ['persona-1']);
+    expect(query['in']).toHaveBeenCalledWith('financial_status', ['current']);
     expect(query['order']).toHaveBeenCalledWith('created_at', { ascending: false });
     expect(query['order']).toHaveBeenCalledWith('id', { ascending: true });
     expect(query['select'].calls.mostRecent().args[0]).toContain('created_at');
     expect(query['range']).toHaveBeenCalledWith(10, 19);
+  });
+
+  it('omite las condiciones in cuando no hay personas ni estados seleccionados', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'eq', 'gte', 'lte', 'in', 'order', 'range']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    query['range'].and.resolveTo({ data: [], error: null, count: 0 });
+    from.and.returnValue(query);
+
+    await service.list({ ...FILTERS, personIds: [], statuses: [] }, 1, 10);
+
+    expect(query['in']).not.toHaveBeenCalled();
   });
 
   it('no consulta el reporte sin moneda', async () => {
@@ -211,20 +238,24 @@ describe('ReportsService', () => {
 
   it('construye el reporte por beneficiario con sus filtros', async () => {
     const query: Record<string, jasmine.Spy> = {};
-    for (const name of ['select', 'eq', 'gte', 'lte', 'order', 'range']) {
+    for (const name of ['select', 'eq', 'gte', 'lte', 'in', 'or', 'order', 'range']) {
       query[name] = jasmine.createSpy(name).and.returnValue(query);
     }
     query['range'].and.resolveTo({ data: [], error: null, count: 0 });
     from.and.returnValue(query);
 
-    const result = await service.listBeneficiaries({ ...FILTERS, beneficiaryId: 'ben-1' }, 1, 10);
+    const result = await service.listBeneficiaries(
+      { ...FILTERS, beneficiaryIds: ['ben-1'] },
+      1,
+      10,
+    );
 
     expect(result).toEqual({ rows: [], total: 0 });
     expect(from).toHaveBeenCalledWith('v_report_beneficiaries');
     expect(query['eq']).toHaveBeenCalledWith('currency_code', 'PEN');
-    expect(query['eq']).toHaveBeenCalledWith('loan_person_id', 'persona-1');
-    expect(query['eq']).toHaveBeenCalledWith('person_id', 'ben-1');
-    expect(query['eq']).toHaveBeenCalledWith('financial_status', 'current');
+    expect(query['in']).toHaveBeenCalledWith('loan_person_id', ['persona-1']);
+    expect(query['in']).toHaveBeenCalledWith('person_id', ['ben-1']);
+    expect(query['in']).toHaveBeenCalledWith('financial_status', ['current']);
     expect(query['gte']).toHaveBeenCalledWith('disbursement_date', '2026-11-01');
     expect(query['lte']).toHaveBeenCalledWith('disbursement_date', '2026-11-30');
     expect(query['order']).toHaveBeenCalledWith('balance', { ascending: false });
@@ -233,32 +264,84 @@ describe('ReportsService', () => {
 
   it('filtra por aportantes implícitos cuando se elige «Prestamista»', async () => {
     const query: Record<string, jasmine.Spy> = {};
-    for (const name of ['select', 'eq', 'gte', 'lte', 'order', 'range']) {
+    for (const name of ['select', 'eq', 'gte', 'lte', 'in', 'or', 'order', 'range']) {
       query[name] = jasmine.createSpy(name).and.returnValue(query);
     }
     query['range'].and.resolveTo({ data: [], error: null, count: 0 });
     from.and.returnValue(query);
 
-    await service.listBeneficiaries({ ...FILTERS, beneficiaryId: OWNER_BENEFICIARY_ID }, 1, 10);
+    await service.listBeneficiaries({ ...FILTERS, beneficiaryIds: [OWNER_BENEFICIARY_ID] }, 1, 10);
 
     expect(query['eq']).toHaveBeenCalledWith('is_implicit', true);
-    expect(query['eq']).not.toHaveBeenCalledWith('person_id', OWNER_BENEFICIARY_ID);
+    expect(query['in']).not.toHaveBeenCalledWith('person_id', [OWNER_BENEFICIARY_ID]);
   });
 
-  it('consulta los mayores saldos por beneficiario para el dashboard', async () => {
+  it('combina «Prestamista» y personas con .or sin filtrar por person_id', async () => {
     const query: Record<string, jasmine.Spy> = {};
-    for (const name of ['select', 'eq', 'order', 'limit']) {
+    for (const name of ['select', 'eq', 'gte', 'lte', 'in', 'or', 'order', 'range']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    query['range'].and.resolveTo({ data: [], error: null, count: 0 });
+    from.and.returnValue(query);
+
+    await service.listBeneficiaries(
+      { ...FILTERS, beneficiaryIds: [OWNER_BENEFICIARY_ID, 'ben-1', 'ben-2'] },
+      1,
+      10,
+    );
+
+    expect(query['or']).toHaveBeenCalledWith('is_implicit.eq.true,person_id.in.(ben-1,ben-2)');
+    expect(query['eq']).not.toHaveBeenCalledWith('is_implicit', true);
+    expect(query['in']).not.toHaveBeenCalledWith('person_id', [
+      OWNER_BENEFICIARY_ID,
+      'ben-1',
+      'ben-2',
+    ]);
+  });
+
+  it('omite las condiciones de persona, beneficiario y estado cuando los arreglos están vacíos', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'eq', 'gte', 'lte', 'in', 'or', 'order', 'range']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    query['range'].and.resolveTo({ data: [], error: null, count: 0 });
+    from.and.returnValue(query);
+
+    await service.listBeneficiaries(
+      { ...FILTERS, personIds: [], beneficiaryIds: [], statuses: [] },
+      1,
+      10,
+    );
+
+    expect(query['eq']).toHaveBeenCalledTimes(1);
+    expect(query['eq']).toHaveBeenCalledWith('currency_code', 'PEN');
+    expect(query['in']).not.toHaveBeenCalled();
+    expect(query['or']).not.toHaveBeenCalled();
+  });
+
+  it('consulta los mayores saldos por beneficiario para el dashboard con todos los filtros', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'eq', 'gte', 'lte', 'in', 'or', 'order', 'limit']) {
       query[name] = jasmine.createSpy(name).and.returnValue(query);
     }
     query['limit'].and.resolveTo({ data: [], error: null });
     from.and.returnValue(query);
 
-    const result = await service.listBeneficiaryPortfolio('PEN', 5);
+    const result = await service.listBeneficiaryPortfolio(
+      { ...FILTERS, beneficiaryIds: [OWNER_BENEFICIARY_ID] },
+      5,
+    );
 
     expect(result).toEqual([]);
     expect(from).toHaveBeenCalledWith('v_report_beneficiaries');
     expect(query['eq']).toHaveBeenCalledWith('currency_code', 'PEN');
+    expect(query['eq']).toHaveBeenCalledWith('is_implicit', true);
+    expect(query['in']).toHaveBeenCalledWith('loan_person_id', ['persona-1']);
+    expect(query['in']).toHaveBeenCalledWith('financial_status', ['current']);
+    expect(query['gte']).toHaveBeenCalledWith('disbursement_date', '2026-11-01');
+    expect(query['lte']).toHaveBeenCalledWith('disbursement_date', '2026-11-30');
     expect(query['order']).toHaveBeenCalledWith('balance', { ascending: false });
+    expect(query['order']).toHaveBeenCalledWith('beneficiary_id', { ascending: true });
     expect(query['limit']).toHaveBeenCalledWith(5);
   });
 });

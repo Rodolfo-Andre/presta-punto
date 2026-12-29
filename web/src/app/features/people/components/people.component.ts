@@ -7,7 +7,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { Menu, MenuModule } from 'primeng/menu';
 import { MessageModule } from 'primeng/message';
-import { SelectModule } from 'primeng/select';
+import { MultiSelectModule } from 'primeng/multiselect';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
@@ -15,7 +15,7 @@ import { ToastModule } from 'primeng/toast';
 import type { TableLazyLoadEvent } from 'primeng/types/table';
 import { resolveLazyPage } from '../../../core/utils/pagination';
 import { PeopleError, PeopleService } from '../services/people.service';
-import { Person, PersonFilters, PersonStatusFilter } from '../models/person.model';
+import { Person, PersonFilters, PersonStatus } from '../models/person.model';
 import { PersonDeactivateDialogComponent } from './person-deactivate-dialog.component';
 import { PersonDetailDialogComponent } from './person-detail-dialog.component';
 import { PersonFormDialogComponent } from './person-form-dialog.component';
@@ -33,7 +33,7 @@ interface SelectOption<T> {
     InputTextModule,
     MenuModule,
     MessageModule,
-    SelectModule,
+    MultiSelectModule,
     SkeletonModule,
     TableModule,
     TagModule,
@@ -73,14 +73,16 @@ interface SelectOption<T> {
             />
           </div>
 
-          <div class="app-field sm:w-48">
+          <div class="app-field sm:w-56">
             <label id="people-status-label" for="people-status" class="app-label"> Estado </label>
-            <p-select
+            <p-multiselect
               inputId="people-status"
               [formControl]="statusControl"
               [options]="statusOptions"
               optionLabel="label"
               optionValue="value"
+              placeholder="Todas"
+              display="chip"
               ariaLabelledBy="people-status-label"
               [fluid]="true"
             />
@@ -243,22 +245,22 @@ export class PeopleComponent implements OnInit {
   readonly page = signal<number>(1);
   readonly pageSize = signal<number>(10);
   readonly searchTerm = signal<string>('');
-  readonly status = signal<PersonStatusFilter>('active');
+  readonly status = signal<PersonStatus[]>(['active']);
 
   readonly searchControl = new FormControl('', { nonNullable: true });
-  readonly statusControl = new FormControl<PersonStatusFilter>('active', { nonNullable: true });
+  readonly statusControl = new FormControl<PersonStatus[]>(['active'], { nonNullable: true });
 
-  readonly statusOptions: SelectOption<PersonStatusFilter>[] = [
+  readonly statusOptions: SelectOption<PersonStatus>[] = [
     { label: 'Activas', value: 'active' },
     { label: 'Dadas de baja', value: 'inactive' },
-    { label: 'Todas', value: 'all' },
   ];
 
   readonly skeletonRows = [0, 1, 2, 3, 4];
 
   readonly first = computed<number>(() => (this.page() - 1) * this.pageSize());
   readonly hasFilters = computed<boolean>(
-    () => this.searchTerm().length > 0 || this.status() !== 'active',
+    () =>
+      this.searchTerm().length > 0 || this.status().length !== 1 || this.status()[0] !== 'active',
   );
   readonly emptyMessage = computed<string>(() =>
     this.hasFilters()
@@ -312,7 +314,7 @@ export class PeopleComponent implements OnInit {
     this.statusControl.valueChanges
       .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((value) => {
-        this.status.set(value);
+        this.status.set([...value]);
         this.page.set(1);
         void this.load();
       });
@@ -329,7 +331,7 @@ export class PeopleComponent implements OnInit {
 
     const filters: PersonFilters = {
       search: this.searchControl.value,
-      status: this.statusControl.value,
+      statuses: [...this.statusControl.value],
       page: this.page(),
       pageSize: this.pageSize(),
     };
@@ -431,7 +433,10 @@ export class PeopleComponent implements OnInit {
 
   onDeactivated(): void {
     const wasLastRowOnPage =
-      this.status() === 'active' && this.rows().length === 1 && this.page() > 1;
+      this.status().length === 1 &&
+      this.status()[0] === 'active' &&
+      this.rows().length === 1 &&
+      this.page() > 1;
     this.closeDeactivate();
 
     if (wasLastRowOnPage) {
@@ -449,18 +454,18 @@ export class PeopleComponent implements OnInit {
 
   clearFilters(): void {
     this.searchControl.setValue('', { emitEvent: false });
-    this.statusControl.setValue('active', { emitEvent: false });
+    this.statusControl.setValue(['active'], { emitEvent: false });
     this.searchTerm.set('');
-    this.status.set('active');
+    this.status.set(['active']);
     this.page.set(1);
     void this.load();
   }
 
   private resetFiltersForCreate(): void {
     this.searchControl.setValue('', { emitEvent: false });
-    this.statusControl.setValue('active', { emitEvent: false });
+    this.statusControl.setValue(['active'], { emitEvent: false });
     this.searchTerm.set('');
-    this.status.set('active');
+    this.status.set(['active']);
     this.page.set(1);
   }
 }

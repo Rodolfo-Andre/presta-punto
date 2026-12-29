@@ -1,6 +1,10 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { provideRouter } from '@angular/router';
 import {
   EMPTY_REPORT_SUMMARY,
+  OWNER_BENEFICIARY_ID,
   ReportCurrency,
   ReportPerson,
   ReportSummary,
@@ -8,6 +12,7 @@ import {
 import { ReportFiltersStore } from '../services/report-filters.store';
 import { ReportsError, ReportsService } from '../services/reports.service';
 import { DashboardComponent } from './dashboard.component';
+import { ReportFiltersComponent } from './report-filters.component';
 
 const CURRENCIES: ReportCurrency[] = [
   { currency_id: 'cur-pen', currency_code: 'PEN', currency_name: 'Sol' },
@@ -34,6 +39,7 @@ function flush(): Promise<void> {
 }
 
 describe('DashboardComponent', () => {
+  let fixture: ComponentFixture<DashboardComponent>;
   let component: DashboardComponent;
   let store: ReportFiltersStore;
   let listCurrencies: jasmine.Spy;
@@ -65,6 +71,8 @@ describe('DashboardComponent', () => {
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
       providers: [
+        provideRouter([]),
+        provideNoopAnimations(),
         ReportFiltersStore,
         {
           provide: ReportsService,
@@ -79,7 +87,7 @@ describe('DashboardComponent', () => {
       ],
     }).compileComponents();
 
-    const fixture = TestBed.createComponent(DashboardComponent);
+    fixture = TestBed.createComponent(DashboardComponent);
     component = fixture.componentInstance;
     store = TestBed.inject(ReportFiltersStore);
   });
@@ -166,7 +174,7 @@ describe('DashboardComponent', () => {
 
     await component.load();
 
-    expect(listBeneficiaryPortfolio).toHaveBeenCalledWith('PEN');
+    expect(listBeneficiaryPortfolio).toHaveBeenCalledWith(store.filters(), 5);
     expect(component.portfolio().length).toBe(1);
   });
 
@@ -186,5 +194,63 @@ describe('DashboardComponent', () => {
 
     expect(component.hasData()).toBeFalse();
     expect(component.data()).toEqual(EMPTY_REPORT_SUMMARY);
+  });
+
+  it('envía todos los filtros múltiples al resumen y a la cartera', async () => {
+    const filters = {
+      currencyCode: 'PEN',
+      from: '2026-11-01',
+      to: '2026-11-30',
+      personIds: ['per-1', 'per-2'],
+      beneficiaryIds: ['ben-1', OWNER_BENEFICIARY_ID],
+      statuses: ['overdue' as const, 'paid' as const],
+    };
+    store.set(filters);
+
+    await component.load();
+
+    expect(summarySpy).toHaveBeenCalledWith(filters);
+    expect(listBeneficiaryPortfolio).toHaveBeenCalledWith(filters, 5);
+  });
+
+  it('muestra el filtro de beneficiario con «Prestamista» y las personas', () => {
+    component.loadingFilters.set(false);
+    component.people.set(PEOPLE);
+    fixture.detectChanges();
+
+    const filters = fixture.debugElement.query(By.directive(ReportFiltersComponent))
+      .componentInstance as ReportFiltersComponent;
+    expect(filters.beneficiaryOptions()).toEqual([
+      { label: 'Prestamista', value: OWNER_BENEFICIARY_ID },
+      { label: 'Pérez, Ana', value: 'per-1' },
+    ]);
+    const text = fixture.nativeElement.textContent as string;
+    expect(text).toContain('Beneficiario');
+    expect(text).toContain('Persona');
+  });
+
+  it('distingue la cartera vacía con filtros activos de la cartera vacía sin filtros', () => {
+    component.summary.set(SUMMARY);
+    component.loading.set(false);
+    component.loadingFilters.set(false);
+    store.set({
+      currencyCode: 'PEN',
+      from: null,
+      to: null,
+      personIds: ['per-1'],
+      beneficiaryIds: [],
+      statuses: [],
+    });
+
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'No hay saldos por beneficiario con esos filtros.',
+    );
+
+    store.clear();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'No hay saldos por beneficiario en esta moneda.',
+    );
   });
 });

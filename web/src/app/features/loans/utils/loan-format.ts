@@ -167,6 +167,37 @@ export function formatTimestampDate(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? '—' : (DATE_PIPE.transform(date, 'mediumDate') ?? '—');
 }
 
+const LIMA_DATE_TIME_PARTS = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Lima',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * Presenta el timestamp de una auditoría como `dd/MM/yyyy HH:mm` en la zona
+ * de negocio `America/Lima` (única excepción a las fechas sin hora).
+ */
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) {
+    return '—';
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '—';
+  }
+
+  const parts = LIMA_DATE_TIME_PARTS.formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((item) => item.type === type)?.value ?? '';
+
+  return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}`;
+}
+
 /** Etiqueta de una persona para selectores: apellidos, nombre y documento. */
 export function personLabel(person: LoanPerson): string {
   const document = person.document_number ? ` — ${person.document_number}` : '';

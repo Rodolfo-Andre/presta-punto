@@ -31,6 +31,8 @@
 | Persona | `people` / `person` |
 | Préstamo | `loans` / `loan` |
 | Pago | `payments` / `payment` |
+| Fecha de pago | `payment_date` |
+| Cambio de fecha de pago (auditoría) | `payment_date_changes` / `payment_date_changed` |
 | Catálogo | `catalogs` |
 | Tipo de catálogo | `catalog_types` |
 | Metadatos del catálogo | `metadata` |
@@ -80,7 +82,7 @@ Un pago de capital de 100 → capital pendiente 900, interés pagado 100, saldo 
 |---|---|
 | RN-07 | El monto de un pago debe ser mayor que 0 y no puede superar el componente pendiente del tipo elegido (RN-07 v3 de la sección 10.2). |
 | RN-08 | Solo se registran pagos en préstamos activos (no anulados) con saldo mayor que 0. |
-| RN-09 | Los pagos no se editan ni se borran. Se **anulan** con un motivo obligatorio y el registro se conserva. Una anulación no se revierte: se registra un pago nuevo. |
+| RN-09 (v2) | Los pagos no se editan ni se borran. Se **anulan** con un motivo obligatorio y el registro se conserva. Una anulación no se revierte: se registra un pago nuevo. **Excepción única:** la fecha (`payment_date`) de un pago de interés vigente puede corregirse mediante la RPC `update_payment_date`, con motivo obligatorio, validaciones y auditoría visible en el historial (RN-62). Ningún otro campo del pago es editable. |
 | RN-10 | Registrar y anular pagos se hace mediante funciones transaccionales en la base de datos (`register_payment`, `register_period_interest_payment`, `void_payment`, `void_loan`), que bloquean el préstamo para evitar pagos simultáneos que superen el saldo. No hay inserciones directas desde el cliente. |
 | RN-11 | La fecha de pago no puede ser anterior a la fecha de desembolso del préstamo. |
 
@@ -130,9 +132,9 @@ Las definiciones vigentes son las de la sección 10.4 (v2, desde la migración 0
 
 ## 9. Pendientes
 
-Las specs 008 a 018 están implementadas (migraciones 020 a 030): las secciones 10.1 a 10.9 rigen; las secciones 10.2 a 10.6 sustituyen las definiciones previas, las secciones 10.7 y 10.8 añaden el pago rápido, los órdenes y la eliminación lógica, y la sección 10.9 condiciona las alertas y avisos de vencimiento al interés pendiente del periodo.
+Las specs 008 a 019 están implementadas (migraciones 020 a 032): las secciones 10.1 a 10.10 rigen; las secciones 10.2 a 10.6 sustituyen las definiciones previas, las secciones 10.7 y 10.8 añaden el pago rápido, los órdenes y la eliminación lógica, la sección 10.9 condiciona las alertas y avisos de vencimiento al interés pendiente del periodo, y la sección 10.10 añade los filtros múltiples, el beneficiario en el dashboard, la navegación fija y la corrección auditada de la fecha de pago.
 
-## 10. Reglas de las specs 008–018
+## 10. Reglas de las specs 008–019
 
 ### 10.1 Términos (spec 008, implementada)
 
@@ -248,3 +250,15 @@ Los filtros no cambian: moneda obligatoria, rango de desembolso, persona y estad
 | ID | Regla |
 |---|---|
 | RN-37 (v2) | «Por vencer» si el próximo cierre cae dentro de 7 días, hay saldo y el interés pendiente del periodo es mayor que 0.00; «Vencido» si hay días de atraso y el interés pendiente del periodo es mayor que 0.00. Con interés pendiente del periodo igual a 0.00 no se genera alerta ni aviso de vencimiento en el dashboard, el listado, los reportes ni el detalle, incluida la tasa 0 %. El estado financiero («Vigente», «Vencido», «Cancelado», «Anulado»), los días de atraso y los saldos no cambian. |
+
+### 10.10 Filtros múltiples, beneficiario en Dashboard, navegación fija y fecha de pago (spec 019)
+
+> Detalle en `specs/019-filters-navigation-payment-date/spec.md`.
+
+| ID | Regla |
+|---|---|
+| RN-58 | En el Dashboard, el filtro por beneficiario se aplica **solo** a la tabla «Cartera por beneficiario». La cartera respeta todos los filtros activos (moneda, rango de desembolso, personas, beneficiarios y estados), muestra como máximo 5 filas ordenadas por saldo descendente y `beneficiary_id` ascendente, y ofrece personas activas más «Prestamista». Tarjetas, gráficos y alertas no usan el filtro de beneficiario; «Próximos cobros» sigue dependiendo solo de la moneda. |
+| RN-59 | En los filtros de selección múltiple, los valores de un mismo filtro se combinan con OR y los filtros distintos con AND. La selección vacía equivale a todos. No existe una opción «Todos/Todas» dentro de la lista: se muestra como placeholder. Personas inicia en «Activas» y «Limpiar filtros» vuelve a «Activas»; Préstamos, Reportes y Dashboard inician sin selección. Préstamos incluye el estado «Anulados»; Reportes y Dashboard no. |
+| RN-60 | En escritorio, la cabecera y la barra lateral permanecen visibles; solo el contenido central tiene scroll. Si la altura de la ventana no alcanza, la navegación de la barra lateral hace scroll propio sin desplazar la página. En móvil se conserva el menú desplegable actual. |
+| RN-61 | La «Fecha de Pago» de un periodo del cronograma es el `payment_date` del último pago de interés vigente que aportó al monto pagado del periodo según la asignación FIFO, neta de devoluciones vigentes. En un periodo pagado es el pago que lo completó; en uno parcial, el último pago parcial recibido; en uno cubierto por prepagado, el pago que lo cubre. Si el periodo tiene interés 0.00 o no tiene pagos, se muestra `—` y no hay acción de edición. La fecha se recalcula desde la base cada vez que se consulta o cambia un pago, devolución o anulación. |
+| RN-62 | Se puede corregir únicamente `payment_date` de un pago de interés vigente de un préstamo activo o cancelado (nunca anulado ni eliminado), con motivo obligatorio. La nueva fecha debe cumplir RN-11 y RN-38, ser distinta de la actual, mantener la validez del pago conforme a RN-07 v4 a la nueva fecha y no dejar devoluciones de interés prepagado vigentes sin respaldo (RN-54). La operación registra fecha anterior, fecha nueva, motivo, usuario y timestamp en una auditoría visible en el historial del préstamo. El pago conserva monto, tipo, notas, préstamo y estado. |

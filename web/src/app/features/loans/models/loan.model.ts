@@ -2,8 +2,6 @@ export type LoanStatus = 'active' | 'voided';
 
 export type LoanFinancialStatus = 'current' | 'overdue' | 'paid' | 'voided';
 
-export type LoanFinancialStatusFilter = LoanFinancialStatus | 'all';
-
 export type LoanSortField =
   | 'person_full_name'
   | 'amount'
@@ -102,8 +100,8 @@ export interface LoanBeneficiary {
 
 export interface LoanFilters {
   search: string;
-  financialStatus: LoanFinancialStatusFilter;
-  personId: string | null;
+  financialStatuses: LoanFinancialStatus[];
+  personIds: string[];
   disbursementFrom: string | null;
   disbursementTo: string | null;
   page: number;
@@ -144,6 +142,8 @@ export interface LoanInterestPeriod {
   interest_paid: number;
   interest_outstanding: number;
   status: LoanInterestPeriodStatus;
+  payment_id: string | null;
+  payment_date: string | null;
 }
 
 /** Alerta de vencimiento derivada por `v_loan_alerts` (spec 009). */

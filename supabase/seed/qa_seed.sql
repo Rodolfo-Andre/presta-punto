@@ -21,6 +21,8 @@
 -- beneficiario. Desde la spec 014 el beneficiario aporta el capital: solo el
 -- préstamo 003 tiene aportantes explícitos, entre dos personas distintas del
 -- deudor; el resto usa la fila implícita del prestamista.
+-- Desde la spec 019 limpia también la auditoría `payment_date_changes` para
+-- poder recrear los pagos (clave foránea con ON DELETE RESTRICT).
 --
 -- Prefijo «QA» en nombres y descripciones para distinguir los datos de prueba.
 
@@ -42,6 +44,7 @@ end
 $$;
 
 -- 2. Limpieza (solo desarrollo), en orden de claves foráneas.
+delete from public.payment_date_changes where owner_id = current_setting('qa.owner_id')::uuid;
 delete from public.loan_refunds where owner_id = current_setting('qa.owner_id')::uuid;
 delete from public.payments where owner_id = current_setting('qa.owner_id')::uuid;
 delete from public.loan_beneficiaries where owner_id = current_setting('qa.owner_id')::uuid;

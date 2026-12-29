@@ -1,16 +1,16 @@
 import type { LoanAlert, LoanFinancialStatus } from '../../loans/models/loan.model';
 
 /** Estados que se pueden filtrar en el dashboard y el reporte. */
-export type ReportStatusFilter = 'all' | 'current' | 'overdue' | 'paid';
+export type ReportStatus = 'current' | 'overdue' | 'paid';
 
-/** Filtros compartidos por dashboard y reportes. */
+/** Filtros compartidos por dashboard y reportes (selección múltiple, RN-59). */
 export interface ReportFilters {
   currencyCode: string;
   from: string | null;
   to: string | null;
-  personId: string | null;
-  beneficiaryId: string | null;
-  status: ReportStatusFilter;
+  personIds: string[];
+  beneficiaryIds: string[];
+  statuses: ReportStatus[];
 }
 
 /** Resumen de cartera que calcula `get_report_summary` en la base de datos. */
@@ -135,7 +135,7 @@ export const DEFAULT_REPORT_FILTERS: ReportFilters = {
   currencyCode: '',
   from: null,
   to: null,
-  personId: null,
-  beneficiaryId: null,
-  status: 'all',
+  personIds: [],
+  beneficiaryIds: [],
+  statuses: [],
 };

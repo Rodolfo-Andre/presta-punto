@@ -7,6 +7,8 @@ import {
   paymentDialog,
   pickDate,
   pickOption,
+  removeMultiOption,
+  selectMultiOptions,
   toast,
   voidPaymentDialog,
 } from './support';
@@ -620,7 +622,7 @@ test.describe('Pago rápido de interés (CP-125, CP-126 y CP-131)', () => {
     // Prestamo anulado: sin accion de pago rapido.
     await page.locator('#loans-search').fill('');
     await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 16');
-    await pickOption(page, '#loans-status', 'Anulados');
+    await selectMultiOptions(page, '#loans-status', ['Anulados']);
     await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 2 de 2');
     await page.locator('table tbody tr').first().getByRole('button').first().click();
 
@@ -634,7 +636,8 @@ test.describe('Pago rápido de interés (CP-125, CP-126 y CP-131)', () => {
     await expect(voidedDetail).toBeHidden();
 
     // Prestamo sin interes pendiente: sin accion de pago rapido.
-    await pickOption(page, '#loans-status', 'Cancelados');
+    await removeMultiOption(page, '#loans-status', /^Anulados$/);
+    await selectMultiOptions(page, '#loans-status', ['Cancelados']);
     await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 3 de 3');
     const paidRow = page
       .locator('table tbody tr')

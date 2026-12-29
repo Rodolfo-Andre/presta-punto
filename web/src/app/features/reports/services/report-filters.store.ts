@@ -4,13 +4,13 @@ import { DEFAULT_REPORT_FILTERS, ReportFilters } from '../models/report.model';
 /**
  * Estado compartido de los filtros de reportes. El dashboard y el reporte lo
  * inyectan desde la raíz, de modo que al navegar entre ambos conservan la
- * moneda, las fechas, la persona y el estado elegidos.
+ * moneda, las fechas, las personas, los beneficiarios y los estados elegidos.
  */
 @Injectable({
   providedIn: 'root',
 })
 export class ReportFiltersStore {
-  private readonly state = signal<ReportFilters>({ ...DEFAULT_REPORT_FILTERS });
+  private readonly state = signal<ReportFilters>(cloneFilters(DEFAULT_REPORT_FILTERS));
 
   readonly filters = this.state.asReadonly();
 
@@ -19,29 +19,38 @@ export class ReportFiltersStore {
     return (
       filters.from !== null ||
       filters.to !== null ||
-      filters.personId !== null ||
-      filters.beneficiaryId !== null ||
-      filters.status !== 'all'
+      filters.personIds.length > 0 ||
+      filters.beneficiaryIds.length > 0 ||
+      filters.statuses.length > 0
     );
   });
 
   set(filters: ReportFilters): void {
-    this.state.set({ ...filters });
+    this.state.set(cloneFilters(filters));
   }
 
   setCurrency(currencyCode: string): void {
-    this.state.update((filters) => ({ ...filters, currencyCode }));
+    this.state.update((filters) => ({ ...cloneFilters(filters), currencyCode }));
   }
 
   /** Vuelve a la cartera completa sin cambiar la moneda elegida. */
   clear(): void {
     this.state.update((filters) => ({
-      ...filters,
+      ...cloneFilters(filters),
       from: null,
       to: null,
-      personId: null,
-      beneficiaryId: null,
-      status: 'all',
+      personIds: [],
+      beneficiaryIds: [],
+      statuses: [],
     }));
   }
+}
+
+function cloneFilters(filters: ReportFilters): ReportFilters {
+  return {
+    ...filters,
+    personIds: [...filters.personIds],
+    beneficiaryIds: [...filters.beneficiaryIds],
+    statuses: [...filters.statuses],
+  };
 }

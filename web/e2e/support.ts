@@ -139,6 +139,110 @@ export async function pickOption(
   await expect(select).toHaveAttribute('aria-expanded', 'false');
 }
 
+function multiselectHost(page: Page, inputId: string): Locator {
+  return page.locator('p-multiselect').filter({ has: page.locator(inputId) });
+}
+
+/** Abre un `p-multiselect` desde su contenedor visible y devuelve el overlay. */
+export async function openMultiselect(page: Page, inputId: string): Promise<Locator> {
+  const input = page.locator(inputId);
+  const host = multiselectHost(page, inputId);
+
+  await expect(input).toHaveAttribute('aria-disabled', 'false');
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const expanded = (await input.getAttribute('aria-expanded')) === 'true';
+    const controls = await input.getAttribute('aria-controls');
+    const overlay = controls
+      ? page.locator(`[id="${controls}"]`)
+      : page.locator('.p-multiselect-overlay:visible').last();
+    if (expanded && (await overlay.isVisible().catch(() => false))) {
+      return overlay;
+    }
+
+    if (!expanded) {
+      await host.locator('.p-multiselect-label-container').click();
+    }
+    await page.waitForTimeout(150);
+  }
+
+  await expect(input).toHaveAttribute('aria-expanded', 'true');
+  const controls = await input.getAttribute('aria-controls');
+  const overlay = controls
+    ? page.locator(`[id="${controls}"]`)
+    : page.locator('.p-multiselect-overlay:visible').last();
+  await expect(overlay).toBeVisible();
+
+  return overlay;
+}
+
+export async function closeMultiselect(page: Page, inputId: string): Promise<void> {
+  const input = page.locator(inputId);
+  if ((await input.getAttribute('aria-expanded')) === 'true') {
+    await page.keyboard.press('Escape');
+  }
+  await expect(input).toHaveAttribute('aria-expanded', 'false');
+}
+
+/** Selecciona una o varias opciones de un `p-multiselect` y cierra el overlay. */
+export async function selectMultiOptions(
+  page: Page,
+  inputId: string,
+  names: Array<string | RegExp>,
+): Promise<void> {
+  for (const name of names) {
+    // Al elegir una opción la pantalla puede entrar en carga y deshabilitar el
+    // control, lo que cierra el overlay; se vuelve a abrir para la siguiente.
+    const overlay = await openMultiselect(page, inputId);
+    const option = overlay.getByRole('option', { name });
+    await expect(option).toBeVisible();
+    await option.click();
+    await expect
+      .poll(async () => {
+        if (!(await option.isVisible().catch(() => false))) {
+          return true;
+        }
+        return (await option.getAttribute('aria-checked').catch(() => null)) === 'true';
+      })
+      .toBe(true);
+    // El filtro se deshabilita mientras recarga y el panel se cierra; se espera
+    // a que termine la transición antes de volver a abrirlo.
+    await page.waitForTimeout(250);
+  }
+  await closeMultiselect(page, inputId);
+}
+
+export function multiPlaceholder(page: Page, inputId: string): Locator {
+  return multiselectHost(page, inputId).locator('.p-multiselect-label.p-placeholder');
+}
+
+export function multiChips(page: Page, inputId: string): Locator {
+  return multiselectHost(page, inputId).locator('.p-multiselect-chip');
+}
+
+/** Quita un chip concreto por su texto visible. */
+export async function removeMultiOption(
+  page: Page,
+  inputId: string,
+  name: string | RegExp,
+): Promise<void> {
+  const chip = multiChips(page, inputId).filter({ hasText: name }).first();
+  await expect(chip).toBeVisible();
+  const count = await multiChips(page, inputId).count();
+  await chip.locator('.p-chip-remove-icon').click();
+  await expect(multiChips(page, inputId)).toHaveCount(count - 1);
+}
+
+/** Quita todos los chips seleccionados de un `p-multiselect`. */
+export async function clearMultiselect(page: Page, inputId: string): Promise<void> {
+  const chips = multiChips(page, inputId);
+  let remaining = await chips.count();
+  while (remaining > 0) {
+    await chips.first().locator('.p-chip-remove-icon').click();
+    remaining -= 1;
+    await expect(chips).toHaveCount(remaining);
+  }
+}
+
 export function detailDialog(page: Page): Locator {
   return page.getByRole('dialog').filter({ hasText: 'Detalle del préstamo' });
 }

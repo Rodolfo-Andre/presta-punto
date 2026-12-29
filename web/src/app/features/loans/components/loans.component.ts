@@ -18,7 +18,7 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
 import { Menu, MenuModule } from 'primeng/menu';
 import { MessageModule } from 'primeng/message';
-import { SelectModule } from 'primeng/select';
+import { MultiSelectModule } from 'primeng/multiselect';
 import { SkeletonModule } from 'primeng/skeleton';
 import { Table, TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
@@ -38,7 +38,7 @@ import {
 import {
   Loan,
   LoanFilters,
-  LoanFinancialStatusFilter,
+  LoanFinancialStatus,
   LoanPerson,
   LoanSortField,
   LoanSortOrder,
@@ -74,7 +74,7 @@ const SORT_FIELDS: readonly LoanSortField[] = [
     InputTextModule,
     MenuModule,
     MessageModule,
-    SelectModule,
+    MultiSelectModule,
     SkeletonModule,
     TableModule,
     TagModule,
@@ -118,14 +118,16 @@ const SORT_FIELDS: readonly LoanSortField[] = [
               />
             </div>
 
-            <div class="app-field sm:w-44">
+            <div class="app-field sm:w-60">
               <label id="loans-status-label" for="loans-status" class="app-label"> Estado </label>
-              <p-select
+              <p-multiselect
                 inputId="loans-status"
                 [formControl]="statusControl"
                 [options]="statusOptions"
                 optionLabel="label"
                 optionValue="value"
+                placeholder="Todos"
+                display="chip"
                 ariaLabelledBy="loans-status-label"
                 [fluid]="true"
               />
@@ -133,12 +135,14 @@ const SORT_FIELDS: readonly LoanSortField[] = [
 
             <div class="app-field sm:w-64">
               <label id="loans-person-label" for="loans-person" class="app-label"> Persona </label>
-              <p-select
+              <p-multiselect
                 inputId="loans-person"
                 [formControl]="personControl"
                 [options]="personFilterOptions()"
                 optionLabel="label"
                 optionValue="value"
+                placeholder="Todas"
+                display="chip"
                 ariaLabelledBy="loans-person-label"
                 [filter]="true"
                 filterBy="label"
@@ -422,16 +426,14 @@ export class LoansComponent implements OnInit {
   readonly peopleError = signal<boolean>(false);
 
   readonly searchControl = new FormControl('', { nonNullable: true });
-  readonly statusControl = new FormControl<LoanFinancialStatusFilter>('all', {
-    nonNullable: true,
-  });
-  readonly personControl = new FormControl<string>('', { nonNullable: true });
+  readonly statusControl = new FormControl<LoanFinancialStatus[]>([], { nonNullable: true });
+  readonly personControl = new FormControl<string[]>([], { nonNullable: true });
   readonly fromControl = new FormControl<Date | null>(null);
   readonly toControl = new FormControl<Date | null>(null);
 
   readonly searchTerm = signal<string>('');
-  readonly financialStatus = signal<LoanFinancialStatusFilter>('all');
-  readonly personId = signal<string | null>(null);
+  readonly financialStatuses = signal<LoanFinancialStatus[]>([]);
+  readonly personIds = signal<string[]>([]);
   readonly fromDate = signal<Date | null>(null);
   readonly toDate = signal<Date | null>(null);
 
@@ -440,8 +442,7 @@ export class LoansComponent implements OnInit {
   readonly formatDateOnly = formatDateOnly;
   readonly dueSoonLabel = dueSoonLabel;
 
-  readonly statusOptions: SelectOption<LoanFinancialStatusFilter>[] = [
-    { label: 'Todos', value: 'all' },
+  readonly statusOptions: SelectOption<LoanFinancialStatus>[] = [
     { label: 'Vigentes', value: 'current' },
     { label: 'Vencidos', value: 'overdue' },
     { label: 'Cancelados', value: 'paid' },
@@ -454,8 +455,8 @@ export class LoansComponent implements OnInit {
   readonly hasFilters = computed<boolean>(
     () =>
       this.searchTerm().length > 0 ||
-      this.financialStatus() !== 'all' ||
-      this.personId() !== null ||
+      this.financialStatuses().length > 0 ||
+      this.personIds().length > 0 ||
       this.fromDate() !== null ||
       this.toDate() !== null,
   );
@@ -464,13 +465,12 @@ export class LoansComponent implements OnInit {
       ? 'No se encontraron préstamos con esos filtros.'
       : 'Aún no hay préstamos registrados.',
   );
-  readonly personFilterOptions = computed<SelectOption<string>[]>(() => [
-    { label: 'Todas', value: '' },
-    ...this.people().map((person) => ({
+  readonly personFilterOptions = computed<SelectOption<string>[]>(() =>
+    this.people().map((person) => ({
       label: personLabel(person),
       value: person.id,
     })),
-  ]);
+  );
 
   readonly formVisible = signal<boolean>(false);
   readonly formLoan = signal<Loan | null>(null);
@@ -554,7 +554,7 @@ export class LoansComponent implements OnInit {
     this.statusControl.valueChanges
       .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((value) => {
-        this.financialStatus.set(value);
+        this.financialStatuses.set([...value]);
         this.page.set(1);
         void this.load();
       });
@@ -562,7 +562,7 @@ export class LoansComponent implements OnInit {
     this.personControl.valueChanges
       .pipe(distinctUntilChanged(), takeUntilDestroyed())
       .subscribe((value) => {
-        this.personId.set(value.length > 0 ? value : null);
+        this.personIds.set([...value]);
         this.page.set(1);
         void this.load();
       });
@@ -600,8 +600,8 @@ export class LoansComponent implements OnInit {
 
     const filters: LoanFilters = {
       search: this.searchControl.value,
-      financialStatus: this.statusControl.value,
-      personId: this.personControl.value.length > 0 ? this.personControl.value : null,
+      financialStatuses: [...this.statusControl.value],
+      personIds: [...this.personControl.value],
       disbursementFrom: toDateOnly(this.fromControl.value),
       disbursementTo: toDateOnly(this.toControl.value),
       page: this.page(),
@@ -838,13 +838,13 @@ export class LoansComponent implements OnInit {
 
   private resetFilterControls(): void {
     this.searchControl.setValue('', { emitEvent: false });
-    this.statusControl.setValue('all', { emitEvent: false });
-    this.personControl.setValue('', { emitEvent: false });
+    this.statusControl.setValue([], { emitEvent: false });
+    this.personControl.setValue([], { emitEvent: false });
     this.fromControl.setValue(null, { emitEvent: false });
     this.toControl.setValue(null, { emitEvent: false });
     this.searchTerm.set('');
-    this.financialStatus.set('all');
-    this.personId.set(null);
+    this.financialStatuses.set([]);
+    this.personIds.set([]);
     this.fromDate.set(null);
     this.toDate.set(null);
     this.page.set(1);

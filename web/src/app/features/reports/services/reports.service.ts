@@ -81,6 +81,56 @@ export class ReportsError extends Error {
   }
 }
 
+interface BeneficiaryQuery<T> {
+  eq(column: string, value: string | boolean): T;
+  gte(column: string, value: string): T;
+  lte(column: string, value: string): T;
+  in(column: string, values: readonly string[]): T;
+  or(filters: string): T;
+}
+
+function uniqueValues(values: readonly string[]): string[] {
+  return [...new Set(values.map((value) => value.trim()).filter((value) => value.length > 0))];
+}
+
+/** Aplica a `v_report_beneficiaries` los filtros comunes con OR interno y AND entre filtros. */
+function applyBeneficiaryFilters<T extends BeneficiaryQuery<T>>(
+  query: T,
+  filters: ReportFilters,
+): T {
+  let result = query.eq('currency_code', filters.currencyCode);
+
+  if (filters.from) {
+    result = result.gte('disbursement_date', filters.from);
+  }
+  if (filters.to) {
+    result = result.lte('disbursement_date', filters.to);
+  }
+
+  const personIds = uniqueValues(filters.personIds);
+  if (personIds.length > 0) {
+    result = result.in('loan_person_id', personIds);
+  }
+
+  const beneficiaryIds = uniqueValues(filters.beneficiaryIds);
+  const ownerSelected = beneficiaryIds.includes(OWNER_BENEFICIARY_ID);
+  const beneficiaryPeople = beneficiaryIds.filter((id) => id !== OWNER_BENEFICIARY_ID);
+  if (ownerSelected && beneficiaryPeople.length > 0) {
+    result = result.or(`is_implicit.eq.true,person_id.in.(${beneficiaryPeople.join(',')})`);
+  } else if (ownerSelected) {
+    result = result.eq('is_implicit', true);
+  } else if (beneficiaryPeople.length > 0) {
+    result = result.in('person_id', beneficiaryPeople);
+  }
+
+  const statuses = uniqueValues(filters.statuses);
+  if (statuses.length > 0) {
+    result = result.in('financial_status', statuses);
+  }
+
+  return result;
+}
+
 /** Rango de filas de PostgREST para una página de 1 en adelante. */
 export function reportRange(page: number, pageSize: number): { from: number; to: number } {
   return pageRange(page, pageSize);
@@ -153,8 +203,8 @@ export class ReportsService {
       p_currency_code: filters.currencyCode,
       p_from: filters.from,
       p_to: filters.to,
-      p_person_id: filters.personId,
-      p_status: filters.status,
+      p_person_ids: [...filters.personIds],
+      p_statuses: [...filters.statuses],
     });
 
     if (error) {
@@ -204,11 +254,13 @@ export class ReportsService {
     if (filters.to) {
       query = query.lte('disbursement_date', filters.to);
     }
-    if (filters.personId) {
-      query = query.eq('person_id', filters.personId);
+    const personIds = uniqueValues(filters.personIds);
+    if (personIds.length > 0) {
+      query = query.in('person_id', personIds);
     }
-    if (filters.status !== 'all') {
-      query = query.eq('financial_status', filters.status);
+    const statuses = uniqueValues(filters.statuses);
+    if (statuses.length > 0) {
+      query = query.in('financial_status', statuses);
     }
 
     const { from, to } = reportRange(page, pageSize);
@@ -237,29 +289,10 @@ export class ReportsService {
       throw new ReportsError('Selecciona una moneda para ver el reporte.');
     }
 
-    let query = this.supabase.client
+    const baseQuery = this.supabase.client
       .from('v_report_beneficiaries')
-      .select(BENEFICIARY_COLUMNS, { count: 'exact' })
-      .eq('currency_code', filters.currencyCode);
-
-    if (filters.from) {
-      query = query.gte('disbursement_date', filters.from);
-    }
-    if (filters.to) {
-      query = query.lte('disbursement_date', filters.to);
-    }
-    if (filters.personId) {
-      query = query.eq('loan_person_id', filters.personId);
-    }
-    if (filters.beneficiaryId) {
-      query =
-        filters.beneficiaryId === OWNER_BENEFICIARY_ID
-          ? query.eq('is_implicit', true)
-          : query.eq('person_id', filters.beneficiaryId);
-    }
-    if (filters.status !== 'all') {
-      query = query.eq('financial_status', filters.status);
-    }
+      .select(BENEFICIARY_COLUMNS, { count: 'exact' });
+    const query = applyBeneficiaryFilters(baseQuery, filters);
 
     const { from, to } = reportRange(page, pageSize);
     const { data, error, count } = await query
@@ -277,16 +310,21 @@ export class ReportsService {
     };
   }
 
-  /** Mayores saldos por beneficiario para el dashboard (RF-07). */
-  async listBeneficiaryPortfolio(currencyCode: string, limit = 5): Promise<BeneficiaryReportRow[]> {
-    if (!currencyCode) {
+  /** Mayores saldos por beneficiario para el dashboard (RF-03, RF-04). */
+  async listBeneficiaryPortfolio(
+    filters: ReportFilters,
+    limit = 5,
+  ): Promise<BeneficiaryReportRow[]> {
+    if (!filters.currencyCode) {
       return [];
     }
 
-    const { data, error } = await this.supabase.client
+    const baseQuery = this.supabase.client
       .from('v_report_beneficiaries')
-      .select(BENEFICIARY_COLUMNS)
-      .eq('currency_code', currencyCode)
+      .select(BENEFICIARY_COLUMNS);
+    const query = applyBeneficiaryFilters(baseQuery, filters);
+
+    const { data, error } = await query
       .order('balance', { ascending: false })
       .order('beneficiary_id', { ascending: true })
       .limit(limit);

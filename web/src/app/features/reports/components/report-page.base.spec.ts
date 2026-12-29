@@ -104,9 +104,9 @@ describe('ReportPageBase', () => {
       currencyCode: 'PEN',
       from: '2026-01-01',
       to: null,
-      personId: 'per-1',
-      beneficiaryId: null,
-      status: 'current',
+      personIds: ['per-1'],
+      beneficiaryIds: [],
+      statuses: ['current'],
     };
 
     page.onFiltersChange(filters);
@@ -123,9 +123,9 @@ describe('ReportPageBase', () => {
       currencyCode: 'USD',
       from: '2026-01-01',
       to: '2026-02-01',
-      personId: 'per-1',
-      beneficiaryId: null,
-      status: 'overdue',
+      personIds: ['per-1'],
+      beneficiaryIds: [],
+      statuses: ['overdue'],
     });
 
     page.clearFilters();

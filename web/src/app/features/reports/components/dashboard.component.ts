@@ -52,7 +52,6 @@ import { ReportsError } from '../services/reports.service';
         [people]="people()"
         [loading]="loadingFilters()"
         [peopleError]="peopleError()"
-        [showBeneficiary]="false"
         (filtersChange)="onFiltersChange($event)"
         (retryPeople)="loadPeople()"
       />
@@ -228,7 +227,13 @@ import { ReportsError } from '../services/reports.service';
         <section class="app-card app-card-pad space-y-3" aria-labelledby="portfolio-title">
           <h2 id="portfolio-title" class="app-section-title">Cartera por beneficiario</h2>
           @if (portfolio().length === 0) {
-            <p class="app-text-muted">No hay saldos por beneficiario en esta moneda.</p>
+            <p class="app-text-muted">
+              {{
+                isFiltering()
+                  ? 'No hay saldos por beneficiario con esos filtros.'
+                  : 'No hay saldos por beneficiario en esta moneda.'
+              }}
+            </p>
           } @else {
             <div class="app-table-scroll">
               <table class="w-full text-sm">
@@ -383,7 +388,7 @@ export class DashboardComponent extends ReportPageBase {
 
       const [alertsResult, portfolioResult] = await Promise.allSettled([
         this.reportsService.listAlerts(filters.currencyCode),
-        this.reportsService.listBeneficiaryPortfolio(filters.currencyCode),
+        this.reportsService.listBeneficiaryPortfolio(filters, 5),
       ]);
 
       if (!this.isStale(sequence)) {

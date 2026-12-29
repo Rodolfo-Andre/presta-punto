@@ -209,11 +209,11 @@ export class LoansService {
       .from('v_loans_overview')
       .select(LOAN_COLUMNS, { count: 'exact' });
 
-    if (filters.financialStatus !== 'all') {
-      query = query.eq('financial_status', filters.financialStatus);
+    if (filters.financialStatuses.length > 0) {
+      query = query.in('financial_status', filters.financialStatuses);
     }
-    if (filters.personId) {
-      query = query.eq('person_id', filters.personId);
+    if (filters.personIds.length > 0) {
+      query = query.in('person_id', filters.personIds);
     }
     if (filters.disbursementFrom) {
       query = query.gte('disbursement_date', filters.disbursementFrom);
@@ -264,7 +264,7 @@ export class LoansService {
     const { data, error } = await this.supabase.client
       .from('v_loan_interest_periods')
       .select(
-        'loan_id, period_index, period_start, period_end, base_capital, days, interest, interest_paid, interest_outstanding, status',
+        'loan_id, period_index, period_start, period_end, base_capital, days, interest, interest_paid, interest_outstanding, status, payment_id, payment_date',
       )
       .eq('loan_id', loanId)
       .order('period_index', { ascending: true });

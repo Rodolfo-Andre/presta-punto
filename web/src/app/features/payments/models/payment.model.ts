@@ -6,7 +6,8 @@ export type PaymentMovementType =
   | 'payment_voided'
   | 'loan_voided'
   | 'interest_refund'
-  | 'interest_refund_voided';
+  | 'interest_refund_voided'
+  | 'payment_date_changed';
 
 /** Códigos del catálogo de sistema `payment_type` (RN-47). */
 export const PAYMENT_TYPE_CAPITAL = 'capital';
@@ -73,11 +74,20 @@ export interface PaymentMovement {
   loan_id: string;
   movement_type: PaymentMovementType;
   movement_date: string;
-  amount: number;
+  amount: number | null;
   notes: string | null;
   void_reason: string | null;
   payment_status: PaymentStatus | null;
   payment_type_id: string | null;
   payment_type_name: string | null;
   created_at: string;
+  previous_payment_date: string | null;
+  new_payment_date: string | null;
+  changed_by_email: string | null;
+}
+
+/** Datos para la corrección auditada de la fecha de un pago de interés (RN-62). */
+export interface PaymentDateChangeInput {
+  payment_date: string;
+  reason: string;
 }

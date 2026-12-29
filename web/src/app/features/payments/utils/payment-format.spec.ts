@@ -23,4 +23,23 @@ describe('payment-format', () => {
       movementStatusDisplay(makeMovement({ movement_type: 'disbursement', payment_status: null })),
     ).toBeNull();
   });
+
+  it('etiqueta el cambio de fecha de pago y lo deja sin estado de pago', () => {
+    const movement = makeMovement({
+      movement_type: 'payment_date_changed',
+      amount: null,
+      payment_status: null,
+      payment_type_name: 'Interés',
+      notes: 'Corrección',
+      previous_payment_date: '2026-12-01',
+      new_payment_date: '2026-12-03',
+      changed_by_email: 'ana@example.test',
+    });
+
+    expect(PAYMENT_MOVEMENT_DISPLAY.payment_date_changed).toEqual({
+      label: 'Cambio de fecha de pago',
+      icon: 'pi pi-calendar',
+    });
+    expect(movementStatusDisplay(movement)).toBeNull();
+  });
 });

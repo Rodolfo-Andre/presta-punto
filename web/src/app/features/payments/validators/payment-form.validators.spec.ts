@@ -1,5 +1,6 @@
 import { FormControl } from '@angular/forms';
 import {
+  changedPaymentDateValidator,
   paymentAmountValidator,
   paymentDateValidator,
   toPaymentInput,
@@ -64,6 +65,25 @@ describe('paymentDateValidator', () => {
 
   it('deja el vacío al validador de obligatorio', () => {
     expect(validate(null)).toBeNull();
+  });
+});
+
+describe('changedPaymentDateValidator', () => {
+  const validate = (value: Date | null, current: Date | null = new Date(2026, 11, 2)) =>
+    changedPaymentDateValidator(current)(new FormControl(value));
+
+  it('acepta una fecha distinta a la actual', () => {
+    expect(validate(new Date(2026, 11, 1))).toBeNull();
+    expect(validate(new Date(2026, 10, 20))).toBeNull();
+  });
+
+  it('rechaza la misma fecha actual', () => {
+    expect(validate(new Date(2026, 11, 2))).toEqual({ samePaymentDate: true });
+  });
+
+  it('deja el vacío a los validadores de obligatorio y de rango', () => {
+    expect(validate(null)).toBeNull();
+    expect(validate(new Date(2026, 11, 2), null)).toBeNull();
   });
 });
 

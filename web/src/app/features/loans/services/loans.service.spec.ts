@@ -376,26 +376,18 @@ describe('LoansService', () => {
     expect(rows.length).toBe(1);
   });
 
-  it('construye el listado con filtros, orden y rango', async () => {
-    const range = jasmine.createSpy('range').and.resolveTo({
-      data: [],
-      error: null,
-      count: 0,
-    });
-    const orderTie = jasmine.createSpy('orderTie').and.returnValue({ range });
-    const orderField = jasmine.createSpy('orderField').and.returnValue({ order: orderTie });
-    const or = jasmine.createSpy('or').and.returnValue({ order: orderField });
-    const lte = jasmine.createSpy('lte').and.returnValue({ or });
-    const gte = jasmine.createSpy('gte').and.returnValue({ lte });
-    const eqPerson = jasmine.createSpy('eqPerson').and.returnValue({ gte });
-    const eqStatus = jasmine.createSpy('eqStatus').and.returnValue({ eq: eqPerson });
-    const select = jasmine.createSpy('select').and.returnValue({ eq: eqStatus });
-    from.and.returnValue({ select });
+  it('construye el listado con filtros múltiples, orden y rango', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'in', 'gte', 'lte', 'or', 'order', 'range']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    query['range'].and.resolveTo({ data: [], error: null, count: 0 });
+    from.and.returnValue(query);
 
     const page = await service.list({
       search: '  Ana, (Pérez)*  ',
-      financialStatus: 'overdue',
-      personId: 'persona-1',
+      financialStatuses: ['overdue', 'voided'],
+      personIds: ['persona-1', 'persona-2'],
       disbursementFrom: '2026-01-01',
       disbursementTo: '2026-01-31',
       page: 2,
@@ -405,38 +397,61 @@ describe('LoansService', () => {
     });
 
     expect(from).toHaveBeenCalledWith('v_loans_overview');
-    expect(select).toHaveBeenCalledWith(jasmine.any(String), { count: 'exact' });
-    expect(eqStatus).toHaveBeenCalledWith('financial_status', 'overdue');
-    expect(eqPerson).toHaveBeenCalledWith('person_id', 'persona-1');
-    expect(gte).toHaveBeenCalledWith('disbursement_date', '2026-01-01');
-    expect(lte).toHaveBeenCalledWith('disbursement_date', '2026-01-31');
-    expect(or).toHaveBeenCalledWith(
+    expect(query['select']).toHaveBeenCalledWith(jasmine.any(String), { count: 'exact' });
+    expect(query['in']).toHaveBeenCalledWith('financial_status', ['overdue', 'voided']);
+    expect(query['in']).toHaveBeenCalledWith('person_id', ['persona-1', 'persona-2']);
+    expect(query['gte']).toHaveBeenCalledWith('disbursement_date', '2026-01-01');
+    expect(query['lte']).toHaveBeenCalledWith('disbursement_date', '2026-01-31');
+    expect(query['or']).toHaveBeenCalledWith(
       'person_full_name.ilike.%Ana Pérez%,document_number.ilike.%Ana Pérez%',
     );
-    expect(orderField).toHaveBeenCalledWith('balance', {
+    expect(query['order']).toHaveBeenCalledWith('balance', {
       ascending: true,
       nullsFirst: false,
     });
-    expect(orderTie).toHaveBeenCalledWith('id', { ascending: true });
-    expect(range).toHaveBeenCalledWith(10, 19);
+    expect(query['order']).toHaveBeenCalledWith('id', { ascending: true });
+    expect(query['range']).toHaveBeenCalledWith(10, 19);
     expect(page).toEqual({ rows: [], total: 0 });
   });
 
-  it('usa el orden por defecto si el campo no es válido', async () => {
-    const range = jasmine.createSpy('range').and.resolveTo({
-      data: [],
-      error: null,
-      count: 0,
-    });
-    const orderTie = jasmine.createSpy('orderTie').and.returnValue({ range });
-    const orderField = jasmine.createSpy('orderField').and.returnValue({ order: orderTie });
-    const select = jasmine.createSpy('select').and.returnValue({ order: orderField });
-    from.and.returnValue({ select });
+  it('omite las condiciones in cuando no hay estados ni personas seleccionados', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'in', 'gte', 'lte', 'or', 'order', 'range']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    query['range'].and.resolveTo({ data: [], error: null, count: 0 });
+    from.and.returnValue(query);
 
     await service.list({
       search: '',
-      financialStatus: 'all',
-      personId: null,
+      financialStatuses: [],
+      personIds: [],
+      disbursementFrom: null,
+      disbursementTo: null,
+      page: 1,
+      pageSize: 10,
+      sortField: 'created_at',
+      sortOrder: 'desc',
+    });
+
+    expect(query['in']).not.toHaveBeenCalled();
+    expect(query['gte']).not.toHaveBeenCalled();
+    expect(query['lte']).not.toHaveBeenCalled();
+    expect(query['or']).not.toHaveBeenCalled();
+  });
+
+  it('usa el orden por defecto si el campo no es válido', async () => {
+    const query: Record<string, jasmine.Spy> = {};
+    for (const name of ['select', 'in', 'gte', 'lte', 'or', 'order', 'range']) {
+      query[name] = jasmine.createSpy(name).and.returnValue(query);
+    }
+    query['range'].and.resolveTo({ data: [], error: null, count: 0 });
+    from.and.returnValue(query);
+
+    await service.list({
+      search: '',
+      financialStatuses: [],
+      personIds: [],
       disbursementFrom: null,
       disbursementTo: null,
       page: 1,
@@ -445,10 +460,22 @@ describe('LoansService', () => {
       sortOrder: 'desc',
     });
 
-    expect(orderField).toHaveBeenCalledWith('created_at', {
+    expect(query['order']).toHaveBeenCalledWith('created_at', {
       ascending: false,
       nullsFirst: false,
     });
-    expect(orderTie).toHaveBeenCalledWith('id', { ascending: true });
+    expect(query['order']).toHaveBeenCalledWith('id', { ascending: true });
+  });
+
+  it('selecciona la fecha de pago del cronograma junto al resto de columnas', async () => {
+    const order = jasmine.createSpy('order').and.resolveTo({ data: [], error: null });
+    const eq = jasmine.createSpy('eq').and.returnValue({ order });
+    const select = jasmine.createSpy('select').and.returnValue({ eq });
+    from.and.returnValue({ select });
+
+    await service.listInterestPeriods('prestamo-1');
+
+    expect(select.calls.mostRecent().args[0]).toContain('payment_id, payment_date');
+    expect(eq).toHaveBeenCalledWith('loan_id', 'prestamo-1');
   });
 });

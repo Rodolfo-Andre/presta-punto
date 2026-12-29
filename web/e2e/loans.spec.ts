@@ -1,11 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
+  clearMultiselect,
   deleteLoanDialog,
   detailDialog,
   gotoReports,
+  multiChips,
+  multiPlaceholder,
   openSelect,
   paymentDialog,
   pickDate as pickSupportDate,
+  removeMultiOption,
+  selectMultiOptions,
   toast,
   voidPaymentDialog,
 } from './support';
@@ -200,24 +205,29 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
       ['Cancelados', 3],
       ['Anulados', 2],
     ] as const) {
-      await pickOption(page, '#loans-status', option);
+      await selectMultiOptions(page, '#loans-status', [option]);
       await expect(report(page)).toContainText(`de ${total}`);
       await expect(page.locator('table tbody tr')).toHaveCount(total);
+      await clearMultiselect(page, '#loans-status');
+      await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
     }
 
-    await pickOption(page, '#loans-status', 'Todos');
-    await pickOption(page, '#loans-person', /Torres, QA Ana/);
+    await selectMultiOptions(page, '#loans-person', [/Torres, QA Ana/]);
     await expect(report(page)).toContainText('de 8');
-    await pickOption(page, '#loans-person', /Ramos, QA Luis/);
-    await expect(report(page)).toContainText('de 7');
-    await pickOption(page, '#loans-person', 'Todas');
+    await selectMultiOptions(page, '#loans-person', [/Ramos, QA Luis/]);
+    await expect(report(page)).toContainText('de 15');
+    await expect(multiChips(page, '#loans-person')).toHaveCount(2);
+    await clearMultiselect(page, '#loans-person');
+    await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
+    await expect(multiPlaceholder(page, '#loans-person')).toHaveText('Todas');
 
     await page.getByRole('button', { name: 'Página siguiente' }).click();
     await expect(report(page)).toContainText('Mostrando 11 a 16 de 16');
-    await pickOption(page, '#loans-status', 'Vigentes');
+    await selectMultiOptions(page, '#loans-status', ['Vigentes']);
     await expect(report(page)).toContainText('Mostrando 1 a 8 de 8');
 
-    await pickOption(page, '#loans-status', 'Todos');
+    await removeMultiOption(page, '#loans-status', /^Vigentes$/);
+    await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
     await pickDate(page, '#loans-from', -7);
     await pickDate(page, '#loans-to', 0);
     await expect(report(page)).toContainText('Mostrando 1 a 5 de 5');
@@ -225,7 +235,8 @@ test.describe('Préstamos (CP-31 a CP-38)', () => {
     await page.getByRole('button', { name: 'Limpiar filtros' }).click();
     await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
     await expect(page.locator('#loans-search')).toHaveValue('');
-    await expect(page.locator('#loans-status')).toContainText('Todos');
+    await expect(multiPlaceholder(page, '#loans-status')).toHaveText('Todos');
+    await expect(multiChips(page, '#loans-status')).toHaveCount(0);
   });
 
   test('CP-32 pagina sin duplicados y conserva el orden por creación', async ({ page }) => {
@@ -914,13 +925,24 @@ test.describe('Eliminación lógica de préstamos anulados (CP-129 y CP-130)', (
     const actionsButton = row.getByRole('button', {
       name: 'Acciones del préstamo de Ramos, QA Luis',
     });
-    // La tabla desborda unos píxeles: esperamos el scroll de Playwright antes de abrir
-    // el menú para que su evento no lo cierre de inmediato.
-    await actionsButton.scrollIntoViewIfNeeded();
-    await page.evaluate(
-      () =>
+    // `<main>` y la tabla tienen scroll propio y el menú se cierra cuando se
+    // desplaza su contenedor. Se centra el botón y se espera el fin del
+    // desplazamiento (`scrollend`) antes de abrirlo para que no lo cierre.
+    await actionsButton.evaluate(
+      (element) =>
         new Promise<void>((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          element.scrollIntoView({ block: 'center', inline: 'center' });
+          let settled = false;
+          const finish = () => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            window.removeEventListener('scrollend', finish, true);
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          };
+          window.addEventListener('scrollend', finish, true);
+          window.setTimeout(finish, 250);
         }),
     );
     await actionsButton.click();
@@ -965,7 +987,7 @@ test.describe('Eliminación lógica de préstamos anulados (CP-129 y CP-130)', (
       .poll(async () => (await rowTexts(page))[0]?.split('|').slice(0, 2))
       .toEqual(['Torres, QA Ana', 'S/ 600.00']);
 
-    await pickOption(page, '#loans-status', 'Anulados');
+    await selectMultiOptions(page, '#loans-status', ['Anulados']);
     await expect(report(page)).toContainText('Mostrando 1 a 2 de 2');
     await expect
       .poll(() => tableRowCells(page.locator('table').first()))
@@ -1001,7 +1023,7 @@ test.describe('Eliminación lógica de préstamos anulados (CP-129 y CP-130)', (
     await expect(detail).toBeHidden();
     await expect(report(page)).toContainText('Mostrando 1 a 10 de 16');
 
-    await pickOption(page, '#loans-status', 'Anulados');
+    await selectMultiOptions(page, '#loans-status', ['Anulados']);
     await expect(report(page)).toContainText('Mostrando 1 a 2 de 2');
     await expect
       .poll(() => tableRowCells(page.locator('table').first()))

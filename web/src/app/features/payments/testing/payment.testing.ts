@@ -62,6 +62,9 @@ export function makeMovement(overrides: Partial<PaymentMovement> = {}): PaymentM
     payment_type_id: 'tipo-capital',
     payment_type_name: 'Capital',
     created_at: '2026-12-01T10:00:00Z',
+    previous_payment_date: null,
+    new_payment_date: null,
+    changed_by_email: null,
     ...overrides,
   };
 }

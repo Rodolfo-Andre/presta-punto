@@ -1,4 +1,4 @@
-export type PersonStatusFilter = 'active' | 'inactive' | 'all';
+export type PersonStatus = 'active' | 'inactive';
 
 export interface Person {
   id: string;
@@ -30,7 +30,7 @@ export interface PersonInput {
 
 export interface PersonFilters {
   search: string;
-  status: PersonStatusFilter;
+  statuses: PersonStatus[];
   page: number;
   pageSize: number;
 }

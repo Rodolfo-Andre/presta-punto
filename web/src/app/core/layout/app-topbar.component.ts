@@ -8,7 +8,7 @@ import { ThemeService } from '../theme/theme.service';
   imports: [ButtonModule],
   template: `
     <header
-      class="fixed inset-x-0 top-0 z-30 h-16 app-surface border-b app-border px-4 md:px-6 flex items-center justify-between"
+      class="sticky top-0 z-30 h-16 shrink-0 app-surface border-b app-border px-4 md:px-6 flex items-center justify-between"
     >
       <div class="flex items-center gap-3">
         <button

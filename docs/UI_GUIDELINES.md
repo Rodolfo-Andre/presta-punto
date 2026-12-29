@@ -117,8 +117,8 @@ El color nunca es la única señal: cada estado lleva siempre texto y un icono.
 
 ## 4. Estructura de pantalla
 
-- **Escritorio:** menú lateral fijo a la izquierda, cabecera con el control de tema, el usuario y el cierre de sesión, contenido con ancho máximo.
-- **Móvil:** menú colapsable (hamburguesa), contenido a una columna; la cabecera oculta el correo del usuario para no desbordar la página y conserva el control de tema y el cierre de sesión.
+- **Escritorio:** contenedor de altura de viewport (`h-dvh`) sin scroll de documento; menú lateral fijo a la izquierda, cabecera en flujo (sin `fixed`) con el control de tema, el usuario y el cierre de sesión, y `<main>` como único contenedor con scroll vertical. La navegación lateral tiene scroll propio cuando la ventana es baja. Contenido con ancho máximo.
+- **Móvil:** menú colapsable (hamburguesa), contenido a una columna; la cabecera oculta el correo del usuario para no desbordar la página y conserva el control de tema y el cierre de sesión. El menú desplegable conserva overlay, cierre al elegir un enlace, tecla Escape, retorno de foco e `inert`/`aria-hidden`.
 - **Cabecera de página:** título a la izquierda y acciones principales a la derecha; el botón primario es uno solo por pantalla.
 - **Navegación:** Dashboard, Préstamos, Personas, Reportes y Catálogos. En la spec 004, los pagos se registran desde el detalle de cada préstamo.
 
@@ -128,7 +128,7 @@ El color nunca es la única señal: cada estado lleva siempre texto y un icono.
 | --- | --- |
 | Montos | Formato de moneda con `Intl.NumberFormat`, 2 decimales, alineados a la derecha, con la moneda del préstamo siempre visible |
 | Monedas distintas | Nunca se suman; los totales se muestran por moneda |
-| Fechas | Solo fecha, formato local del usuario; sin hora |
+| Fechas | Solo fecha, formato local del usuario; sin hora. Excepción acotada: el timestamp de auditoría del «Cambio de fecha de pago» en el historial se muestra como fecha y hora (`dd/MM/yyyy HH:mm`) en la zona `America/Lima` |
 | Porcentajes | Hasta 2 decimales, con el formato del locale |
 | Valores vacíos | Se muestra `—` |
 | Idioma | Español, con `lang="es"` en el documento |
@@ -155,13 +155,21 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 
 `app-dialog-xl` tiene un ancho máximo de 64 rem y se usa en el detalle del préstamo para que sus tablas no tengan scroll horizontal en escritorio. `app-touch-mobile` mantiene el área táctil de 44 px en móvil y deja el botón compacto desde 768 px. Los calendarios (`p-datepicker`) de diálogos y filtros se abren en `body` (`appendTo="body"`) para que el panel no desborde el contenedor ni genere scroll interno.
 
+### Filtros de selección múltiple
+
+- Se usan `p-multiselect` fluidos, con chips visibles y búsqueda por texto en Persona y Beneficiario. Etiqueta arriba, `ariaLabelledBy`/`inputId` y placeholder «Todas» en Persona y «Todos» en Estado y Beneficiario.
+- No existe una opción «Todos/Todas» dentro de la lista: la selección vacía muestra el placeholder y equivale a todos.
+- Semántica: OR entre valores de un mismo filtro y AND entre filtros distintos. Cambiar cualquier filtro vuelve a la página 1.
+- Personas inicia con «Activas» seleccionado y «Limpiar filtros» restablece «Activas». Préstamos, Reportes y Dashboard inician sin selección y «Limpiar filtros» deja los arreglos vacíos (conservando la moneda en Dashboard y Reportes).
+- Opciones de Estado: Reportes y Dashboard ofrecen Vigentes, Vencidos y Cancelados; Préstamos agrega Anulados. Personas ofrece Activas y Dadas de baja con placeholder «Todas»; su búsqueda y filtro de estado viven en la barra de filtros del listado.
+
 ### Tablas
 
 - Búsqueda y filtros sobre la tabla, paginación y orden por columna.
 - La paginación y el selector de filas por página (10, 20 y 50) viven en el paginador de la tabla; no se duplican como campos de filtro. Los desplegables del paginador se abren fuera de la tarjeta de la tabla para no recortarse ni generar scroll interno.
 - El nombre de la fila es un botón que abre el detalle; las acciones secundarias van en un menú de fila. La fila no es clicable para no duplicar destinos de foco.
 - En listados financieros, una sola columna de estado financiero; montos a la derecha, con moneda y cifras tabulares; el saldo pendiente se destaca. Cuando la fila tiene estado financiero y aviso de vencimiento, las etiquetas se apilan en columna dentro de la celda con 8 px de separación (`flex flex-col items-start gap-2`).
-- Filtros del listado de préstamos: búsqueda por nombre, apellidos o documento; estado financiero; persona; rango de fechas de desembolso. Orden por defecto de los listados de registros: creados más recientes primero (`created_at desc`), con desempates estables: Préstamos (`id asc`), Personas (`last_name asc, first_name asc, id asc`), Catálogos (`type asc, sort_order asc, name asc, id asc`) y tabla de Reportes de préstamos (`id asc`). El orden analítico por beneficiario, el dashboard, el cronograma, los beneficiarios del detalle y los selectores conservan su orden actual.
+- Filtros del listado de préstamos: búsqueda por nombre, apellidos o documento (valor único) y rango de fechas de desembolso; estado financiero (selección múltiple: Vigentes, Vencidos, Cancelados y Anulados) y persona (selección múltiple con búsqueda, placeholder «Todas»). Orden por defecto de los listados de registros: creados más recientes primero (`created_at desc`), con desempates estables: Préstamos (`id asc`), Personas (`last_name asc, first_name asc, id asc`), Catálogos (`type asc, sort_order asc, name asc, id asc`) y tabla de Reportes de préstamos (`id asc`). El orden analítico por beneficiario, el dashboard, el cronograma, los beneficiarios del detalle y los selectores conservan su orden actual.
 - En móvil: scroll horizontal controlado o columnas reducidas a las esenciales (persona, saldo, estado).
 
 ### Formularios
@@ -191,8 +199,11 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 
 - Resumen superior con capital, tasa o interés fijo mensual, interés acumulado, interés pagado, interés pendiente, **interés prepagado** (cuando es mayor que cero), capital pendiente y **saldo pendiente** (el saldo se destaca). El interés prepagado se muestra aparte con la ayuda «Se aplicará automáticamente a los próximos periodos».
 - Alerta de vencimiento cuando corresponde («Por vencer» o «Vencido» con los días transcurridos) y próximo cierre del periodo.
-- Cronograma de periodos mensuales con capital base, días, interés, pagado, pendiente, estado y columna «Acción» al final; solo periodos iniciados. Un periodo cubierto por prepagado aparece como pagado; un periodo abierto sin pago aparece como pendiente y no como vencido.
+- Cronograma de periodos mensuales con capital base, días, interés, pagado, pendiente, estado, «Fecha de Pago» y columna «Acción» al final; solo periodos iniciados. Un periodo cubierto por prepagado aparece como pagado; un periodo abierto sin pago aparece como pendiente y no como vencido.
+- «Fecha de Pago» va después de «Estado» y antes de «Acción»: muestra `payment_date` del último pago de interés vigente que aportó al monto pagado del periodo según FIFO (neto de devoluciones), en formato local, o `—` si el periodo no tiene pago o su interés es 0.00. La fecha se calcula en la base (`v_loan_interest_periods`) y se recalcula al recargar el cronograma.
 - En la columna «Acción» del cronograma, solo la fila del primer periodo con interés pendiente mayor que cero de un préstamo activo muestra el botón «Pagar interés» (con nombre accesible que incluye el rango del periodo), compacto en escritorio y con área táctil de 44 px en móvil (`size="small"` y `app-touch-mobile`). Al pulsarlo se abre «Registrar pago» con los campos precargados: tipo de pago «Interés», monto con el interés pendiente del periodo, fecha de pago de hoy y nota «Pago de interés del periodo N». Todos los campos quedan editables como en un pago normal, sin restricciones adicionales; «Cancelar» no envía peticiones. El pago se registra mediante `register_payment` con los valores finales; tras el éxito se refrescan préstamo, cronograma, historial y beneficiarios y se muestra el toast «Pago registrado» / «El pago se registró correctamente.». Si el pago es parcial, el periodo sigue siendo el primero con pendiente.
+- En la misma celda «Acción» convive el botón «Editar fecha de pago» (`pi pi-calendar`, `severity="secondary"`, `[outlined]="true"`, `size="small"`, `app-touch-mobile`, `ariaLabel` con el rango del periodo) cuando el periodo tiene `payment_id` y el préstamo está activo o cancelado (nunca anulado ni eliminado). Los botones se alinean a la derecha y hacen salto de línea sin scroll horizontal en escritorio. El botón también aparece en periodos con pago parcial y en cada periodo cubierto por un pago compartido.
+- «Editar fecha de pago» abre un diálogo modal `app-dialog-sm` con el resumen del pago (tipo, monto y fecha actual), los periodos afectados y un aviso cuando el pago cubre más de un periodo, campo «Nueva fecha de pago» (obligatoria, no anterior al desembolso, no futura y distinta de la actual; calendario en `body`) y campo «Motivo» (obligatorio, sin espacios vacíos). Errores debajo de cada campo y error de servidor arriba de las acciones; «Cancelar» no envía peticiones; «Guardar cambios» se deshabilita con progreso mientras guarda. Al guardar se actualiza `payment_date` mediante `update_payment_date`, se registra la auditoría, se refrescan préstamo, cronograma, historial y beneficiarios, y se muestra el toast «Fecha de pago actualizada» / «La fecha del pago se actualizó correctamente.».
 - El detalle del préstamo usa `app-dialog-xl` para evitar scroll horizontal en escritorio; en móvil las tablas de cronograma y beneficiarios conservan su scroll horizontal controlado.
 - Con capital pendiente cero y prepagado mayor que cero aparece «Devolver prepagado», que abre un diálogo con monto (máximo el prepagado), fecha no futura y motivo obligatorio.
 - Tabla «Beneficiarios» con persona, monto (capital aportado), porcentaje del capital, interés acumulado, interés pendiente, interés recuperado, interés prepagado, capital pendiente y saldo. Sin aportantes explícitos se muestra una fila «Prestamista» al 100 % con la etiqueta «Aporte propio»; nunca se etiqueta al deudor como beneficiario.
@@ -207,6 +218,7 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 - Formulario de registro con tipo de pago obligatorio («Capital» o «Interés»), monto, fecha y notas opcionales. Muestra el disponible del componente elegido y advierte que el pago se aplica solo a ese componente; para pagar ambos se registran dos pagos. Con «Capital», el monto no supera el capital pendiente. Con «Interés» y capital pendiente, se permite cualquier monto y el texto indica «Interés pendiente: … Puedes adelantar cualquier monto: el exceso queda prepagado»; sin capital pendiente, el monto no supera el interés pendiente. La fecha no puede ser anterior al desembolso ni futura.
 - El mismo formulario se abre precargado desde «Pagar interés» del cronograma: tipo «Interés», monto del periodo, fecha de hoy y nota «Pago de interés del periodo N». Todos los campos, incluido el tipo, son editables con el mismo comportamiento y validaciones que un pago normal; no aplica ninguna restricción adicional.
 - El historial muestra fecha, movimiento, tipo, monto, estado y detalle o motivo, ordenado por el timestamp de la acción desencadenada descendente (`created_at` del registro; en anulaciones, el timestamp de la anulación), con desempate por fecha del hecho, tipo e id. La fecha mostrada en cada fila sigue siendo la fecha del hecho (pago, desembolso, devolución o anulación). Un pago anulado aparece como pago original con estado "Anulado" y como movimiento de anulación con su fecha y motivo; el desembolso y la anulación del préstamo muestran «—» en el tipo.
+- El «Cambio de fecha de pago» aparece en el historial con tipo «Interés», texto «Fecha de pago: dd/mm/yyyy → dd/mm/yyyy», «Motivo: …», «Usuario: correo» y la fecha y hora de la acción (`dd/MM/yyyy HH:mm` en `America/Lima`, única excepción a la regla de fechas sin hora). No muestra tag de estado, monto ni acciones y se conserva aunque el pago se anule después.
 - Las devoluciones de prepagado aparecen como «Devolución de interés prepagado» con estado Vigente/Anulado y su anulación como «Anulación de devolución» con motivo; ambas se registran, nunca se borran.
 - Estados del pago: Vigente (verde/success) y Anulado (gris/secondary), siempre con texto e icono.
 - La anulación exige confirmación y motivo obligatorio. Si el préstamo estaba cancelado, se advierte que volverá a vigente o vencido.
@@ -218,12 +230,12 @@ Los patrones se implementan con clases semánticas compartidas. Si una pantalla 
 - Tarjetas de indicadores: total prestado, total recuperado, intereses generados, intereses recuperados, interés por cobrar, interés prepagado, cobros por vencer y saldo pendiente. El saldo pendiente se destaca. El interés prepagado se muestra aparte y no se resta del saldo.
 - Tabla de próximos cobros con las alertas de vencimiento y tabla de cartera por beneficiario con los mayores saldos.
 - Gráficos sencillos con PrimeNG (`p-chart` + `chart.js`): préstamos por estado y recuperado frente a pendiente. Cada gráfico lleva leyenda visible y un resumen textual o tabla equivalente; la información no depende solo del color.
-- Filtros compartidos con Reportes: rango de fechas de desembolso, persona y estado financiero. El filtro por beneficiario no se muestra en el dashboard porque las tarjetas son totales por préstamo. «Limpiar filtros» vuelve a la cartera completa sin cambiar la moneda.
+- Filtros compartidos con Reportes: rango de fechas de desembolso, persona, beneficiario y estado financiero, todos de selección múltiple (OR dentro de cada filtro, AND entre filtros; vacío = todos). El filtro de beneficiario (personas activas y «Prestamista») se muestra en el Dashboard y aplica **solo** a la tabla «Cartera por beneficiario»; tarjetas, gráficos y «Próximos cobros» no dependen de él. La cartera aplica todos los filtros activos, ordena por saldo descendente y `beneficiary_id` ascendente, y mantiene siempre el máximo de 5 filas; si no hay filas muestra «No hay saldos por beneficiario con esos filtros.». «Limpiar filtros» limpia fechas, personas, beneficiarios y estados, conserva la moneda y recarga tarjetas, gráficos, cartera y alertas.
 - Esqueleto, vacío, error y «Reintentar» en tarjetas y gráficos.
 
 ### Reportes
 
-- Mismos filtros y selector de moneda que el dashboard, más el filtro por beneficiario (personas activas y «Prestamista»), que aplica solo a la tabla «Por beneficiario».
+- Mismos filtros múltiples y selector de moneda que el dashboard: rango de fechas, persona (con búsqueda), beneficiario (personas activas y «Prestamista», con búsqueda) y estado (Vigentes, Vencidos y Cancelados). El filtro de beneficiario aplica solo a la tabla «Por beneficiario»; persona y estado aplican a ambas tablas.
 - Tabla paginada con persona, monto, interés acumulado, interés pendiente, interés prepagado, total a pagar, pagado, saldo, estado, desembolso y próximo cierre; saldo destacado y montos a la derecha con cifras tabulares.
 - Tabla «Por beneficiario» con nombre, préstamo, monto (capital aportado), porcentaje, interés acumulado, interés pendiente, interés recuperado, interés prepagado, capital pendiente y saldo. La fila implícita del prestamista se muestra como «Prestamista» con la etiqueta «Aporte propio».
 - Sin exportación en el MVP.

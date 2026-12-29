@@ -28,7 +28,15 @@ begin
 end;
 $$;
 
--- Los pagos referencian préstamos con ON DELETE RESTRICT.
+-- Los pagos referencian préstamos con ON DELETE RESTRICT y la auditoría de
+-- cambios de fecha referencia pagos con ON DELETE RESTRICT.
+do $$
+begin
+  if to_regclass('public.payment_date_changes') is not null then
+    execute 'delete from public.payment_date_changes';
+  end if;
+end
+$$;
 delete from public.payments;
 delete from public.loan_beneficiaries;
 delete from public.loans;

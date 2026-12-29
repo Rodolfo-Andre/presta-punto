@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gotoDashboard, gotoReports, pickDate, pickOption } from './support';
+import {
+  gotoDashboard,
+  gotoReports,
+  multiChips,
+  multiPlaceholder,
+  pickDate,
+  removeMultiOption,
+  selectMultiOptions,
+} from './support';
 
 const RPC_SUMMARY = '**/rest/v1/rpc/get_report_summary**';
 
@@ -85,7 +93,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
   test('CP-75 filtra por persona', async ({ page }) => {
     await gotoDashboard(page);
 
-    await pickOption(page, '#reports-person', /Torres, QA Ana/);
+    await selectMultiOptions(page, '#reports-person', [/Torres, QA Ana/]);
 
     await expect(card(page, 'Total prestado')).toContainText('S/ 7,200.50');
     await expect(card(page, 'Total recuperado')).toContainText('S/ 1,640.00');
@@ -95,7 +103,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
   test('CP-76 filtra por estado financiero', async ({ page }) => {
     await gotoDashboard(page);
 
-    await pickOption(page, '#reports-status', 'Vencidos');
+    await selectMultiOptions(page, '#reports-status', ['Vencidos']);
 
     await expect(card(page, 'Total prestado')).toContainText('S/ 12,500.00');
     await expect(card(page, 'Saldo pendiente')).toContainText('S/ 15,050.00');
@@ -107,8 +115,8 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
   test('CP-77 combina persona y estado sin duplicar', async ({ page }) => {
     await gotoDashboard(page);
 
-    await pickOption(page, '#reports-person', /Torres, QA Ana/);
-    await pickOption(page, '#reports-status', 'Vigentes');
+    await selectMultiOptions(page, '#reports-person', [/Torres, QA Ana/]);
+    await selectMultiOptions(page, '#reports-status', ['Vigentes']);
 
     await expect(card(page, 'Total prestado')).toContainText('S/ 4,400.50');
     await expect(card(page, 'Saldo pendiente')).toContainText('S/ 4,572.50');
@@ -120,17 +128,20 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
   test('CP-78 limpia los filtros y conserva la moneda', async ({ page }) => {
     await gotoReports(page);
 
-    await pickOption(page, '#reports-person', /Torres, QA Ana/);
+    await selectMultiOptions(page, '#reports-person', [/Torres, QA Ana/]);
     await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 7 de 7');
 
-    await pickOption(page, '#reports-status', 'Vencidos');
+    await selectMultiOptions(page, '#reports-status', ['Vencidos']);
     await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 1 de 1');
 
     await filterForm(page).getByRole('button', { name: 'Limpiar filtros' }).click();
 
     await expect(page.locator('.p-paginator').first()).toContainText('Mostrando 1 a 10 de 14');
     await expect(filterForm(page)).toContainText('PEN');
-    await expect(filterForm(page)).toContainText('Todas');
+    await expect(multiPlaceholder(page, '#reports-person')).toHaveText('Todas');
+    await expect(multiPlaceholder(page, '#reports-status')).toHaveText('Todos');
+    await expect(multiChips(page, '#reports-person')).toHaveCount(0);
+    await expect(multiChips(page, '#reports-status')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Limpiar filtros' })).toBeDisabled();
   });
 
@@ -247,7 +258,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
 
     await expect(filterForm(page)).toBeVisible();
     await expect(page.locator('#reports-currency')).toBeVisible();
-    await expect(page.locator('#reports-status')).toBeVisible();
+    await expect(multiPlaceholder(page, '#reports-status')).toBeVisible();
 
     const cardPositions = await cards(page).evaluateAll((elements) =>
       elements.map((element) => element.getBoundingClientRect().x),
@@ -280,7 +291,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await expect(section.locator('.p-paginator')).toContainText('Mostrando 1 a 10 de 15');
     await expect(section.locator('tbody tr')).toHaveCount(10);
 
-    await pickOption(page, '#reports-beneficiary', /Torres, QA Ana/);
+    await selectMultiOptions(page, '#reports-beneficiary', [/Torres, QA Ana/]);
     await expect(section.locator('.p-paginator')).toContainText('Mostrando 1 a 1 de 1');
     await expect(section.locator('tbody tr')).toHaveCount(1);
     // El préstamo 003 es de Luis pero Ana aporta la mitad del capital (RN-44).
@@ -290,7 +301,8 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await expect(sharedLoan).toContainText('50 %');
 
     await gotoDashboard(page);
-    expect(await page.locator('#reports-beneficiary').count()).toBe(0);
+    await expect(multiPlaceholder(page, '#reports-beneficiary')).toBeVisible();
+    await expect(multiPlaceholder(page, '#reports-beneficiary')).toHaveText('Todos');
     await expect(portfolioSection(page)).toBeVisible();
     await expect(portfolioSection(page).locator('tbody tr')).toHaveCount(5);
     await expect(portfolioSection(page)).toContainText('Prestamista');
@@ -302,7 +314,7 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await gotoReports(page);
 
     const section = beneficiarySection(page);
-    await pickOption(page, '#reports-beneficiary', /^Prestamista$/);
+    await selectMultiOptions(page, '#reports-beneficiary', [/^Prestamista$/]);
 
     // Sin reparto explícito, el capital lo aporta el prestamista (RN-45 v3).
     const implicitRow = section.locator('tbody tr').filter({ hasText: 'Aporte propio' }).first();
@@ -315,12 +327,13 @@ test.describe('Reportes y dashboard (CP-71 a CP-85)', () => {
     await gotoReports(page);
 
     const section = beneficiarySection(page);
-    await pickOption(page, '#reports-beneficiary', /^Prestamista$/);
+    await selectMultiOptions(page, '#reports-beneficiary', [/^Prestamista$/]);
     await expect(section.locator('.p-paginator')).toContainText('Mostrando 1 a 10 de 13');
     await expect(section.locator('tbody tr')).toHaveCount(10);
     await expect(section.locator('tbody tr').filter({ hasText: 'S/ 694.44' })).toHaveCount(0);
 
-    await pickOption(page, '#reports-beneficiary', /Torres, QA Ana/);
+    await removeMultiOption(page, '#reports-beneficiary', /^Prestamista$/);
+    await selectMultiOptions(page, '#reports-beneficiary', [/Torres, QA Ana/]);
     await expect(section.locator('.p-paginator')).toContainText('Mostrando 1 a 1 de 1');
     await expect(section.locator('tbody tr')).toHaveCount(1);
     await expect(section.locator('tbody tr').first()).not.toContainText('Aporte propio');

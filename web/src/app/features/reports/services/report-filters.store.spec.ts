@@ -15,19 +15,28 @@ describe('ReportFiltersStore', () => {
     expect(store.hasFilters()).toBeFalse();
   });
 
-  it('guarda la moneda y el resto de filtros', () => {
+  it('guarda la moneda y el resto de filtros con arreglos', () => {
     store.setCurrency('PEN');
     store.set({
       currencyCode: 'PEN',
       from: '2026-11-01',
       to: null,
-      personId: 'persona-1',
-      beneficiaryId: null,
-      status: 'overdue',
+      personIds: ['persona-1'],
+      beneficiaryIds: [],
+      statuses: ['overdue'],
     });
 
     expect(store.filters().currencyCode).toBe('PEN');
     expect(store.hasFilters()).toBeTrue();
+  });
+
+  it('clona los arreglos al guardar para evitar mutaciones externas', () => {
+    const personIds = ['persona-1'];
+    store.set({ ...DEFAULT_REPORT_FILTERS, currencyCode: 'PEN', personIds });
+
+    personIds.push('persona-2');
+
+    expect(store.filters().personIds).toEqual(['persona-1']);
   });
 
   it('limpiar filtros conserva la moneda elegida', () => {
@@ -35,9 +44,9 @@ describe('ReportFiltersStore', () => {
       currencyCode: 'USDX',
       from: '2026-11-01',
       to: '2026-11-30',
-      personId: 'persona-1',
-      beneficiaryId: null,
-      status: 'paid',
+      personIds: ['persona-1'],
+      beneficiaryIds: ['beneficiario-1'],
+      statuses: ['paid'],
     });
 
     store.clear();
@@ -46,23 +55,31 @@ describe('ReportFiltersStore', () => {
       currencyCode: 'USDX',
       from: null,
       to: null,
-      personId: null,
-      beneficiaryId: null,
-      status: 'all',
+      personIds: [],
+      beneficiaryIds: [],
+      statuses: [],
     });
     expect(store.hasFilters()).toBeFalse();
   });
 
-  it('considera filtros activos cuando hay fechas, persona o estado', () => {
+  it('considera filtros activos cuando hay fechas, personas, beneficiarios o estados', () => {
     store.set({ ...DEFAULT_REPORT_FILTERS, currencyCode: 'PEN', from: '2026-11-01' });
     expect(store.hasFilters()).toBeTrue();
 
     store.clear();
-    store.set({ ...DEFAULT_REPORT_FILTERS, currencyCode: 'PEN', status: 'current' });
+    store.set({ ...DEFAULT_REPORT_FILTERS, currencyCode: 'PEN', statuses: ['current'] });
     expect(store.hasFilters()).toBeTrue();
 
     store.clear();
-    store.set({ ...DEFAULT_REPORT_FILTERS, currencyCode: 'PEN', personId: 'persona-1' });
+    store.set({ ...DEFAULT_REPORT_FILTERS, currencyCode: 'PEN', personIds: ['persona-1'] });
+    expect(store.hasFilters()).toBeTrue();
+
+    store.clear();
+    store.set({
+      ...DEFAULT_REPORT_FILTERS,
+      currencyCode: 'PEN',
+      beneficiaryIds: ['beneficiario-1'],
+    });
     expect(store.hasFilters()).toBeTrue();
   });
 });

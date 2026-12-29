@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
+import { MultiSelectModule } from 'primeng/multiselect';
 import { SelectModule } from 'primeng/select';
 import { distinctUntilChanged } from 'rxjs';
 import {
@@ -16,12 +17,16 @@ import {
   ReportCurrency,
   ReportFilters,
   ReportPerson,
-  ReportStatusFilter,
+  ReportStatus,
 } from '../models/report.model';
 
 interface SelectOption<T> {
   label: string;
   value: T;
+}
+
+function sameSelection<T>(left: readonly T[], right: readonly T[]): boolean {
+  return left.length === right.length && left.every((value) => right.includes(value));
 }
 
 /**
@@ -31,7 +36,7 @@ interface SelectOption<T> {
  */
 @Component({
   selector: 'app-report-filters',
-  imports: [ReactiveFormsModule, ButtonModule, DatePickerModule, SelectModule],
+  imports: [ReactiveFormsModule, ButtonModule, DatePickerModule, MultiSelectModule, SelectModule],
   template: `
     <form
       [formGroup]="form"
@@ -49,7 +54,7 @@ interface SelectOption<T> {
             optionLabel="label"
             optionValue="value"
             [disabled]="loading()"
-            class="w-full"
+            [fluid]="true"
           />
         </div>
 
@@ -63,7 +68,7 @@ interface SelectOption<T> {
             [maxDate]="today"
             appendTo="body"
             [disabled]="loading()"
-            class="w-full"
+            [fluid]="true"
           />
         </div>
 
@@ -77,52 +82,61 @@ interface SelectOption<T> {
             [maxDate]="today"
             appendTo="body"
             [disabled]="loading()"
-            class="w-full"
+            [fluid]="true"
           />
         </div>
 
         <div class="app-field">
-          <label for="reports-person" class="app-label">Persona</label>
-          <p-select
+          <label id="reports-person-label" for="reports-person" class="app-label">Persona</label>
+          <p-multiselect
             formControlName="person"
             inputId="reports-person"
+            ariaLabelledBy="reports-person-label"
             [options]="personOptions()"
             optionLabel="label"
             optionValue="value"
+            placeholder="Todas"
+            display="chip"
             [filter]="true"
             filterBy="label"
             [disabled]="loading()"
-            class="w-full"
+            [fluid]="true"
           />
         </div>
 
-        @if (showBeneficiary()) {
-          <div class="app-field">
-            <label for="reports-beneficiary" class="app-label">Beneficiario</label>
-            <p-select
-              formControlName="beneficiary"
-              inputId="reports-beneficiary"
-              [options]="beneficiaryOptions()"
-              optionLabel="label"
-              optionValue="value"
-              [filter]="true"
-              filterBy="label"
-              [disabled]="loading()"
-              class="w-full"
-            />
-          </div>
-        }
+        <div class="app-field">
+          <label id="reports-beneficiary-label" for="reports-beneficiary" class="app-label">
+            Beneficiario
+          </label>
+          <p-multiselect
+            formControlName="beneficiary"
+            inputId="reports-beneficiary"
+            ariaLabelledBy="reports-beneficiary-label"
+            [options]="beneficiaryOptions()"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Todos"
+            display="chip"
+            [filter]="true"
+            filterBy="label"
+            [disabled]="loading()"
+            [fluid]="true"
+          />
+        </div>
 
         <div class="app-field">
-          <label for="reports-status" class="app-label">Estado</label>
-          <p-select
+          <label id="reports-status-label" for="reports-status" class="app-label">Estado</label>
+          <p-multiselect
             formControlName="status"
             inputId="reports-status"
+            ariaLabelledBy="reports-status-label"
             [options]="statusOptions"
             optionLabel="label"
             optionValue="value"
+            placeholder="Todos"
+            display="chip"
             [disabled]="loading()"
-            class="w-full"
+            [fluid]="true"
           />
         </div>
       </div>
@@ -158,8 +172,6 @@ export class ReportFiltersComponent {
   readonly people = input.required<ReportPerson[]>();
   readonly loading = input<boolean>(false);
   readonly peopleError = input<boolean>(false);
-  /** El dashboard no filtra por beneficiario: sus tarjetas son totales del préstamo. */
-  readonly showBeneficiary = input<boolean>(true);
 
   readonly filtersChange = output<ReportFilters>();
   readonly retryPeople = output<void>();
@@ -167,9 +179,9 @@ export class ReportFiltersComponent {
   readonly today = startOfToday();
 
   readonly currencyControl = new FormControl<string>('', { nonNullable: true });
-  readonly personControl = new FormControl<string>('', { nonNullable: true });
-  readonly beneficiaryControl = new FormControl<string>('', { nonNullable: true });
-  readonly statusControl = new FormControl<ReportStatusFilter>('all', { nonNullable: true });
+  readonly personControl = new FormControl<string[]>([], { nonNullable: true });
+  readonly beneficiaryControl = new FormControl<string[]>([], { nonNullable: true });
+  readonly statusControl = new FormControl<ReportStatus[]>([], { nonNullable: true });
   readonly fromControl = new FormControl<Date | null>(null);
   readonly toControl = new FormControl<Date | null>(null);
 
@@ -182,8 +194,7 @@ export class ReportFiltersComponent {
     status: this.statusControl,
   });
 
-  readonly statusOptions: SelectOption<ReportStatusFilter>[] = [
-    { label: 'Todos', value: 'all' },
+  readonly statusOptions: SelectOption<ReportStatus>[] = [
     { label: 'Vigentes', value: 'current' },
     { label: 'Vencidos', value: 'overdue' },
     { label: 'Cancelados', value: 'paid' },
@@ -198,16 +209,14 @@ export class ReportFiltersComponent {
     })),
   );
 
-  readonly personOptions = computed<SelectOption<string>[]>(() => [
-    { label: 'Todas', value: '' },
-    ...this.people().map((person) => ({
+  readonly personOptions = computed<SelectOption<string>[]>(() =>
+    this.people().map((person) => ({
       label: personLabel(person),
       value: person.id,
     })),
-  ]);
+  );
 
   readonly beneficiaryOptions = computed<SelectOption<string>[]>(() => [
-    { label: 'Todos', value: '' },
     { label: 'Prestamista', value: OWNER_BENEFICIARY_ID },
     ...this.people().map((person) => ({
       label: personLabel(person),
@@ -220,9 +229,9 @@ export class ReportFiltersComponent {
     return (
       filters.from !== null ||
       filters.to !== null ||
-      filters.personId !== null ||
-      filters.beneficiaryId !== null ||
-      filters.status !== 'all'
+      filters.personIds.length > 0 ||
+      filters.beneficiaryIds.length > 0 ||
+      filters.statuses.length > 0
     );
   });
 
@@ -234,14 +243,14 @@ export class ReportFiltersComponent {
         if (this.currencyControl.value !== filters.currencyCode) {
           this.currencyControl.setValue(filters.currencyCode, { emitEvent: false });
         }
-        if (this.personControl.value !== (filters.personId ?? '')) {
-          this.personControl.setValue(filters.personId ?? '', { emitEvent: false });
+        if (!sameSelection(this.personControl.value, filters.personIds)) {
+          this.personControl.setValue([...filters.personIds], { emitEvent: false });
         }
-        if (this.beneficiaryControl.value !== (filters.beneficiaryId ?? '')) {
-          this.beneficiaryControl.setValue(filters.beneficiaryId ?? '', { emitEvent: false });
+        if (!sameSelection(this.beneficiaryControl.value, filters.beneficiaryIds)) {
+          this.beneficiaryControl.setValue([...filters.beneficiaryIds], { emitEvent: false });
         }
-        if (this.statusControl.value !== filters.status) {
-          this.statusControl.setValue(filters.status, { emitEvent: false });
+        if (!sameSelection(this.statusControl.value, filters.statuses)) {
+          this.statusControl.setValue([...filters.statuses], { emitEvent: false });
         }
         if (toDateOnly(this.fromControl.value) !== filters.from) {
           this.fromControl.setValue(parseDateOnly(filters.from), { emitEvent: false });
@@ -283,9 +292,9 @@ export class ReportFiltersComponent {
   }
 
   clear(): void {
-    this.personControl.setValue('', { emitEvent: false });
-    this.beneficiaryControl.setValue('', { emitEvent: false });
-    this.statusControl.setValue('all', { emitEvent: false });
+    this.personControl.setValue([], { emitEvent: false });
+    this.beneficiaryControl.setValue([], { emitEvent: false });
+    this.statusControl.setValue([], { emitEvent: false });
     this.fromControl.setValue(null, { emitEvent: false });
     this.toControl.setValue(null, { emitEvent: false });
     this.emitFilters();
@@ -296,10 +305,9 @@ export class ReportFiltersComponent {
       currencyCode: this.currencyControl.value,
       from: toDateOnly(this.fromControl.value),
       to: toDateOnly(this.toControl.value),
-      personId: this.personControl.value.length > 0 ? this.personControl.value : null,
-      beneficiaryId:
-        this.beneficiaryControl.value.length > 0 ? this.beneficiaryControl.value : null,
-      status: this.statusControl.value,
+      personIds: [...this.personControl.value],
+      beneficiaryIds: [...this.beneficiaryControl.value],
+      statuses: [...this.statusControl.value],
     });
   }
 }
